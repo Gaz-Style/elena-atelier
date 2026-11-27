@@ -26,13 +26,49 @@ export async function getPendingBalancesAction() {
 
     if (error) return { success: false, error: error.message };
     
+    // Obtener pagos de balance completados para asegurar que el pagado sea 100% exacto
+    const { data: balancePayments } = await supabase
+        .from('sales_ledger')
+        .select('internal_id, paid_amount, total_amount')
+        .like('internal_id', '%_balance_%')
+        .eq('status', 'completed');
+
+    const balancePaidMap: Record<string, number> = {};
+    if (balancePayments) {
+        for (const bp of balancePayments) {
+            const baseId = bp.internal_id.split('_balance_')[0];
+            const p = Number(bp.paid_amount) || Number(bp.total_amount) || 0;
+            balancePaidMap[baseId] = (balancePaidMap[baseId] || 0) + p;
+        }
+    }
+
+    const { data: prodOrders } = await supabase
+        .from('production_orders')
+        .select('pos_order_id, paid_amount')
+        .not('pos_order_id', 'is', null);
+
+    const prodPaidMap: Record<string, number> = {};
+    if (prodOrders) {
+        for (const po of prodOrders) {
+            if (po.pos_order_id) {
+                prodPaidMap[po.pos_order_id] = Math.max(prodPaidMap[po.pos_order_id] || 0, Number(po.paid_amount || 0));
+            }
+        }
+    }
+
     const balancesByCustomer: Record<string, { internal_id: string, balance: number, sale_id: number }[]> = {};
     if (sales) {
         for (const sale of sales) {
             // Ignorar sub-registros de intentos de abono para evitar tarjetas duplicadas
             if (sale.internal_id?.includes('_balance_')) continue;
 
-            const balance = Number(sale.total_amount || 0) - Number(sale.paid_amount || 0);
+            const baseId = sale.internal_id;
+            const extraPaid = balancePaidMap[baseId] || 0;
+            const prodPaid = prodPaidMap[baseId] || 0;
+            const effectivePaid = Math.max(Number(sale.paid_amount || 0), extraPaid, prodPaid);
+            const total = Number(sale.total_amount || 0);
+            const balance = Math.max(0, total - effectivePaid);
+
             if (balance > 0 && sale.customer_id) {
                 if (!balancesByCustomer[sale.customer_id]) balancesByCustomer[sale.customer_id] = [];
                 balancesByCustomer[sale.customer_id].push({
