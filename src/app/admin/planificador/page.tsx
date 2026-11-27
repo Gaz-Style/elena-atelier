@@ -408,7 +408,9 @@ export default function PlanificadorPage() {
         setLoading(true);
         const [ops, ords] = await Promise.all([getOperatorsAction(), getProductionOrders()]);
         const activeOps: Operator[] = (ops || []).filter((o: Operator) => o.status === 'active');
-        const activeOrds = (ords || []).filter((o: any) => o.status !== 'delivered');
+        const activeOrds = (ords || []).filter((o: any) => 
+            o.status !== 'delivered' && o.status !== 'cancelled' && o.status !== 'cancelado'
+        );
         setOperators(activeOps);
         setOrders(activeOrds);
 

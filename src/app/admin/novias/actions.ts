@@ -847,11 +847,21 @@ export async function cancelProject(projectId: string) {
 export async function deleteBridalProjectAction(projectId: string) {
     const supabase = getAdminClient();
     
-    // Eliminar primero los registros del libro de ventas asociados a este proyecto
+    // Eliminar registros asociados en sales_ledger, production_orders y work_orders
     await supabase
         .from('sales_ledger')
         .delete()
         .like('internal_id', `bridal_${projectId}_%`);
+
+    await supabase
+        .from('production_orders')
+        .delete()
+        .eq('pos_order_id', projectId);
+
+    await supabase
+        .from('work_orders')
+        .delete()
+        .eq('legacy_bridal_project_id', projectId);
 
     const { error } = await supabase
         .from('bridal_projects')
