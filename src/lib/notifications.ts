@@ -148,3 +148,76 @@ export async function registrarNotificacionEnLiveChat(
     console.error('Error en registrarNotificacionEnLiveChat:', err);
   }
 }
+
+/**
+ * Envía la alerta oficial de WhatsApp a todos los dueños (ADMIN_NOTIFICATION_PHONES)
+ * usando la plantilla `alerta_pago_recibido` (en idioma 'en', con fallback a 'es_CL'/'es')
+ * y registra el evento en el LiveChat del sistema.
+ */
+export async function notifyOwnersPaymentReceived(params: {
+  customerName: string;
+  itemDescription: string;
+  formattedAmount: string;
+  orderRef: string;
+  paymentMethod: string;
+  sourceLabel?: string;
+}) {
+  const { customerName, itemDescription, formattedAmount, orderRef, paymentMethod, sourceLabel = 'Pago Recibido' } = params;
+  const WHATSAPP_PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  const WHATSAPP_API_TOKEN = process.env.WHATSAPP_API_TOKEN;
+
+  for (const ownerNum of ADMIN_NOTIFICATION_PHONES) {
+    registrarNotificacionEnLiveChat(
+      ownerNum,
+      sourceLabel,
+      `Cliente: ${customerName}\nPrenda: ${itemDescription}\nMonto: ${formattedAmount}\nOrden: ${orderRef}\nMétodo: ${paymentMethod}`
+    ).catch(err => console.error('Error registrando alerta en LiveChat:', err));
+
+    if (WHATSAPP_PHONE_NUMBER_ID && WHATSAPP_API_TOKEN) {
+      const langCodes = ['en', 'es_CL', 'es'];
+      for (const lang of langCodes) {
+        try {
+          const res = await fetch(`https://graph.facebook.com/v21.0/${WHATSAPP_PHONE_NUMBER_ID}/messages`, {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${WHATSAPP_API_TOKEN}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              messaging_product: 'whatsapp',
+              to: ownerNum,
+              type: 'template',
+              template: {
+                name: 'alerta_pago_recibido',
+                language: { code: lang },
+                components: [{
+                  type: 'body',
+                  parameters: [
+                    { type: 'text', text: customerName || 'Clienta' },
+                    { type: 'text', text: itemDescription || 'Servicio' },
+                    { type: 'text', text: formattedAmount },
+                    { type: 'text', text: orderRef },
+                    { type: 'text', text: paymentMethod || 'Registrado' }
+                  ]
+                }]
+              }
+            })
+          });
+          const data = await res.json();
+          if (res.ok) {
+            console.log(`[WhatsApp Owner Alert] Enviado a ${ownerNum} (${lang}):`, data?.messages?.[0]?.id || 'ok');
+            break;
+          }
+          if (data?.error?.code === 132001 || data?.error?.error_subcode === 2494011) {
+            continue;
+          }
+          console.error(`[WhatsApp Owner Alert] Error Meta para ${ownerNum}:`, JSON.stringify(data));
+          break;
+        } catch (err) {
+          console.error(`[WhatsApp Owner Alert] Excepción para ${ownerNum}:`, err);
+          break;
+        }
+      }
+    }
+  }
+}

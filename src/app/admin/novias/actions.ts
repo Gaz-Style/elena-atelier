@@ -1844,63 +1844,20 @@ export async function sendBridalPaymentConfirmationEmailAction(projectId: string
             }
         }
 
-        // Notificación de WhatsApp a Dueñas (Portal Novias)
+        // Notificación de WhatsApp a Dueñas (Portal Novias) usando el servicio transversal
         try {
-            const WHATSAPP_PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_NUMBER_ID;
-            const WHATSAPP_API_TOKEN = process.env.WHATSAPP_API_TOKEN;
-            if (WHATSAPP_PHONE_NUMBER_ID && WHATSAPP_API_TOKEN) {
-                const prenda = project.project_type || 'Vestido';
-                for (const ownerNum of ['56984021940', '56937667709']) {
-                    import('@/lib/notifications')
-                        .then(({ registrarNotificacionEnLiveChat }) => {
-                            registrarNotificacionEnLiveChat(ownerNum, 'Pago Novias Aprobado', `Novia: ${customerName}\nPrenda: ${prenda} (${cuotaName})\nMonto: ${formattedAmount}\nOrden: ${projectId.substring(0,8)}\nMétodo: ${paymentMethod}`);
-                        })
-                        .catch(err => console.error('Error registrando alerta novias en LiveChat:', err));
-
-                    const ownerPayload = {
-                        messaging_product: 'whatsapp',
-                        to: ownerNum,
-                        type: 'template',
-                        template: {
-                            name: 'alerta_pago_recibido',
-                            language: { code: 'es_CL' },
-                            components: [{
-                                type: 'body',
-                                parameters: [
-                                    { type: 'text', text: customerName },
-                                    { type: 'text', text: `${prenda} (${cuotaName})` },
-                                    { type: 'text', text: formattedAmount },
-                                    { type: 'text', text: projectId.substring(0,8) },
-                                    { type: 'text', text: paymentMethod }
-                                ]
-                            }]
-                        }
-                    };
-
-                    let oRes = await fetch(`https://graph.facebook.com/v21.0/${WHATSAPP_PHONE_NUMBER_ID}/messages`, {
-                        method: 'POST',
-                        headers: {
-                            'Authorization': `Bearer ${WHATSAPP_API_TOKEN}`,
-                            'Content-Type': 'application/json'
-                        },
-                        body: JSON.stringify(ownerPayload)
-                    });
-                    let oData = await oRes.json();
-                    if (oData.error && (oData.error.code === 132001 || oData.error.error_subcode === 2494011)) {
-                        ownerPayload.template.language.code = 'es';
-                        await fetch(`https://graph.facebook.com/v21.0/${WHATSAPP_PHONE_NUMBER_ID}/messages`, {
-                            method: 'POST',
-                            headers: {
-                                'Authorization': `Bearer ${WHATSAPP_API_TOKEN}`,
-                                'Content-Type': 'application/json'
-                            },
-                            body: JSON.stringify(ownerPayload)
-                        });
-                    }
-                }
-            }
+            const { notifyOwnersPaymentReceived } = await import('@/lib/notifications');
+            const prenda = project.project_type || 'Vestido';
+            await notifyOwnersPaymentReceived({
+                customerName,
+                itemDescription: `${prenda} (${cuotaName})`,
+                formattedAmount,
+                orderRef: projectId.substring(0, 8),
+                paymentMethod,
+                sourceLabel: 'Pago Novias Aprobado'
+            });
         } catch (wspErr) {
-            console.error('Error enviando WhatsApp de pago a dueños (Webpay Novias):', wspErr);
+            console.error('Error enviando WhatsApp de pago a dueños (Portal Novias):', wspErr);
         }
 
         return { success: true };

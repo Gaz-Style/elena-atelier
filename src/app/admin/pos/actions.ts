@@ -806,18 +806,16 @@ export async function sendWhatsAppPaymentConfirmationAction(posOrderId: string, 
 
             const monto = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(amount);
 
-            // Alerta a los dueños
-            for (const ownerNum of ['56984021940', '56937667709']) {
-                import('@/lib/notifications')
-                    .then(({ registrarNotificacionEnLiveChat }) => {
-                        registrarNotificacionEnLiveChat(ownerNum, 'Pago Recibido (Caja/POS)', `Cliente: ${clienteName}\nPrenda: ${prenda}\nMonto: ${monto}\nOrden: ${posOrderId}\nMétodo: ${paymentMethod}`);
-                    })
-                    .catch(err => console.error('Error registrando alerta de pago en LiveChat:', err));
-
-                await sendWsp(ownerNum, 'alerta_pago_recibido', [
-                    clienteName, prenda, monto, posOrderId, paymentMethod
-                ], 'en');
-            }
+            // Alerta a los dueños usando el servicio transversal
+            const { notifyOwnersPaymentReceived } = await import('@/lib/notifications');
+            await notifyOwnersPaymentReceived({
+                customerName: clienteName,
+                itemDescription: prenda,
+                formattedAmount: monto,
+                orderRef: posOrderId,
+                paymentMethod,
+                sourceLabel: 'Pago Recibido (Caja/POS)'
+            });
 
             // Confirmación al cliente (Envolver en interruptor de seguridad)
             if (ENABLE_CLIENT_PAYMENT_WHATSAPP) {
