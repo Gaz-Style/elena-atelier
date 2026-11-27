@@ -262,7 +262,14 @@ export default function Step4Payment() {
           }
           wakeUpMercadoPagoTerminalAction(amountToPay, "Pago Saldo - " + finalOrderIdStr, finalOrderIdStr).catch(console.error);
         }
-        // Send confirmation email with payment link for transbank balance payments
+        const isNowFullyPaid = res.isFullyPaid || (Number(res.newPaidAmount || 0) >= total);
+        const cumulativePaid = isNowFullyPaid ? total : Number(res.newPaidAmount || amountToPay);
+        const finalEmailSubject = isNowFullyPaid
+          ? `Comprobante de Pago Completo - Orden #${orderNumberToUse} - ELENA La Costurera`
+          : `Comprobante de Abono - Orden #${orderNumberToUse} - ELENA La Costurera`;
+        const emailPaymentUrl = isNowFullyPaid ? '' : paymentUrl;
+
+        // Send confirmation email with payment breakdown
         if (selectedCustomer?.email && paymentMethod !== 'mercadopago_point') {
           sendOrderConfirmationEmailAction({
             customerEmail: selectedCustomer?.email,
@@ -270,18 +277,30 @@ export default function Step4Payment() {
             orderId: Number(finalOrderIdStr.replace('order_', '')) || 0,
             items: cart.map(item => ({ name: item.name, price: item.price, category: item.category, notes: item.details?.notes || '' })),
             total: total,
-            paidAmount: amountToPay,
+            paidAmount: cumulativePaid,
             discountAmount: discountAmount > 0 ? discountAmount : undefined,
             paymentMethod: finalPaymentMethodStr,
             date: dateStr,
             deliveryDate: deadline || '',
             deliveryWindowStart: '15:00',
             deliveryWindowEnd: '18:00',
-            paymentUrl: paymentUrl,
-            subject: 'Link de Pago - Saldo de Orden - ELENA La Costurera'
+            paymentUrl: emailPaymentUrl,
+            subject: finalEmailSubject
           }).catch(err => console.error("Error sending email", err));
         }
-        setCheckoutResult({ orderId: finalOrderIdStr.replace('order_', ''), customer: selectedCustomer, total, originalTotal: baseTotal, discountAmount, paidAmount: amountToPay, items: cart, paymentUrl, date: dateStr, deliveryDate: deliveryDateStr, method: paymentMethod });
+        setCheckoutResult({ 
+          orderId: finalOrderIdStr.replace('order_', ''), 
+          customer: selectedCustomer, 
+          total, 
+          originalTotal: baseTotal, 
+          discountAmount, 
+          paidAmount: cumulativePaid, 
+          items: cart, 
+          paymentUrl: emailPaymentUrl, 
+          date: dateStr, 
+          deliveryDate: deliveryDateStr, 
+          method: paymentMethod 
+        });
         setCurrentStep(5);
         return;
       }

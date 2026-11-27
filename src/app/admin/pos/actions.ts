@@ -713,18 +713,22 @@ export async function sendOrderConfirmationEmailByOrderIdAction(posOrderId: stri
         const deliveryDateStr = firstOrder?.deadline || firstOrder?.final_delivery_date || '';
 
         // 5. Enviar el correo usando la plantilla existente
+        const isCompleted = sale.status === 'completed' || sale.status === 'paid' || Number(sale.paid_amount || 0) >= Number(sale.total_amount || 0);
         return await sendOrderConfirmationEmailAction({
             customerEmail,
             customerName,
             orderId: parseInt(posOrderId.replace('order_', '')) || 0,
             items: mappedItems,
             total: sale.total_amount,
+            paidAmount: isCompleted ? sale.total_amount : sale.paid_amount,
             paymentMethod: sale.payment_method || '',
             date: sale.created_at,
             deliveryDate: deliveryDateStr,
             splitCashAmount: splitCash,
             splitCardAmount: splitCard,
-            subject: `Confirmación de Pago Recibido — ELENA La Costurera`
+            subject: isCompleted
+                ? `Comprobante de Pago Completo - Orden #${posOrderId.replace('order_', '')} - ELENA La Costurera`
+                : undefined
         });
     } catch (err: any) {
         console.error('Error en sendOrderConfirmationEmailByOrderIdAction:', err);
