@@ -7,7 +7,7 @@ import {
     Loader2, Plus, X, User, Calendar, ChevronLeft, ChevronRight, 
     History, BarChart2, CheckCircle, Flame, DollarSign, Award, PieChart, ShieldCheck, Filter, Settings
 } from 'lucide-react';
-import { getProductionOrders, updateOrderStatus, getWorkloadForecastAction, getOperatorPerformanceAction, assignOperatorToOrder, updateEstimatedHours } from './actions';
+import { getProductionOrders, updateOrderStatus, getWorkloadForecastAction, getOperatorPerformanceAction, assignOperatorToOrder, updateEstimatedHours, bulkUpdateProductionOrdersAction } from './actions';
 import { getDashboardData } from '../actions';
 import { getOperatorsAction } from '../pos/actions';
 import { supabase } from '@/lib/supabase';
@@ -25,6 +25,13 @@ export default function ProductionPage() {
     const [isAdding, setIsAdding] = useState(false);
     const [isGovernanceOpen, setIsGovernanceOpen] = useState(false);
     const [isDesktop, setIsDesktop] = useState(false);
+    const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
+    const [draggedOrderId, setDraggedOrderId] = useState<string | null>(null);
+    const [dragOverStage, setDragOverStage] = useState<string | null>(null);
+    const [bulkOperatorId, setBulkOperatorId] = useState<string>('');
+    const [bulkStatus, setBulkStatus] = useState<string>('');
+    const [bulkHours, setBulkHours] = useState<string>('');
+    const [isBulkSaving, setIsBulkSaving] = useState(false);
     const [plannerTasks, setPlannerTasks] = useState<any[]>([]);
     
     // Navigation Tabs: kanban, calendar, history, forecast, kpis
@@ -118,12 +125,15 @@ export default function ProductionPage() {
 
     async function handleStatusChange(id: string, newStatus: string) {
         const order = orders.find(o => o.id === id);
+        if (!order) return;
+        const previousStatus = order.status;
+
+        // Actualización optimista inmediata en UI sin recargar pantalla
+        setOrders(prev => prev.map(o => o.id === id ? { ...o, status: newStatus } : o));
+
         const result = await updateOrderStatus(id, newStatus);
         if (result.success) {
-            fetchOrders();
-            
-            // Automatización CRM: Envío de Enlace de Reseña al Entregar
-            if (newStatus === 'delivered' && order && order.customers) {
+            if (newStatus === 'delivered' && order.customers) {
                 const phone = order.customers.phone || '';
                 const name = order.customers.full_name?.split(' ')[0] || 'Clienta';
                 if (phone) {
@@ -136,26 +146,121 @@ export default function ProductionPage() {
                 }
             }
         } else {
+            // Revertir si falló en el servidor
+            setOrders(prev => prev.map(o => o.id === id ? { ...o, status: previousStatus } : o));
             alert(result.error || "Ocurrió un error al cambiar el estado");
-            fetchOrders();
         }
     }
 
     async function handleAssignOperator(id: string, operatorId: string) {
-        const result = await assignOperatorToOrder(id, operatorId === 'unassigned' ? null : operatorId);
-        if (result.success) {
-            fetchOrders();
-        } else {
+        const order = orders.find(o => o.id === id);
+        if (!order) return;
+        const nextOpId = operatorId === 'unassigned' ? null : operatorId;
+        const nextOpObj = nextOpId ? operators.find(op => op.id === nextOpId) : null;
+        const prevOpId = order.assigned_operator_id;
+        const prevOpObj = order.atelier_operators;
+
+        // Actualización optimista instantánea
+        setOrders(prev => prev.map(o => o.id === id ? {
+            ...o,
+            assigned_operator_id: nextOpId,
+            atelier_operators: nextOpObj ? { name: nextOpObj.name } : null
+        } : o));
+
+        const result = await assignOperatorToOrder(id, nextOpId);
+        if (!result.success) {
+            setOrders(prev => prev.map(o => o.id === id ? {
+                ...o,
+                assigned_operator_id: prevOpId,
+                atelier_operators: prevOpObj
+            } : o));
             alert(result.error || "Ocurrió un error al asignar costurera.");
         }
     }
 
     async function handleUpdateHours(id: string, hours: number) {
-        if (hours < 0.5 || hours > 200) return;
+        if (isNaN(hours) || hours < 0.5 || hours > 200) return;
+        const order = orders.find(o => o.id === id);
+        if (!order || Number(order.estimated_hours) === hours) return;
+        const prevHours = order.estimated_hours;
+
+        // Actualización optimista instantánea
+        setOrders(prev => prev.map(o => o.id === id ? { ...o, estimated_hours: hours } : o));
+
         const result = await updateEstimatedHours(id, hours);
-        if (result.success) {
+        if (!result.success) {
+            setOrders(prev => prev.map(o => o.id === id ? { ...o, estimated_hours: prevHours } : o));
+        }
+    }
+
+    const toggleSelectOrder = (id: string) => {
+        setSelectedOrderIds(prev =>
+            prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+        );
+    };
+
+    const toggleSelectStage = (stageOrderIds: string[]) => {
+        const allSelected = stageOrderIds.length > 0 && stageOrderIds.every(id => selectedOrderIds.includes(id));
+        if (allSelected) {
+            setSelectedOrderIds(prev => prev.filter(id => !stageOrderIds.includes(id)));
+        } else {
+            setSelectedOrderIds(prev => Array.from(new Set([...prev, ...stageOrderIds])));
+        }
+    };
+
+    async function handleBulkApply() {
+        if (selectedOrderIds.length === 0) return;
+        const updates: any = {};
+        if (bulkStatus) updates.status = bulkStatus;
+        if (bulkOperatorId) updates.assigned_operator_id = bulkOperatorId === 'unassigned' ? null : bulkOperatorId;
+        if (bulkHours && !isNaN(parseFloat(bulkHours))) {
+            const h = parseFloat(bulkHours);
+            if (h >= 0.5 && h <= 200) updates.estimated_hours = h;
+        }
+        if (Object.keys(updates).length === 0) {
+            alert('Selecciona al menos un cambio (Costurera, Etapa o Horas) para aplicar.');
+            return;
+        }
+
+        setIsBulkSaving(true);
+        const targetIds = [...selectedOrderIds];
+        const nextOpObj = updates.assigned_operator_id ? operators.find(op => op.id === updates.assigned_operator_id) : null;
+
+        // Actualización optimista en bloque
+        setOrders(prev => prev.map(o => {
+            if (!targetIds.includes(o.id)) return o;
+            return {
+                ...o,
+                ...(updates.status !== undefined ? { status: updates.status } : {}),
+                ...(updates.assigned_operator_id !== undefined ? {
+                    assigned_operator_id: updates.assigned_operator_id,
+                    atelier_operators: nextOpObj ? { name: nextOpObj.name } : null
+                } : {}),
+                ...(updates.estimated_hours !== undefined ? { estimated_hours: updates.estimated_hours } : {})
+            };
+        }));
+
+        const res = await bulkUpdateProductionOrdersAction(targetIds, updates);
+        setIsBulkSaving(false);
+
+        if (res.success) {
+            setSelectedOrderIds([]);
+            setBulkOperatorId('');
+            setBulkStatus('');
+            setBulkHours('');
+        } else {
+            alert('Error al aplicar cambios masivos: ' + res.error);
             fetchOrders();
         }
+    }
+
+    async function handleDropOnStage(targetStageId: string) {
+        setDragOverStage(null);
+        if (!draggedOrderId) return;
+        const order = orders.find(o => o.id === draggedOrderId);
+        setDraggedOrderId(null);
+        if (!order || order.status === targetStageId) return;
+        await handleStatusChange(order.id, targetStageId);
     }
 
     // Active orders are anything not delivered or cancelled
@@ -489,20 +594,59 @@ export default function ProductionPage() {
                                         return 'draft';
                                     };
                                     const stageOrders = filteredActiveOrders.filter(o => normalizeStage(o.status) === stage.id);
+                                    const stageOrderIds = stageOrders.map(o => o.id);
+                                    const allStageSelected = stageOrderIds.length > 0 && stageOrderIds.every(id => selectedOrderIds.includes(id));
                                     return (
-                                        <div key={stage.id} className="min-w-[300px] md:min-w-0 snap-center bg-white/40 p-4 border border-gray-100 flex flex-col rounded-sm">
+                                        <div
+                                            key={stage.id}
+                                            onDragOver={(e) => { e.preventDefault(); setDragOverStage(stage.id); }}
+                                            onDragLeave={() => setDragOverStage(null)}
+                                            onDrop={() => handleDropOnStage(stage.id)}
+                                            className={`min-w-[300px] md:min-w-0 snap-center p-4 border flex flex-col rounded-sm transition-colors ${
+                                                dragOverStage === stage.id ? 'bg-amber-50/70 border-amber-400' : 'bg-white/40 border-gray-100'
+                                            }`}
+                                        >
                                             <div className="flex justify-between items-center mb-6 border-b border-gray-200 pb-2">
-                                                <h3 className="font-serif text-lg">{stage.label}</h3>
+                                                <div className="flex items-center gap-2">
+                                                    {stageOrders.length > 0 && (
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={allStageSelected}
+                                                            onChange={() => toggleSelectStage(stageOrderIds)}
+                                                            title="Seleccionar todas en esta columna"
+                                                            className="w-3.5 h-3.5 accent-brand-terracotta cursor-pointer"
+                                                        />
+                                                    )}
+                                                    <h3 className="font-serif text-lg">{stage.label}</h3>
+                                                </div>
                                                 <span className="text-[10px] bg-white px-2 py-1 border border-gray-100 rounded-full font-bold">
                                                     {stageOrders.length}
                                                 </span>
                                             </div>
 
                                             <div className="space-y-4 flex-1 overflow-y-auto pr-1 custom-scrollbar">
-                                                {stageOrders.map(order => (
-                                                    <div key={order.id} className="bg-white p-6 shadow-sm border border-gray-100 hover:border-brand-terracotta transition-all group animate-in fade-in slide-in-from-bottom-2 duration-300">
+                                                {stageOrders.map(order => {
+                                                    const isSelected = selectedOrderIds.includes(order.id);
+                                                    return (
+                                                    <div
+                                                        key={order.id}
+                                                        draggable
+                                                        onDragStart={() => setDraggedOrderId(order.id)}
+                                                        onDragEnd={() => { setDraggedOrderId(null); setDragOverStage(null); }}
+                                                        className={`bg-white p-6 shadow-sm border transition-all group cursor-grab active:cursor-grabbing ${
+                                                            isSelected ? 'border-brand-terracotta ring-1 ring-brand-terracotta bg-amber-50/20' : 'border-gray-100 hover:border-brand-terracotta'
+                                                        }`}
+                                                    >
                                                         <div className="flex justify-between items-start mb-3">
-                                                            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-tighter">#{order.id.slice(0, 8)}</span>
+                                                            <div className="flex items-center gap-2">
+                                                                <input
+                                                                    type="checkbox"
+                                                                    checked={isSelected}
+                                                                    onChange={() => toggleSelectOrder(order.id)}
+                                                                    className="w-3.5 h-3.5 accent-brand-terracotta cursor-pointer"
+                                                                />
+                                                                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-tighter">#{order.id.slice(0, 8)}</span>
+                                                            </div>
                                                             <select 
                                                                 onChange={(e) => handleStatusChange(order.id, e.target.value)}
                                                                 className="text-[8px] uppercase tracking-widest font-bold bg-gray-50 border-none outline-none focus:ring-0 cursor-pointer p-1"
@@ -569,7 +713,8 @@ export default function ProductionPage() {
                                                             </div>
                                                         </div>
                                                     </div>
-                                                ))}
+                                                    );
+                                                })}
 
                                                 <button 
                                                     onClick={() => setIsAdding(true)}
@@ -583,6 +728,65 @@ export default function ProductionPage() {
                                     );
                                 })}
                             </div>
+
+                            {selectedOrderIds.length > 0 && (
+                                <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-brand-charcoal text-white px-5 py-3.5 rounded-lg shadow-2xl border border-white/10 flex flex-wrap items-center gap-3 max-w-4xl w-[95%] md:w-auto">
+                                    <span className="text-xs font-bold uppercase tracking-wider bg-amber-500 text-white px-2.5 py-1 rounded-full">
+                                        {selectedOrderIds.length} seleccionada{selectedOrderIds.length !== 1 ? 's' : ''}
+                                    </span>
+
+                                    <select
+                                        value={bulkOperatorId}
+                                        onChange={(e) => setBulkOperatorId(e.target.value)}
+                                        className="bg-white/10 text-white text-xs px-3 py-1.5 rounded border border-white/20 outline-none cursor-pointer"
+                                    >
+                                        <option value="" className="text-black">Costurera (sin cambio)</option>
+                                        <option value="unassigned" className="text-black">Sin Costurera</option>
+                                        {operators.filter(op => op.status === 'active').map(op => (
+                                            <option key={op.id} value={op.id} className="text-black">{op.name}</option>
+                                        ))}
+                                    </select>
+
+                                    <select
+                                        value={bulkStatus}
+                                        onChange={(e) => setBulkStatus(e.target.value)}
+                                        className="bg-white/10 text-white text-xs px-3 py-1.5 rounded border border-white/20 outline-none cursor-pointer"
+                                    >
+                                        <option value="" className="text-black">Etapa (sin cambio)</option>
+                                        {stages.map(s => (
+                                            <option key={s.id} value={s.id} className="text-black">{s.label}</option>
+                                        ))}
+                                        <option value="delivered" className="text-black">Entregado ✔</option>
+                                    </select>
+
+                                    <input
+                                        type="number"
+                                        min="0.5"
+                                        max="200"
+                                        step="0.5"
+                                        placeholder="Horas"
+                                        value={bulkHours}
+                                        onChange={(e) => setBulkHours(e.target.value)}
+                                        className="w-20 bg-white/10 text-white placeholder:text-white/50 text-xs px-2.5 py-1.5 rounded border border-white/20 outline-none"
+                                    />
+
+                                    <button
+                                        onClick={handleBulkApply}
+                                        disabled={isBulkSaving}
+                                        className="bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white text-[10px] font-bold uppercase tracking-widest px-4 py-2 rounded transition-colors cursor-pointer"
+                                    >
+                                        {isBulkSaving ? 'Aplicando...' : 'Aplicar a Todas'}
+                                    </button>
+
+                                    <button
+                                        onClick={() => setSelectedOrderIds([])}
+                                        className="text-white/60 hover:text-white text-xs px-2 py-1 cursor-pointer"
+                                        title="Limpiar selección"
+                                    >
+                                        <X className="w-4 h-4" />
+                                    </button>
+                                </div>
+                            )}
                             </>
                         )}
 

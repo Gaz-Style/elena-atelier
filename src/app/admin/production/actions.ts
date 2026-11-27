@@ -64,8 +64,8 @@ export async function updateOrderStatus(id: string, newStatus: string) {
 
   if (fetchError) return { error: `No se encontrÃ³ la orden: ${fetchError.message}` };
 
-  if (!order.assigned_operator_id && newStatus !== 'draft') {
-    return { error: 'No se puede avanzar el estado de producciÃ³n sin asignar una costurera.' };
+  if (!order.assigned_operator_id && newStatus !== 'draft' && newStatus !== 'delivered') {
+    return { error: 'No se puede avanzar el estado de producción sin asignar una costurera.' };
   }
 
   // Update the status
@@ -304,4 +304,42 @@ export async function getOperatorPerformanceAction() {
         avgTasks: Math.round(avgTasks * 10) / 10,
         avgHours: Math.round(avgHours * 10) / 10
     };
+}
+
+export async function bulkUpdateProductionOrdersAction(
+    orderIds: string[],
+    updates: {
+        status?: string;
+        assigned_operator_id?: string | null;
+        estimated_hours?: number;
+    }
+) {
+    if (!orderIds || orderIds.length === 0) return { success: false, error: 'Sin órdenes seleccionadas' };
+    const supabase = getAdminClient();
+
+    const payload: Record<string, any> = {};
+    if (updates.status !== undefined) payload.status = updates.status;
+    if (updates.assigned_operator_id !== undefined) payload.assigned_operator_id = updates.assigned_operator_id;
+    if (updates.estimated_hours !== undefined) payload.estimated_hours = updates.estimated_hours;
+
+    const { error } = await supabase
+        .from('production_orders')
+        .update(payload)
+        .in('id', orderIds);
+
+    if (error) {
+        return { success: false, error: error.message };
+    }
+
+    if (updates.status) {
+        try {
+            await supabase
+                .from('order_status_logs')
+                .insert(orderIds.map(id => ({ order_id: id, new_status: updates.status })));
+        } catch (logErr) {}
+    }
+
+    revalidatePath('/admin/production');
+    revalidatePath('/admin/planificador');
+    return { success: true };
 }
