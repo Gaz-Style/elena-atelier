@@ -5,13 +5,14 @@ import Link from 'next/link';
 import { 
     ArrowLeft, Clock, CheckCircle2, AlertCircle, Scissors, Search, 
     Loader2, Plus, X, User, Calendar, ChevronLeft, ChevronRight, 
-    History, BarChart2, CheckCircle, Flame, DollarSign, Award, PieChart, ShieldCheck, Filter
+    History, BarChart2, CheckCircle, Flame, DollarSign, Award, PieChart, ShieldCheck, Filter, Settings
 } from 'lucide-react';
 import { getProductionOrders, updateOrderStatus, getWorkloadForecastAction, getOperatorPerformanceAction, assignOperatorToOrder, updateEstimatedHours } from './actions';
 import { getDashboardData } from '../actions';
 import { getOperatorsAction } from '../pos/actions';
 import { supabase } from '@/lib/supabase';
 import { getPlannerTasks } from '../planificador/actions';
+import TallerGovernanceModal from './components/TallerGovernanceModal';
 
 export default function ProductionPage() {
     const [orders, setOrders] = useState<any[]>([]);
@@ -22,6 +23,7 @@ export default function ProductionPage() {
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
     const [isAdding, setIsAdding] = useState(false);
+    const [isGovernanceOpen, setIsGovernanceOpen] = useState(false);
     const [isDesktop, setIsDesktop] = useState(false);
     const [plannerTasks, setPlannerTasks] = useState<any[]>([]);
     
@@ -386,6 +388,12 @@ export default function ProductionPage() {
                         >
                             <Calendar className="w-4 h-4" /> Planificador
                         </Link>
+                        <button 
+                            onClick={() => setIsGovernanceOpen(true)}
+                            className="bg-amber-500 hover:bg-amber-600 text-white px-5 py-2.5 text-[10px] uppercase tracking-widest font-bold transition-all whitespace-nowrap flex items-center justify-center gap-2 shadow-sm"
+                        >
+                            <Settings className="w-4 h-4" /> Gobernanza del Taller
+                        </button>
                         <button 
                             onClick={() => setIsAdding(true)}
                             className="bg-brand-charcoal text-white px-6 py-2.5 text-[10px] uppercase tracking-widest font-bold hover:bg-brand-terracotta transition-all whitespace-nowrap flex items-center justify-center gap-2"
@@ -1308,6 +1316,15 @@ export default function ProductionPage() {
                     </div>
                 </div>
             )}
+
+            <TallerGovernanceModal
+                isOpen={isGovernanceOpen}
+                onClose={() => setIsGovernanceOpen(false)}
+                onSaved={() => {
+                    fetchOrders();
+                    getOperatorsAction().then(ops => setOperators(ops || []));
+                }}
+            />
         </div>
     );
 }

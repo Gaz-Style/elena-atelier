@@ -25,7 +25,6 @@ const moduleNames: Record<string, string> = {
   '/admin/marketing': 'Marketing',
   '/admin/hr': 'Recursos Humanos',
   '/admin/quotes': 'Presupuestos',
-  '/admin/production-board': 'Live Board',
   '/admin/planificador': 'Planificador',
   '/admin/taller-monitor': 'Monitor Taller'
 };

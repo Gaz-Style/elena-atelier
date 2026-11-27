@@ -28,7 +28,6 @@ const moduleNames: Record<string, string> = {
   '/admin/marketing': 'Crecimiento & Marketing',
   '/admin/hr': 'Recursos Humanos',
   '/admin/quotes': 'Presupuestos y Cotizaciones',
-  '/admin/production-board': 'Live Production Board',
   '/admin/planificador': 'Planificador Semanal'
 };
 
