@@ -271,7 +271,6 @@ function groupProductionOrdersForDeliveries(orders: any[]) {
 export default function PlanificadorPage() {
     const [operators, setOperators]   = useState<Operator[]>([]);
     const [orders, setOrders]         = useState<any[]>([]);
-    const [showAppointmentsOverlay, setShowAppointmentsOverlay] = useState(false);
     const [selectedOperatorId, setSelectedOperatorId] = useState<string>('all');
     const [showGanttSplit, setShowGanttSplit] = useState(false);
     const [planner, setPlanner]       = useState<PlannerData>({});
@@ -776,14 +775,6 @@ export default function PlanificadorPage() {
                             </select>
                         </div>
 
-                        {/* Toggle Citas Overlay */}
-                        <button 
-                            onClick={() => setShowAppointmentsOverlay(!showAppointmentsOverlay)}
-                            className={`h-9 px-3 rounded-lg text-xs font-bold transition-all border shadow-sm whitespace-nowrap ${showAppointmentsOverlay ? 'bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}
-                        >
-                            {showAppointmentsOverlay ? 'Citas/Retiros: ON' : 'Citas/Retiros: OFF'}
-                        </button>
-
                         <button className="hidden md:flex px-2.5 py-1.5 md:px-4 md:py-2 bg-white border border-slate-200 rounded-lg text-[10px] md:text-sm font-bold text-slate-600 hover:bg-slate-50 hover:border-slate-300 transition-all items-center gap-1.5 shadow-sm whitespace-nowrap" onClick={load} title="Recargar">
                             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-blue-500' : ''}`} />
                             <span>Resetear</span>
@@ -949,74 +940,10 @@ export default function PlanificadorPage() {
                                                                 
                                                                 {/* Tasks */}
                                                                 {(() => {
-                                                                    const isFirstOp = op.id === visibleOperators[0]?.id;
                                                                     const overlays: any[] = [];
-                                                                    if (isFirstOp && showAppointmentsOverlay) {
-                                                                        // Gather Agenda
-                                                                        agendaList.forEach((ag: any) => {
-                                                                            const agDate = new Date(ag.fecha_hora);
-                                                                            if (dateStr(agDate) !== ds) return;
-                                                                            const durMin = ag.duracion_minutos || 60;
-                                                                            const duration = durMin >= 60 
-                                                                                ? `${Math.floor(durMin/60)}${durMin%60 > 0 ? `.${Math.round(durMin%60/6*10)/10}` : ''}h`
-                                                                                : `${durMin}min`;
-                                                                            const startTimeStr = agDate.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
-                                                                            const sortValue = agDate.getHours() * 60 + agDate.getMinutes();
-                                                                            const startHour = agDate.getHours();
-                                                                            const durationHours = Math.max(1, Math.round(durMin / 60));
-                                                                            overlays.push({
-                                                                                id: `overlay-agenda-${ag.id}`,
-                                                                                time: `${startTimeStr} (${duration})`,
-                                                                                label: ag.tipo_evento === 'tarea_interna'
-                                                                                    ? (ag.notas || 'Bloqueo')
-                                                                                    : `Cita: ${ag.nombre} ${ag.apellido||''}`.trim(),
-                                                                                type: ag.tipo_evento === 'tarea_interna' ? 'bloqueo' : 'cita',
-                                                                                sortValue,
-                                                                                startHour,
-                                                                                durationHours
-                                                                            });
-                                                                        });
-                                                                        // Gather Milestones
-                                                                        milestonesList.forEach((m: any) => {
-                                                                            if (!m.scheduled_date) return;
-                                                                            const mDate = new Date(m.scheduled_date);
-                                                                            if (dateStr(mDate) !== ds) return;
-                                                                            const startTimeStr = mDate.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
-                                                                            const sortValue = mDate.getHours() * 60 + mDate.getMinutes();
-                                                                            const startHour = mDate.getHours();
-                                                                            const custName = m.customer ? (Array.isArray(m.customer) ? m.customer[0]?.full_name : m.customer.full_name) : 'Clienta';
-                                                                            overlays.push({
-                                                                                id: `overlay-milestone-${m.id}`,
-                                                                                time: `${startTimeStr} (1h)`,
-                                                                                label: `Prueba Alta Costura: ${custName} - ${m.title}`,
-                                                                                type: 'cita',
-                                                                                sortValue,
-                                                                                startHour,
-                                                                                durationHours: 1
-                                                                            });
-                                                                        });
-                                                                        // Gather Deliveries
-                                                                        deliveriesList.forEach((group: any) => {
-                                                                            const deadlineDate = new Date(group.deadline);
-                                                                            if (dateStr(deadlineDate) !== ds) return;
-                                                                            const startTimeStr = deadlineDate.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
-                                                                            const sortValue = deadlineDate.getHours() * 60 + deadlineDate.getMinutes();
-                                                                            const startHour = deadlineDate.getHours();
-                                                                            overlays.push({
-                                                                                id: `overlay-delivery-${group.ids[0]}`,
-                                                                                time: `${startTimeStr} (Entrega)`,
-                                                                                label: `Entrega: ${group.customer_name} - ${group.descriptions.join(', ') || 'Prenda'}`,
-                                                                                type: 'entrega',
-                                                                                sortValue,
-                                                                                startHour,
-                                                                                durationHours: 1
-                                                                            });
-                                                                        });
-                                                                    }
-
-                                                                    const useSplitLayout = overlays.length > 0;
+                                                                    const useSplitLayout = false;
                                                                     const layouts = computeTaskLayouts(cell.tasks);
-                                                                    const overlayLayouts = computeTaskLayouts(overlays);
+                                                                    const overlayLayouts: Record<string, any> = {};
 
                                                                     return (
                                                                         <>
