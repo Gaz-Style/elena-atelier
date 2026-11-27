@@ -156,8 +156,8 @@ export default function ProductionPage() {
         }
     }
 
-    // Active orders are anything not fully delivered yet
-    const activeOrders = orders.filter(o => o.status !== 'delivered');
+    // Active orders are anything not delivered or cancelled
+    const activeOrders = orders.filter(o => o.status !== 'delivered' && o.status !== 'cancelled' && o.status !== 'cancelado');
     const completedOrders = orders.filter(o => o.status === 'delivered');
 
     // --- FILTRO DE HORIZONTE TEMPORAL ---
@@ -474,7 +474,13 @@ export default function ProductionPage() {
                             </div>
                             <div className="flex overflow-x-auto snap-x md:grid md:grid-cols-5 gap-6 h-[700px] pb-4">
                                 {stages.map(stage => {
-                                    const stageOrders = filteredActiveOrders.filter(o => o.status === stage.id);
+                                    const normalizeStage = (status: string) => {
+                                        if (status === 'pending' || status === 'pendiente') return 'draft';
+                                        if (status === 'in_progress' || status === 'cutting' || status === 'en_produccion') return 'sewing';
+                                        if (stages.some(s => s.id === status)) return status;
+                                        return 'draft';
+                                    };
+                                    const stageOrders = filteredActiveOrders.filter(o => normalizeStage(o.status) === stage.id);
                                     return (
                                         <div key={stage.id} className="min-w-[300px] md:min-w-0 snap-center bg-white/40 p-4 border border-gray-100 flex flex-col rounded-sm">
                                             <div className="flex justify-between items-center mb-6 border-b border-gray-200 pb-2">
