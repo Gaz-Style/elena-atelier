@@ -271,7 +271,7 @@ function groupProductionOrdersForDeliveries(orders: any[]) {
 export default function PlanificadorPage() {
     const [operators, setOperators]   = useState<Operator[]>([]);
     const [orders, setOrders]         = useState<any[]>([]);
-    const [showAppointmentsOverlay, setShowAppointmentsOverlay] = useState(true);
+    const [showAppointmentsOverlay, setShowAppointmentsOverlay] = useState(false);
     const [selectedOperatorId, setSelectedOperatorId] = useState<string>('all');
     const [showGanttSplit, setShowGanttSplit] = useState(false);
     const [planner, setPlanner]       = useState<PlannerData>({});
