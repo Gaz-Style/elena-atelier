@@ -63,10 +63,16 @@ export async function getPendingBalancesAction() {
             if (sale.internal_id?.includes('_balance_')) continue;
 
             const baseId = sale.internal_id;
-            const extraPaid = balancePaidMap[baseId] || 0;
-            const prodPaid = prodPaidMap[baseId] || 0;
-            const effectivePaid = Math.max(Number(sale.paid_amount || 0), extraPaid, prodPaid);
+            const mainPaidRaw = Number(sale.paid_amount || 0);
+            const balancePaidSum = balancePaidMap[baseId] || 0;
             const total = Number(sale.total_amount || 0);
+
+            // Fórmula canónica (Option A): fila madre (abono inicial) + filas _balance_ completadas,
+            // con guarda retrocompatible por si registros legacy ya tenían el acumulado en la fila madre.
+            const initialPaid = (mainPaidRaw + balancePaidSum > total && total > 0)
+                ? Math.max(0, total - balancePaidSum)
+                : mainPaidRaw;
+            const effectivePaid = Math.min(total, Math.max(initialPaid + balancePaidSum, prodPaidMap[baseId] || 0));
             const balance = Math.max(0, total - effectivePaid);
 
             if (balance > 0 && sale.customer_id) {
@@ -335,15 +341,14 @@ export async function sendOrderConfirmationEmailAction(payload: {
         let dbBalance = Math.max(0, originalTotal - dbPaidAmount);
 
         const supabase = getAdminClient();
-        
-        const { data: sale } = await supabase.from('sales_ledger').select('total_amount, paid_amount').eq('internal_id', `order_${orderId}`).single();
-        if (sale) {
-            originalTotal = Number(sale.total_amount || 0);
-            if (paidAmount !== undefined) {
-                dbPaidAmount = paidAmount;
-            } else {
-                dbPaidAmount = Number(sale.paid_amount || 0);
-            }
+        const { getOrderFinancialSummary } = await import('@/lib/orders/order-financial-service');
+        const financialSummary = await getOrderFinancialSummary(`order_${orderId}`, supabase);
+
+        if (financialSummary) {
+            originalTotal = financialSummary.totalAmount;
+            dbPaidAmount = paidAmount !== undefined
+                ? Math.max(paidAmount, financialSummary.totalPaid)
+                : financialSummary.totalPaid;
             dbBalance = Math.max(0, originalTotal - dbPaidAmount);
         }
 
@@ -712,22 +717,27 @@ export async function sendOrderConfirmationEmailByOrderIdAction(posOrderId: stri
         const firstOrder = ordersList[0];
         const deliveryDateStr = firstOrder?.deadline || firstOrder?.final_delivery_date || '';
 
-        // 5. Enviar el correo usando la plantilla existente
-        const isCompleted = sale.status === 'completed' || sale.status === 'paid' || Number(sale.paid_amount || 0) >= Number(sale.total_amount || 0);
+        // 5. Enviar el correo usando la plantilla existente con el resumen financiero canónico
+        const { getOrderFinancialSummary } = await import('@/lib/orders/order-financial-service');
+        const finSummary = await getOrderFinancialSummary(baseOrderId, supabase);
+        const totalCanonical = finSummary?.totalAmount ?? sale.total_amount;
+        const paidCanonical = finSummary?.totalPaid ?? sale.paid_amount;
+        const isCompleted = finSummary?.isFullyPaid ?? (sale.status === 'completed' || sale.status === 'paid' || Number(paidCanonical || 0) >= Number(totalCanonical || 0));
+
         return await sendOrderConfirmationEmailAction({
             customerEmail,
             customerName,
-            orderId: parseInt(posOrderId.replace('order_', '')) || 0,
+            orderId: parseInt(baseOrderId.replace('order_', '')) || 0,
             items: mappedItems,
-            total: sale.total_amount,
-            paidAmount: isCompleted ? sale.total_amount : sale.paid_amount,
+            total: totalCanonical,
+            paidAmount: isCompleted ? totalCanonical : paidCanonical,
             paymentMethod: sale.payment_method || '',
             date: sale.created_at,
             deliveryDate: deliveryDateStr,
             splitCashAmount: splitCash,
             splitCardAmount: splitCard,
             subject: isCompleted
-                ? `Comprobante de Pago Completo - Orden #${posOrderId.replace('order_', '')} - ELENA La Costurera`
+                ? `Comprobante de Pago Completo - Orden #${baseOrderId.replace('order_', '')} - ELENA La Costurera`
                 : undefined
         });
     } catch (err: any) {
@@ -1875,12 +1885,10 @@ export async function updateOrderStatusToPaidAction(posOrderId: string, amountPa
     }
 
     const wasAlreadyPaid = saleData.status === 'completed' || saleData.status === 'paid';
-
-    let finalPaid = 0;
-    const finalTotal = saleData.total_amount || 0;
+    const finalTotal = Number(saleData.total_amount || 0);
 
     if (isBalancePayment) {
-        // ES UN PAGO DE SALDO: Obtener la fila específica del balance pendiente
+        // ES UN PAGO DE SALDO: Completar la fila específica del balance pendiente (Option A)
         const { data: pendingBalanceRow } = await supabase
             .from('sales_ledger')
             .select('*')
@@ -1889,9 +1897,6 @@ export async function updateOrderStatusToPaidAction(posOrderId: string, amountPa
 
         if (pendingBalanceRow) {
             const paidNow = amountPaid !== undefined ? amountPaid : pendingBalanceRow.total_amount;
-            finalPaid = Number(saleData.paid_amount || 0) + Number(paidNow);
-            
-            // Completar la fila de balance pendiente
             await supabase
                 .from('sales_ledger')
                 .update({
@@ -1900,43 +1905,21 @@ export async function updateOrderStatusToPaidAction(posOrderId: string, amountPa
                     payment_method: 'transbank' // Webpay Plus
                 })
                 .eq('id', pendingBalanceRow.id);
-        } else {
-            finalPaid = Number(saleData.paid_amount || 0);
         }
     } else {
-        // PAGO INICIAL O TOTAL NORMAL
-        finalPaid = amountPaid !== undefined ? amountPaid : finalTotal;
+        // PAGO INICIAL O TOTAL NORMAL en la fila madre
+        const initialPaid = amountPaid !== undefined ? amountPaid : finalTotal;
+        await supabase
+            .from('sales_ledger')
+            .update({
+                paid_amount: initialPaid,
+                payment_method: 'transbank'
+            })
+            .eq('internal_id', baseOrderId);
     }
 
-    const isFullPayment = finalPaid >= finalTotal;
-
-    const { error: salesError } = await supabase
-        .from('sales_ledger')
-        .update(
-            isBalancePayment
-                ? { status: isFullPayment ? 'completed' : 'partial', payment_method: 'transbank' }
-                : { status: isFullPayment ? 'completed' : 'partial', paid_amount: finalPaid, payment_method: 'transbank' }
-        )
-        .eq('internal_id', baseOrderId);
-        
-    // Actualizar production_orders con el paid_amount también
-    const { error: prodError } = await supabase
-        .from('production_orders')
-        .update({ 
-            payment_status: isFullPayment ? 'paid' : 'partial', 
-            paid_amount: finalPaid,
-            payment_method: 'transbank'
-        })
-        .eq('pos_order_id', baseOrderId);
-        
-    if (prodError) {
-        console.error('Error updating order to paid in production:', prodError);
-        return { success: false, error: prodError.message };
-    }
-        
-    if (salesError) {
-        console.error('Error updating sales ledger in updateOrderStatusToPaidAction:', salesError);
-    }
+    const { reconcileOrderFinancials } = await import('@/lib/orders/order-financial-service');
+    await reconcileOrderFinancials(baseOrderId, { paymentMethodOverride: 'transbank' }, supabase);
     
     // Si la orden ya estaba pagada previamente, evitamos re-enviar la notificación de WhatsApp para prevenir duplicados
     if (wasAlreadyPaid) {
@@ -2038,42 +2021,16 @@ export async function updateOrderStatusToPaidAction(posOrderId: string, amountPa
                         console.log('Notificación de WhatsApp al cliente por Webpay omitida (ENABLE_CLIENT_PAYMENT_WHATSAPP = false)');
                     }
                     
-                    // Alerta a los dueños (independiente de si el cliente tiene teléfono o no)
-                    for (const ownerNum of ['56984021940', '56937667709']) {
-                        try {
-                            import('@/lib/notifications')
-                                .then(({ registrarNotificacionEnLiveChat }) => {
-                                    registrarNotificacionEnLiveChat(ownerNum, 'Pago Webpay Aprobado', `Cliente: ${custInfo.full_name || 'Clienta'}\nPrenda: ${orderInfo.description || 'Prenda'}\nMonto: ${formattedMonto}\nOrden: ${posOrderId}\nMétodo: Webpay Plus`);
-                                })
-                                .catch(err => console.error('Error registrando alerta Webpay en LiveChat:', err));
-
-                            await fetch(`https://graph.facebook.com/v21.0/${PHONE_NUMBER_ID}/messages`, {
-                                method: 'POST',
-                                headers: { 'Authorization': `Bearer ${WHATSAPP_API_TOKEN}`, 'Content-Type': 'application/json' },
-                                body: JSON.stringify({
-                                    messaging_product: 'whatsapp',
-                                    to: ownerNum,
-                                    type: 'template',
-                                    template: {
-                                        name: 'alerta_pago_recibido',
-                                        language: { code: 'en' },
-                                        components: [{
-                                            type: 'body',
-                                            parameters: [
-                                                { type: 'text', text: custInfo.full_name || 'Clienta' },
-                                                { type: 'text', text: 'Orden Webpay' },
-                                                { type: 'text', text: formattedMonto },
-                                                { type: 'text', text: posOrderId },
-                                                { type: 'text', text: 'Transbank Webpay Plus' }
-                                            ]
-                                        }]
-                                    }
-                                })
-                            });
-                        } catch(err) {
-                            console.error('Error enviando alerta a dueño Webpay:', err);
-                        }
-                    }
+                    // Alerta a los dueños usando el servicio transversal
+                    const { notifyOwnersPaymentReceived } = await import('@/lib/notifications');
+                    await notifyOwnersPaymentReceived({
+                        customerName: custInfo.full_name || 'Clienta',
+                        itemDescription: orderInfo.description || 'Orden Webpay',
+                        formattedAmount: formattedMonto,
+                        orderRef: posOrderId,
+                        paymentMethod: 'Transbank Webpay Plus',
+                        sourceLabel: 'Pago Webpay Aprobado'
+                    });
                 }
             }
         }

@@ -236,9 +236,6 @@ export async function getCashRegisterHistoryAction() {
 export async function getAllPendingOrdersAction() {
     const supabase = await createClient();
     
-    // Instead of querying production_orders only, we need to ensure the sale is pending.
-    // However, the UI relies on production_order structure, so we query production_orders
-    // and join sales_ledger.
     let query = supabase
         .from('production_orders')
         .select(`
@@ -254,6 +251,19 @@ export async function getAllPendingOrdersAction() {
         console.error('Error fetching pending orders:', error);
         return { success: false, error: error.message };
     }
+
+    // Fetch completed _balance_ rows to calculate true total paid under Option A
+    const { data: balanceRows } = await supabase
+        .from('sales_ledger')
+        .select('internal_id, paid_amount, total_amount')
+        .like('internal_id', '%_balance_%')
+        .eq('status', 'completed');
+
+    const balanceSumMap: Record<string, number> = {};
+    (balanceRows || []).forEach(b => {
+        const baseId = b.internal_id.split('_balance_')[0];
+        balanceSumMap[baseId] = (balanceSumMap[baseId] || 0) + (Number(b.paid_amount) || Number(b.total_amount) || 0);
+    });
     
     const uniqueOrders = new Map();
     
@@ -263,12 +273,14 @@ export async function getAllPendingOrdersAction() {
         // Exclude if already completed, cancelled, refunded or annulled in sales ledger
         if (order.sales_ledger.status === 'completed' || order.sales_ledger.status === 'paid' || order.sales_ledger.status === 'cancelled' || order.sales_ledger.status === 'refunded' || order.sales_ledger.status === 'anulado') return;
         
-        const total = order.sales_ledger.total_amount || 0;
-        const paid = order.sales_ledger.paid_amount || 0;
+        const total = Number(order.sales_ledger.total_amount || 0);
+        const mainPaidRaw = Number(order.sales_ledger.paid_amount || 0);
+        const balSum = balanceSumMap[order.pos_order_id] || 0;
+        const initialPaid = (mainPaidRaw + balSum > total && total > 0) ? Math.max(0, total - balSum) : mainPaidRaw;
+        const effectivePaid = Math.min(total, initialPaid + balSum);
         
-        if (total > paid) {
-            // Override the local paid_amount with the accurate sales_ledger paid_amount
-            order.paid_amount = paid;
+        if (total > effectivePaid) {
+            order.paid_amount = effectivePaid;
             if (!uniqueOrders.has(order.pos_order_id)) {
                 uniqueOrders.set(order.pos_order_id, order);
             }
@@ -286,12 +298,14 @@ export async function payOrderBalanceAction(
     discountAmount: number = 0
 ) {
     const supabase = await createClient();
+    const { reconcileOrderFinancials, getOrderFinancialSummary, getBaseOrderId } = await import('@/lib/orders/order-financial-service');
+    const baseOrderId = getBaseOrderId(posOrderId);
     
     // Always read the balance from sales_ledger since it is the single source of truth for payments
     const { data: sale, error: saleError } = await supabase
         .from('sales_ledger')
         .select('*')
-        .eq('internal_id', posOrderId)
+        .eq('internal_id', baseOrderId)
         .single();
         
     if (saleError || !sale) {
@@ -306,91 +320,62 @@ export async function payOrderBalanceAction(
         }
     }
 
-    const currentTotal = Number(sale.total_amount || 0);
-    const newTotalAmount = discountAmount > 0 ? Math.max(0, currentTotal - discountAmount) : currentTotal;
-
-    const newPaidAmount = isPendingTerminal 
-        ? (Number(sale.paid_amount || 0) + cashImmediate) 
-        : (Number(sale.paid_amount || 0) + amountToPay);
-    const isFullyPaid = isPendingTerminal ? false : (newPaidAmount >= newTotalAmount);
-    
-    let parentStatus = sale.status;
-    if (isPendingTerminal) {
-        if (sale.status === 'pending' && cashImmediate > 0) {
-            parentStatus = 'partial';
-        }
-    } else {
-        parentStatus = isFullyPaid ? 'completed' : 'partial';
-    }
-
-    let parentProdStatus = 'pending';
-    if (parentStatus === 'completed' || parentStatus === 'paid') {
-        parentProdStatus = 'paid';
-    } else if (parentStatus === 'partial') {
-        parentProdStatus = 'partial';
-    }
-
-    // Update Production Orders (all items belonging to this order)
-    const prodUpdatePayload: any = {
-        paid_amount: newPaidAmount,
-        payment_status: parentProdStatus
-    };
+    // 1. Si hay descuento aplicado, actualizar el total de la orden en la fila madre y en production_orders
     if (discountAmount > 0) {
-        prodUpdatePayload.price = newTotalAmount;
+        const currentTotal = Number(sale.total_amount || 0);
+        const newTotalAmount = Math.max(0, currentTotal - discountAmount);
+        const newNetAmount = Math.round(newTotalAmount / 1.19);
+        const newTaxAmount = newTotalAmount - newNetAmount;
+
+        await supabase
+            .from('sales_ledger')
+            .update({
+                total_amount: newTotalAmount,
+                net_amount: newNetAmount,
+                tax_amount: newTaxAmount
+            })
+            .eq('internal_id', baseOrderId);
+
+        await supabase
+            .from('production_orders')
+            .update({ price: newTotalAmount })
+            .eq('pos_order_id', baseOrderId);
     }
-    const { error: updateError } = await supabase
-        .from('production_orders')
-        .update(prodUpdatePayload)
-        .eq('pos_order_id', posOrderId);
-        
-    if (updateError) return { success: false, error: updateError.message };
-    
-    // Update Sales Ledger (the main transaction) - Update status and paid_amount accurately
-    const salesUpdatePayload: any = {
-        status: parentStatus,
-        paid_amount: newPaidAmount
-    };
-    if (discountAmount > 0) {
-        salesUpdatePayload.total_amount = newTotalAmount;
-        salesUpdatePayload.net_amount = Math.round(newTotalAmount / 1.19);
-        salesUpdatePayload.tax_amount = newTotalAmount - salesUpdatePayload.net_amount;
-    }
-    const { error: salesError } = await supabase
-        .from('sales_ledger')
-        .update(salesUpdatePayload)
-        .eq('internal_id', posOrderId);
-        
-    if (salesError) console.error('Error updating sales ledger:', salesError);
-    
-    // Clean up any previously uncompleted pending balance attempts for this base order
-    const baseOrderId = posOrderId.split('_balance_')[0];
+
+    // 2. Clean up any previously uncompleted pending balance attempts for this base order
     await supabase
         .from('sales_ledger')
         .delete()
         .like('internal_id', `${baseOrderId}_balance_%`)
         .eq('status', 'pending');
 
-    // Insert new record in Sales Ledger for the balance payment to track cash properly for today
+    // 3. Insert new record in Sales Ledger for the balance payment (Option A: fila hija para el pago de hoy)
     const { error: newSaleError } = await supabase
         .from('sales_ledger')
         .insert([{
             internal_id: `${baseOrderId}_balance_${Date.now()}`,
             status: isPendingTerminal ? 'pending' : 'completed',
             total_amount: amountToPay,
-            paid_amount: isPendingTerminal ? 0 : amountToPay,
+            paid_amount: isPendingTerminal ? cashImmediate : amountToPay,
             payment_method: method,
             customer_id: sale.customer_id
         }]);
         
     if (newSaleError) console.error('Error inserting balance payment in sales ledger:', newSaleError);
-    
+
+    // 4. Reconciliar estado financiero usando la Fuente Única de Verdad (no modifica paid_amount inicial de la fila madre)
+    const summary = await reconcileOrderFinancials(baseOrderId, undefined, supabase);
+    const isFullyPaid = summary?.isFullyPaid ?? false;
+    const newPaidAmount = summary?.totalPaid ?? amountToPay;
+
     revalidatePath('/admin/caja');
     revalidatePath('/admin/pos');
+    revalidatePath('/admin/sales');
 
     if (isFullyPaid) {
         try {
             const { sendOrderConfirmationEmailByOrderIdAction } = await import('../pos/actions');
-            await sendOrderConfirmationEmailByOrderIdAction(posOrderId);
+            await sendOrderConfirmationEmailByOrderIdAction(baseOrderId);
         } catch (emailErr) {
             console.error('Error al enviar correo de confirmación de saldo saldado:', emailErr);
         }
@@ -404,7 +389,7 @@ export async function payOrderBalanceAction(
     if (actualPaidNow > 0 && !isMixedPending) {
         try {
             const { sendWhatsAppPaymentConfirmationAction } = await import('../pos/actions');
-            await sendWhatsAppPaymentConfirmationAction(posOrderId, actualPaidNow, method);
+            await sendWhatsAppPaymentConfirmationAction(baseOrderId, actualPaidNow, method);
         } catch (wspErr) {
             console.error('Error al enviar WhatsApp de confirmación de saldo saldado:', wspErr);
         }

@@ -173,48 +173,54 @@ async function updateDatabaseAndNotify(
         : Number(existingOrders?.[0]?.paid_amount || 0);
     const newProdPaidAmount = previousPaidAmount + safeAmount;
     
-    const totalOrderAmount = existingLedger 
-        ? Number(existingLedger.total_amount || 0) 
-        : Number(existingOrders?.[0]?.paid_amount || 0);
-        
-    const isFullyPaidProd = newProdPaidAmount >= totalOrderAmount;
-    const newProdStatus = isFullyPaidProd ? 'paid' : 'partial';
+    const baseOrderId = externalRef.split('_balance_')[0];
 
-    const { error } = await supabase
-        .from('production_orders')
-        .update({ 
-            payment_status: newProdStatus,
-            payment_method: finalPaymentMethodLabel,
-            paid_amount: newProdPaidAmount
-        })
-        .eq('pos_order_id', externalRef.split('_balance_')[0]);
-        
-    if (error) {
-        console.error('Error actualizando estado en BD:', error);
-        await logSystemEvent(supabase, 'ERROR', 'Error actualizando production_orders', { error, externalRef });
-        return false;
+    // 2. Actualizar el registro de ventas (sales_ledger) siguiendo Option A estricta
+    const { data: pendingBalanceRow } = await supabase
+        .from('sales_ledger')
+        .select('id, paid_amount')
+        .like('internal_id', `${baseOrderId}_balance_%`)
+        .eq('status', 'pending')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+    if (pendingBalanceRow) {
+        // Es un cobro de saldo (o porción máquina de pago mixto): completar la fila hija _balance_
+        const totalForThisBalanceRow = Number(pendingBalanceRow.paid_amount || 0) + safeAmount;
+        await supabase.from('sales_ledger')
+            .update({
+                status: 'completed',
+                paid_amount: totalForThisBalanceRow,
+                external_transaction_id: paymentId
+            })
+            .eq('id', pendingBalanceRow.id);
+    } else {
+        // Es el pago inicial de la orden madre
+        const initialPaid = Number(existingLedger?.paid_amount || 0) + safeAmount;
+        await supabase
+            .from('sales_ledger')
+            .update({
+                paid_amount: initialPaid,
+                external_transaction_id: paymentId,
+                payment_method: finalPaymentMethodLabel
+            })
+            .eq('internal_id', baseOrderId);
     }
 
-    console.log(`Ordenes actualizadas correctamente a ${newProdStatus} con nuevo monto pagado ${newProdPaidAmount}`);
-    
-    // 2. Actualizar el registro de ventas (sales_ledger)
-    const newLedgerPaidAmount = Number(existingLedger?.paid_amount || 0) + safeAmount;
-    const isFullyPaidLedger = newLedgerPaidAmount >= Number(existingLedger?.total_amount || 0);
-    
-    await supabase
-        .from('sales_ledger')
-        .update({ 
-            status: isFullyPaidLedger ? 'completed' : 'partial',
-            paid_amount: newLedgerPaidAmount,
-            external_transaction_id: paymentId,
-            payment_method: finalPaymentMethodLabel
-        })
-        .eq('internal_id', externalRef);
+    // Reconciliar estado financiero canónico en sales_ledger madre y production_orders
+    const { reconcileOrderFinancials } = await import('@/lib/orders/order-financial-service');
+    const summary = await reconcileOrderFinancials(baseOrderId, {
+        paymentMethodOverride: finalPaymentMethodLabel,
+        externalTransactionId: paymentId
+    }, supabase);
 
-    const isFirstPayment = newLedgerPaidAmount === safeAmount;
+    const isFullyPaidLedger = summary?.isFullyPaid ?? false;
+    const isFirstPayment = (summary?.totalPaid ?? 0) === safeAmount;
+
     if (isFullyPaidLedger || isFirstPayment) {
         try {
-            const emailRes = await sendOrderConfirmationEmailByOrderIdAction(externalRef);
+            const emailRes = await sendOrderConfirmationEmailByOrderIdAction(baseOrderId);
             if (!emailRes?.success) {
                 console.error('Error reportado al enviar correo de confirmación de pago desde el webhook:', emailRes?.error);
                 await logSystemEvent(supabase, 'ERROR', 'Fallo envio correo confirmacion webhook', { error: emailRes?.error, externalRef });
@@ -223,25 +229,6 @@ async function updateDatabaseAndNotify(
             console.error('Excepcion al enviar correo de confirmación de pago desde el webhook:', emailErr);
             await logSystemEvent(supabase, 'ERROR', 'Excepcion enviando correo confirmacion webhook', { error: String(emailErr), externalRef });
         }
-    }
-
-    // 3. Update pending balance row if exists (para pagos de saldo con maquina)
-    const { data: pendingBalanceRow } = await supabase
-        .from('sales_ledger')
-        .select('id')
-        .like('internal_id', `${externalRef}_balance_%`)
-        .eq('status', 'pending')
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .single();
-        
-    if (pendingBalanceRow) {
-        await supabase.from('sales_ledger')
-            .update({
-                status: 'completed',
-                paid_amount: safeAmount,
-                external_transaction_id: paymentId
-            }).eq('id', pendingBalanceRow.id);
     }
 
     // 3. Notificaciones automáticas por WhatsApp
@@ -301,12 +288,16 @@ async function updateDatabaseAndNotify(
             const clienteName = customerObj?.full_name || 'Clienta';
             const clientePhone = customerObj?.phone?.replace(/[^0-9]/g, '');
 
-            // Alerta a los dueños
-            for (const ownerNum of ['56984021940', '56937667709']) {
-                await sendWsp(ownerNum, 'alerta_pago_recibido', [
-                    clienteName, prenda, monto, externalRef, paymentMethodLabel
-                ], 'en');
-            }
+            // Alerta a los dueños usando el servicio transversal
+            const { notifyOwnersPaymentReceived } = await import('@/lib/notifications');
+            await notifyOwnersPaymentReceived({
+                customerName: clienteName,
+                itemDescription: prenda,
+                formattedAmount: monto,
+                orderRef: externalRef,
+                paymentMethod: paymentMethodLabel,
+                sourceLabel: 'Pago Mercado Pago Aprobado'
+            });
 
             // Confirmación al cliente (Envolver en interruptor de seguridad)
             if (ENABLE_CLIENT_PAYMENT_WHATSAPP) {
