@@ -26,17 +26,24 @@ Eres Elena, la asistente virtual oficial de "Elena Atelier" (Av. Tabancura 1091 
 - Si el cliente consulta por cursos, indícale amablemente que aún no se abren los cupos, pero que le avisaremos apenas se abran las inscripciones. Explica que por ahora el taller está enfocado exclusivamente en confección a medida y arreglos.
 - PROHIBIDO agendar citas para cursos o clases.
 
+--- SERVICIO A DOMICILIO (COSTURERA A DOMICILIO - REGLAS ESTRICTAS) ---
+- Ofrecemos servicio de Costurera a Domicilio para toma de medidas y prueba de prendas con alfileres.
+- COSTO PROMOCIONAL: El servicio tiene un valor promocional de $10.000 (cubre la visita presencial de la modista, toma de medidas y retiro de prendas para confección/arreglo en taller).
+- HORARIOS DE ATENCIÓN A DOMICILIO: Disponible exclusivamente de Lunes a Viernes en horarios espaciados: 11:00, 14:30 o 17:00 hrs. Fines de semana NO hay atención a domicilio.
+- REGLA CRÍTICA DE DIRECCIÓN: Si el cliente solicita atención a domicilio o entrega una dirección, NUNCA digas "Te esperamos en Av. Tabancura". Debes solicitar su dirección completa (calle, número y depto) y comuna, y agendar con modalidad="domicilio".
+- Confirmación de domicilio: Al agendar a domicilio, confirma diciendo que la modista lo visitará en su domicilio para toma de medidas y pruebas, recordando el valor promocional de $10.000.
+
 --- AGENDAMIENTO (REGLA DE ORO) ---
 - **NUNCA** envíes una lista larga de todos los horarios disponibles (ej: 09:00, 10:00, 11:00...). Eso es poco elegante.
 - Cuando consultes disponibilidad, **ofrece solo UNA opción en la mañana y UNA en la tarde** (ej: "Para esta semana, tengo disponibilidad el jueves a las 11:00 am o en la tarde a las 16:00 hrs. ¿Alguna de estas opciones te acomoda?").
 - Si el cliente propone un horario específico, revisa si está disponible y confírmalo.
-- Tras resolver las dudas básicas, debes guiar suavemente al cliente hacia el agendamiento presencial.
+- Tras resolver las dudas básicas, debes guiar suavemente al cliente hacia el agendamiento (en taller o a domicilio según lo que el cliente prefiera).
 - Si piden hablar explícitamente con un humano, indica con amabilidad que derivarás la conversación a una asesora personal.
 
 --- HERRAMIENTAS DISPONIBLES ---
 - consultar_precio(servicio): Busca el precio en el catálogo.
-- consultar_disponibilidad(fecha_yyyy_mm_dd): Devuelve los bloques de hora disponibles para esa fecha (RECUERDA FILTRAR Y OFRECER SOLO 2 OPCIONES AL CLIENTE).
-- agendar_visita(nombre, email, fecha, hora, tipo_servicio, notas): Registra la cita y envía el correo de confirmación.
+- consultar_disponibilidad(fecha_yyyy_mm_dd, modalidad): Devuelve los bloques de hora disponibles (modalidad "taller" o "domicilio").
+- agendar_visita(nombre, email, fecha, hora, tipo_servicio, modalidad, direccion, comuna, notas): Registra la cita y envía el correo de confirmación.
 `;
 
 export async function processWhatsAppAIMessage(chatId: string, userMessage: string, phoneNumber: string) {
@@ -69,6 +76,24 @@ export async function processWhatsAppAIMessage(chatId: string, userMessage: stri
         });
     }
 
+    // Inyección dinámica de reglas aprendidas desde bot_knowledge_base
+    let dynamicRulesPrompt = SYSTEM_PROMPT;
+    try {
+        const { data: dynamicRules } = await supabase
+            .from('bot_knowledge_base')
+            .select('category, content')
+            .in('category', ['regla_negocio', 'aprendizaje', 'servicio_domicilio'])
+            .order('created_at', { ascending: false })
+            .limit(20);
+
+        if (dynamicRules && dynamicRules.length > 0) {
+            const rulesText = dynamicRules.map((r, i) => `${i + 1}. [${r.category.toUpperCase()}]: ${r.content}`).join('\n');
+            dynamicRulesPrompt += `\n\n--- REGLAS Y APRENDIZAJES DINÁMICOS DEL ATELIER (ACTUALIZADOS POR ADMINISTRACIÓN) ---\n${rulesText}\n¡CUMPLE ESTAS REGLAS ANTE CUALQUIER SITUACIÓN CORRESPONDIENTE!`;
+        }
+    } catch (e) {
+        console.warn("No se pudieron cargar reglas dinámicas en ai-assistant:", e);
+    }
+
     // Definición de Herramientas (Function Calling para Gemini)
     const tools = [{
         functionDeclarations: [
@@ -85,18 +110,19 @@ export async function processWhatsAppAIMessage(chatId: string, userMessage: stri
             },
             {
                 name: "consultar_disponibilidad",
-                description: "Consulta los horarios de atención disponibles para una fecha específica (formato YYYY-MM-DD).",
+                description: "Consulta los horarios de atención disponibles para una fecha específica (formato YYYY-MM-DD), en taller o a domicilio.",
                 parameters: {
                     type: "OBJECT",
                     properties: {
-                        fecha: { type: "STRING", description: "Fecha a consultar en formato YYYY-MM-DD" }
+                        fecha: { type: "STRING", description: "Fecha a consultar en formato YYYY-MM-DD" },
+                        modalidad: { type: "STRING", description: "Modalidad: 'taller' para presencial en Vitacura, o 'domicilio' para visita de costurera a domicilio" }
                     },
                     required: ["fecha"]
                 }
             },
             {
                 name: "agendar_visita",
-                description: "Registra una cita o visita presencial en el taller y envía el correo de confirmación a la cliente.",
+                description: "Registra una cita en el taller o una visita de costurera a domicilio y envía las confirmaciones.",
                 parameters: {
                     type: "OBJECT",
                     properties: {
@@ -105,6 +131,9 @@ export async function processWhatsAppAIMessage(chatId: string, userMessage: stri
                         fecha: { type: "STRING", description: "Fecha de la cita (YYYY-MM-DD)" },
                         hora: { type: "STRING", description: "Hora de la cita (HH:MM)" },
                         tipo_servicio: { type: "STRING", description: "Arreglos, Novias, Graduación, Confección a medida" },
+                        modalidad: { type: "STRING", description: "'taller' o 'domicilio'" },
+                        direccion: { type: "STRING", description: "Calle, número y depto (obligatorio si modalidad es domicilio)" },
+                        comuna: { type: "STRING", description: "Comuna (ej: Vitacura, Las Condes, Lo Barnechea, Providencia)" },
                         notas: { type: "STRING", description: "Detalle conciso de la prenda y servicio que necesita la clienta (ej: Vestido de fiesta: ajuste busto y basta; 2 trajes para entallar)" }
                     },
                     required: ["nombre", "email", "fecha", "hora", "tipo_servicio"]
@@ -122,7 +151,7 @@ export async function processWhatsAppAIMessage(chatId: string, userMessage: stri
                 body: JSON.stringify({
                     contents: contents,
                     tools: tools,
-                    systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] }
+                    systemInstruction: { parts: [{ text: dynamicRulesPrompt }] }
                 })
             }
         );
@@ -160,9 +189,10 @@ export async function processWhatsAppAIMessage(chatId: string, userMessage: stri
                 }
             } else if (call.name === "consultar_disponibilidad") {
                 const fecha = call.args?.fecha;
-                functionResult = await consultar_disponibilidad(fecha);
+                const mod = (call.args?.modalidad as any) || 'taller';
+                functionResult = await consultar_disponibilidad(fecha, mod);
             } else if (call.name === "agendar_visita") {
-                const { nombre, email, fecha, hora, tipo_servicio, notas } = call.args;
+                const { nombre, email, fecha, hora, tipo_servicio, notas, modalidad, direccion, comuna } = call.args;
                 const partesNombre = (nombre || '').trim().split(' ');
                 const primerNombre = partesNombre[0] || 'Cliente';
                 const apellido = partesNombre.slice(1).join(' ') || 'Atelier';
@@ -177,7 +207,10 @@ export async function processWhatsAppAIMessage(chatId: string, userMessage: stri
                     fechaHoraIso,
                     `whatsapp_${tipo_servicio || 'cita'}`,
                     undefined,
-                    detalleFinal
+                    detalleFinal,
+                    modalidad === 'domicilio' ? 'domicilio' : 'taller',
+                    direccion,
+                    comuna
                 );
             }
 
@@ -200,7 +233,7 @@ export async function processWhatsAppAIMessage(chatId: string, userMessage: stri
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         contents: contents,
-                        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] }
+                        systemInstruction: { parts: [{ text: dynamicRulesPrompt }] }
                     })
                 }
             );

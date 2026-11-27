@@ -278,7 +278,13 @@ export async function getAllPendingOrdersAction() {
     return { success: true, orders: Array.from(uniqueOrders.values()) };
 }
 
-export async function payOrderBalanceAction(posOrderId: string, amountToPay: number, method: string, isPendingTerminal: boolean = false) {
+export async function payOrderBalanceAction(
+    posOrderId: string, 
+    amountToPay: number, 
+    method: string, 
+    isPendingTerminal: boolean = false,
+    discountAmount: number = 0
+) {
     const supabase = await createClient();
     
     // Always read the balance from sales_ledger since it is the single source of truth for payments
@@ -300,10 +306,13 @@ export async function payOrderBalanceAction(posOrderId: string, amountToPay: num
         }
     }
 
+    const currentTotal = Number(sale.total_amount || 0);
+    const newTotalAmount = discountAmount > 0 ? Math.max(0, currentTotal - discountAmount) : currentTotal;
+
     const newPaidAmount = isPendingTerminal 
         ? (Number(sale.paid_amount || 0) + cashImmediate) 
         : (Number(sale.paid_amount || 0) + amountToPay);
-    const isFullyPaid = isPendingTerminal ? false : (newPaidAmount >= Number(sale.total_amount));
+    const isFullyPaid = isPendingTerminal ? false : (newPaidAmount >= newTotalAmount);
     
     let parentStatus = sale.status;
     if (isPendingTerminal) {
@@ -322,22 +331,33 @@ export async function payOrderBalanceAction(posOrderId: string, amountToPay: num
     }
 
     // Update Production Orders (all items belonging to this order)
+    const prodUpdatePayload: any = {
+        paid_amount: newPaidAmount,
+        payment_status: parentProdStatus
+    };
+    if (discountAmount > 0) {
+        prodUpdatePayload.price = newTotalAmount;
+    }
     const { error: updateError } = await supabase
         .from('production_orders')
-        .update({
-            paid_amount: newPaidAmount,
-            payment_status: parentProdStatus
-        })
+        .update(prodUpdatePayload)
         .eq('pos_order_id', posOrderId);
         
     if (updateError) return { success: false, error: updateError.message };
     
-    // Update Sales Ledger (the main transaction) - Option A: Only update status, keep original paid_amount
+    // Update Sales Ledger (the main transaction) - Update status and paid_amount accurately
+    const salesUpdatePayload: any = {
+        status: parentStatus,
+        paid_amount: newPaidAmount
+    };
+    if (discountAmount > 0) {
+        salesUpdatePayload.total_amount = newTotalAmount;
+        salesUpdatePayload.net_amount = Math.round(newTotalAmount / 1.19);
+        salesUpdatePayload.tax_amount = newTotalAmount - salesUpdatePayload.net_amount;
+    }
     const { error: salesError } = await supabase
         .from('sales_ledger')
-        .update({
-            status: parentStatus
-        })
+        .update(salesUpdatePayload)
         .eq('internal_id', posOrderId);
         
     if (salesError) console.error('Error updating sales ledger:', salesError);

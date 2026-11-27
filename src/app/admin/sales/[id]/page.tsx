@@ -79,9 +79,13 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
                         <p className="text-gray-500 mt-2 font-mono text-sm">{sale.internal_id}</p>
                     </div>
                     <div className="flex flex-col items-end gap-2">
-                        {sale.status === 'completed' ? (
-                            <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-green-100 text-green-700 text-xs font-bold uppercase tracking-widest">
-                                <CheckCircle className="w-4 h-4" /> Pagado
+                        {sale.status === 'completed' || sale.status === 'paid' ? (
+                            <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-100 text-emerald-700 text-xs font-bold uppercase tracking-widest">
+                                <CheckCircle className="w-4 h-4" /> Pagado Completo
+                            </span>
+                        ) : sale.status === 'partial' ? (
+                            <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-amber-100 text-amber-800 text-xs font-bold uppercase tracking-widest">
+                                <Clock className="w-4 h-4" /> Abono Parcial
                             </span>
                         ) : sale.status === 'pending' ? (
                             <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-orange-100 text-orange-700 text-xs font-bold uppercase tracking-widest">
@@ -89,7 +93,7 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
                             </span>
                         ) : (
                             <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-gray-100 text-gray-600 text-xs font-bold uppercase tracking-widest">
-                                Cancelada
+                                {sale.status}
                             </span>
                         )}
                         <span className="text-xs text-gray-400">{formatDate(sale.created_at)}</span>
@@ -163,12 +167,28 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ id:
                                     <span>{formatCurrency(sale.net_amount)}</span>
                                 </div>
                                 <div className="flex justify-between">
-                                    <span>Impuestos</span>
+                                    <span>Impuestos (IVA 19%)</span>
                                     <span>{formatCurrency(sale.tax_amount)}</span>
                                 </div>
+                                <div className="flex justify-between font-medium text-gray-200 pt-2 border-t border-gray-700/60">
+                                    <span>Total Orden</span>
+                                    <span>{formatCurrency(sale.total_amount)}</span>
+                                </div>
+                                <div className="flex justify-between font-medium text-emerald-400">
+                                    <span>Total Abonado / Pagado</span>
+                                    <span>{formatCurrency(sale.paid_amount || 0)}</span>
+                                </div>
+                                {(sale.total_amount - (sale.paid_amount || 0)) > 0 && (
+                                    <div className="flex justify-between font-bold text-amber-400">
+                                        <span>Saldo Pendiente Restante</span>
+                                        <span>{formatCurrency(sale.total_amount - (sale.paid_amount || 0))}</span>
+                                    </div>
+                                )}
                                 <div className="pt-4 border-t border-gray-700 flex justify-between font-bold text-white text-lg">
-                                    <span>{sale.status === 'pending' ? 'Total por pagar' : sale.status === 'partial' ? 'Saldo pendiente' : 'Total pagado'}</span>
-                                    <span className="text-brand-sand">{formatCurrency(sale.total_amount)}</span>
+                                    <span>{(sale.total_amount - (sale.paid_amount || 0)) > 0 ? 'Saldo por Pagar' : 'Total Pagado'}</span>
+                                    <span className="text-brand-sand">
+                                        {formatCurrency((sale.total_amount - (sale.paid_amount || 0)) > 0 ? (sale.total_amount - (sale.paid_amount || 0)) : (sale.paid_amount || sale.total_amount))}
+                                    </span>
                                 </div>
                             </div>
 

@@ -294,7 +294,8 @@ async function updateDatabaseAndNotify(
             const order = orders[0];
             const customerObj: any = Array.isArray(order.customers) ? order.customers[0] : order.customers;
             const customerId = customerObj?.id || order.customer_id;
-            const finalAmount = isFullyPaidProd ? totalOrderAmount : newProdPaidAmount > 0 ? newProdPaidAmount : amount || existingLedger?.total_amount || 0;
+            // Notificar exactamente el monto cobrado en esta transacción (ej: abono 50% o saldo parcial)
+            const finalAmount = safeAmount > 0 ? safeAmount : Number(amount || 0);
             const monto = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(finalAmount);
             const prenda = order.description || 'Servicio';
             const clienteName = customerObj?.full_name || 'Clienta';

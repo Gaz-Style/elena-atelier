@@ -1,12 +1,14 @@
 import React from 'react';
 import { createClient } from '@/lib/supabase/server';
 import Link from 'next/link';
-import { BrainCircuit, CheckCircle2, Clock, AlertTriangle, RefreshCw } from 'lucide-react';
+import { BrainCircuit, CheckCircle2, Clock, AlertTriangle, RefreshCw, MessageSquare } from 'lucide-react';
+import BotLearningsManager from './BotLearningsManager';
+import { getBotLearnings } from './actions';
 
 export default async function AIAgentsPage() {
     const supabase = await createClient();
 
-    // Fetch tasks stats
+    // 1. Fetch tasks stats
     const { data: tasks } = await supabase
         .from('ai_agent_tasks')
         .select('*')
@@ -18,19 +20,25 @@ export default async function AIAgentsPage() {
     const completedCount = tasks?.filter(t => t.status === 'completed').length || 0;
     const failedCount = tasks?.filter(t => t.status === 'failed').length || 0;
 
+    // 2. Fetch bot dynamic learnings & business rules
+    const learnings = await getBotLearnings();
+
     return (
         <div className="p-8 max-w-7xl mx-auto space-y-8">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
                 <div>
-                    <h1 className="text-2xl font-serif font-bold text-zinc-900">Orquestador de Agentes IA</h1>
-                    <p className="text-sm text-zinc-500">Monitor de ejecución y tareas en cola del motor DeepSeek</p>
+                    <h1 className="text-2xl font-serif font-bold text-zinc-900">Cerebro de Elena & Agentes IA</h1>
+                    <p className="text-sm text-zinc-500">Monitor de orquestación, cola de tareas y feedback loop de aprendizaje continuo</p>
                 </div>
-                <Link 
-                    href="/admin/livechat"
-                    className="px-4 py-2 bg-brand-charcoal text-white text-xs uppercase tracking-wider font-bold rounded-lg hover:bg-zinc-800 transition-colors"
-                >
-                    Ir a Live Chat
-                </Link>
+                <div className="flex items-center gap-2">
+                    <Link 
+                        href="/admin/livechat"
+                        className="px-4 py-2 bg-brand-charcoal text-white text-xs uppercase tracking-wider font-bold rounded-lg hover:bg-zinc-800 transition-colors flex items-center gap-2"
+                    >
+                        <MessageSquare className="w-4 h-4" />
+                        <span>Ir a Live Chat</span>
+                    </Link>
+                </div>
             </div>
 
             {/* Metrics */}
@@ -47,7 +55,7 @@ export default async function AIAgentsPage() {
 
                 <div className="bg-white p-6 rounded-xl border border-zinc-200/80 shadow-sm flex items-center gap-4">
                     <div className="p-3 bg-blue-50 text-blue-600 rounded-lg">
-                        <RefreshCw className="w-6 h-6 animate-spin" />
+                        <RefreshCw className="w-6 h-6" />
                     </div>
                     <div>
                         <p className="text-xs font-bold text-zinc-400 uppercase">Procesando</p>
@@ -75,6 +83,9 @@ export default async function AIAgentsPage() {
                     </div>
                 </div>
             </div>
+
+            {/* Learning and Feedback Loop Section */}
+            <BotLearningsManager initialLearnings={learnings} />
 
             {/* Recent Tasks Queue */}
             <div className="bg-white rounded-xl border border-zinc-200/80 shadow-sm overflow-hidden">

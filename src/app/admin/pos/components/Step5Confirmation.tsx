@@ -146,12 +146,18 @@ export default function Step5Confirmation() {
 
   const handleWhatsApp = () => {
     if (!checkoutResult?.customer?.phone) return;
+    const currentPaid = confirmedPaidAmount ?? checkoutResult.paidAmount ?? checkoutResult.paid_amount ?? 0;
+    const balanceRemaining = Math.max(0, (checkoutResult.total || 0) - currentPaid);
+    const paymentBreakdown = balanceRemaining > 0
+      ? `\n💰 Total Orden: $${checkoutResult.total?.toLocaleString('es-CL')} CLP\n✅ Abono Pagado Hoy: $${currentPaid.toLocaleString('es-CL')} CLP\n⏳ Saldo Pendiente: $${balanceRemaining.toLocaleString('es-CL')} CLP\n`
+      : `\n💰 Total Pagado: $${currentPaid.toLocaleString('es-CL')} CLP (Pagado Completo)\n`;
+
     const deliveryInfo = checkoutResult.deliveryDate ? `Entrega estimada: ${checkoutResult.deliveryDate}\n` : '';
     const paymentText = checkoutResult.paymentUrl
       ? `\n💳 Paga en línea de forma segura aquí: ${checkoutResult.paymentUrl}\n`
       : '';
     const message = encodeURIComponent(
-      `¡Hola ${checkoutResult.customer.full_name?.split(' ')[0]}! 🎀\n\nTu pieza ya ingresó al atelier y está en proceso.\nOrden #: ${checkoutResult.orderId}\nTotal: $${checkoutResult.total?.toLocaleString('es-CL')} CLP\n${deliveryInfo}${paymentText}\nSi tienes dudas, contáctanos.\n\n- Elena La Costurera`
+      `¡Hola ${checkoutResult.customer.full_name?.split(' ')[0]}! 🎀\n\nTu pieza ya ingresó al atelier y está en proceso.\nOrden #: ${checkoutResult.orderId}${paymentBreakdown}${deliveryInfo}${paymentText}\nSi tienes dudas, contáctanos.\n\n- Elena Atelier`
     );
     const cleanPhone = checkoutResult.customer.phone.replace(/\D/g, '');
     window.open(`https://wa.me/${cleanPhone}?text=${message}`, '_blank');
@@ -223,15 +229,21 @@ export default function Step5Confirmation() {
           <span className="text-zinc-500">Total Orden</span>
           <span className="font-semibold text-zinc-900">${checkoutResult.total?.toLocaleString('es-CL')}</span>
         </div>
+        {checkoutResult.discountAmount > 0 && (
+          <div className="flex justify-between text-sm text-rose-600">
+            <span>Descuento Aplicado</span>
+            <span className="font-semibold">-${checkoutResult.discountAmount.toLocaleString('es-CL')}</span>
+          </div>
+        )}
         <div className="flex justify-between text-sm">
-          <span className="text-zinc-500">Monto Pagado</span>
+          <span className="text-zinc-500">Monto Pagado Hoy</span>
           <span className={`font-semibold ${paidAmount > 0 ? 'text-emerald-600' : 'text-amber-600'}`}>
             ${paidAmount.toLocaleString('es-CL')}
           </span>
         </div>
         {paidAmount < checkoutResult.total && (
           <div className="flex justify-between text-sm">
-            <span className="text-zinc-500">Saldo Pendiente</span>
+            <span className="text-zinc-500">Saldo Pendiente Restante</span>
             <span className="font-semibold text-red-500">${(checkoutResult.total - paidAmount).toLocaleString('es-CL')}</span>
           </div>
         )}

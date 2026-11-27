@@ -16,6 +16,9 @@ export default function AgendaForm({
     currentDayConfig?: any
 }) {
     const [tipo, setTipo] = useState('cliente');
+    const [modalidad, setModalidad] = useState<'taller' | 'domicilio'>('taller');
+    const [direccion, setDireccion] = useState('');
+    const [comuna, setComuna] = useState('Vitacura');
     const [clientSearch, setClientSearch] = useState('');
     const [selectedCustomer, setSelectedCustomer] = useState<any>(null);
     const [isRegisteringClient, setIsRegisteringClient] = useState(false);
@@ -118,6 +121,73 @@ export default function AgendaForm({
                     </button>
                 </div>
             </div>
+
+            {tipo === 'cliente' && (
+                <div className="space-y-3">
+                    <div>
+                        <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">Modalidad</label>
+                        <div className="flex bg-gray-100 p-1 rounded-lg">
+                            <button 
+                                type="button"
+                                onClick={() => setModalidad('taller')}
+                                className={`flex-1 py-2 text-xs font-semibold rounded-md transition-colors ${modalidad === 'taller' ? 'bg-black text-white shadow-sm' : 'text-gray-500 hover:text-black'}`}
+                            >
+                                🏢 En Atelier (Vitacura)
+                            </button>
+                            <button 
+                                type="button"
+                                onClick={() => setModalidad('domicilio')}
+                                className={`flex-1 py-2 text-xs font-semibold rounded-md transition-colors ${modalidad === 'domicilio' ? 'bg-purple-700 text-white shadow-sm' : 'text-gray-500 hover:text-black'}`}
+                            >
+                                🚗 A Domicilio ($10.000)
+                            </button>
+                        </div>
+                        <input type="hidden" name="modalidad" value={modalidad} />
+                    </div>
+
+                    {modalidad === 'domicilio' && (
+                        <div className="bg-purple-50 p-3.5 rounded-xl border border-purple-200 space-y-3 animate-in fade-in">
+                            <div className="flex items-center justify-between">
+                                <span className="text-[11px] font-bold text-purple-900 uppercase tracking-wide">Dirección de Visita a Domicilio</span>
+                                <span className="text-[10px] font-bold bg-purple-200 text-purple-800 px-2 py-0.5 rounded-full">$10.000 promocional</span>
+                            </div>
+                            <div>
+                                <label className="block text-[10px] font-bold text-purple-800 uppercase tracking-wider mb-1">Calle, Número y Depto</label>
+                                <input 
+                                    type="text" 
+                                    name="direccion" 
+                                    value={direccion}
+                                    onChange={e => setDireccion(e.target.value)}
+                                    placeholder="Ej: Av. Las Condes 12345, Depto 402"
+                                    required={modalidad === 'domicilio'}
+                                    className="w-full p-2.5 text-xs bg-white border border-purple-200 rounded-lg outline-none focus:border-purple-600"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-[10px] font-bold text-purple-800 uppercase tracking-wider mb-1">Comuna</label>
+                                <select 
+                                    name="comuna" 
+                                    value={comuna} 
+                                    onChange={e => setComuna(e.target.value)}
+                                    className="w-full p-2.5 text-xs bg-white border border-purple-200 rounded-lg outline-none focus:border-purple-600"
+                                >
+                                    <option value="Vitacura">Vitacura</option>
+                                    <option value="Las Condes">Las Condes</option>
+                                    <option value="Lo Barnechea">Lo Barnechea</option>
+                                    <option value="La Dehesa">La Dehesa</option>
+                                    <option value="Providencia">Providencia</option>
+                                    <option value="La Reina">La Reina</option>
+                                    <option value="Ñuñoa">Ñuñoa</option>
+                                    <option value="Otra">Otra comuna</option>
+                                </select>
+                            </div>
+                            <p className="text-[10px] text-purple-700 italic">
+                                *Horarios recomendados para salidas a terreno: 11:00, 14:30 o 17:00 hrs.
+                            </p>
+                        </div>
+                    )}
+                </div>
+            )}
 
             <div>
                 <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">Hora de Inicio</label>

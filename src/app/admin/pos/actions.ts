@@ -277,6 +277,8 @@ export async function sendOrderConfirmationEmailAction(payload: {
         images?: { url: string; notes?: string }[];
     }[];
     total: number;
+    paidAmount?: number;
+    discountAmount?: number;
     paymentMethod: string;
     date: string;
     deliveryDate: string;
@@ -288,24 +290,24 @@ export async function sendOrderConfirmationEmailAction(payload: {
     subject?: string;
 }) {
     try {
-        const { customerEmail, customerName, orderId, items, total, paymentMethod, date, deliveryDate, deliveryWindowStart, deliveryWindowEnd, paymentUrl: providedPaymentUrl, splitCashAmount, splitCardAmount, subject } = payload;
+        const { customerEmail, customerName, orderId, items, total, paidAmount, discountAmount, paymentMethod, date, deliveryDate, deliveryWindowStart, deliveryWindowEnd, paymentUrl: providedPaymentUrl, splitCashAmount, splitCardAmount, subject } = payload;
 
         let finalItems = items;
         let originalTotal = total;
         let isBalancePayment = subject?.toLowerCase().includes('saldo') || false;
-        let dbPaidAmount = total;
-        let dbBalance = 0;
+        let dbPaidAmount = paidAmount !== undefined ? paidAmount : total;
+        let dbBalance = Math.max(0, originalTotal - dbPaidAmount);
 
         const supabase = getAdminClient();
         
         const { data: sale } = await supabase.from('sales_ledger').select('total_amount, paid_amount').eq('internal_id', `order_${orderId}`).single();
         if (sale) {
-            originalTotal = sale.total_amount;
-            const { data: allPayments } = await supabase
-                .from('sales_ledger')
-                .select('paid_amount')
-                .like('internal_id', `order_${orderId}%`);
-            dbPaidAmount = allPayments?.reduce((sum, p) => sum + (Number(p.paid_amount) || 0), 0) || sale.paid_amount || 0;
+            originalTotal = Number(sale.total_amount || 0);
+            if (paidAmount !== undefined) {
+                dbPaidAmount = paidAmount;
+            } else {
+                dbPaidAmount = Number(sale.paid_amount || 0);
+            }
             dbBalance = Math.max(0, originalTotal - dbPaidAmount);
         }
 
@@ -870,8 +872,9 @@ export async function createPOSOrdersAction(payload: {
         identificador: string;
         diseno: string;
     };
+    discountAmount?: number;
 }) {
-    const { customerId, posOrderId, paymentMethod, paymentStatus, status, items, deadline, productionStartDate, productionEndDate, finalDeliveryDate, paidAmount = 0, splitCashAmount, splitCardAmount, exclusividad } = payload;
+    const { customerId, posOrderId, paymentMethod, paymentStatus, status, items, deadline, productionStartDate, productionEndDate, finalDeliveryDate, paidAmount = 0, splitCashAmount, splitCardAmount, exclusividad, discountAmount = 0 } = payload;
     const supabase = await createClient();
 
     let finalPaymentMethod = paymentMethod;
@@ -883,7 +886,8 @@ export async function createPOSOrdersAction(payload: {
         }
     }
 
-    const totalAmount = items.reduce((sum, item) => sum + item.price, 0);
+    const rawTotal = items.reduce((sum, item) => sum + item.price, 0);
+    const totalAmount = discountAmount > 0 ? Math.max(0, rawTotal - discountAmount) : rawTotal;
     const subtotal = Math.round(totalAmount / 1.19);
     const taxAmount = totalAmount - subtotal;
     const internalId = posOrderId || `ERP-${new Date().getFullYear()}-${Date.now().toString().slice(-6)}`;

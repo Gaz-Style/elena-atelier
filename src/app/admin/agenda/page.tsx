@@ -259,14 +259,25 @@ export default async function AgendaPage({
                 const apellido = formData.get('apellido') as string;
                 const celular = formData.get('celular') as string || '';
                 const correo = formData.get('correo') as string || '';
-                const notas = formData.get('notas') as string || 'Cita General';
+                const modalidad = (formData.get('modalidad') as 'taller' | 'domicilio') || 'taller';
+                const direccion = (formData.get('direccion') as string) || '';
+                const comuna = (formData.get('comuna') as string) || '';
+                const rawNotas = formData.get('notas') as string || 'Cita General';
+
+                let notasFinales = rawNotas;
+                if (modalidad === 'domicilio') {
+                    const loc = [direccion, comuna].filter(Boolean).join(', ') || 'Dirección por coordinar';
+                    notasFinales = `[🏠 A DOMICILIO: ${loc}] ${rawNotas}`;
+                } else {
+                    notasFinales = `[🏢 EN ATELIER] ${rawNotas}`;
+                }
                 
                 const { error: insertError } = await supabaseServer.from('agendamientos').insert([{
                     nombre,
                     apellido,
                     celular,
                     correo,
-                    notas,
+                    notas: notasFinales,
                     fecha_hora: fechaHoraIso,
                     origen: 'admin',
                     tipo_evento: 'cita_cliente',
@@ -279,7 +290,17 @@ export default async function AgendaPage({
                 
                 // 2. Enviar correo + WhatsApp al cliente y dueños (via lib/agenda)
                 const { enviar_correo_confirmacion } = await import('@/lib/agenda');
-                await enviar_correo_confirmacion(nombre, apellido, celular, correo, fechaHoraIso);
+                await enviar_correo_confirmacion(
+                    nombre, 
+                    apellido, 
+                    celular, 
+                    correo, 
+                    fechaHoraIso, 
+                    rawNotas,
+                    modalidad,
+                    direccion,
+                    comuna
+                );
             } else {
                 const notas = formData.get('notas') as string;
                 
@@ -580,11 +601,14 @@ export default async function AgendaPage({
                                                 
                                                 {/* Desktop events list */}
                                                 <div className="hidden md:block flex-1 space-y-1 overflow-hidden">
-                                                    {dayEvents.slice(0, 3).map((e) => (
-                                                        <div key={e.id} className={`text-[10px] truncate px-1.5 py-0.5 rounded ${e.tipo_evento === 'tarea_interna' ? 'bg-gray-200 text-gray-700' : 'bg-brand-sand text-brand-charcoal'}`}>
-                                                            {new Date(e.fecha_hora).toLocaleTimeString('es-CL', {hour: '2-digit', minute:'2-digit', timeZone: 'America/Santiago'})} - {e.tipo_evento === 'tarea_interna' ? 'Bloqueo' : e.nombre}
-                                                        </div>
-                                                    ))}
+                                                    {dayEvents.slice(0, 3).map((e) => {
+                                                        const isDom = e.notas?.includes('[🏠 A DOMICILIO') || e.notas?.toLowerCase().includes('domicilio');
+                                                        return (
+                                                            <div key={e.id} className={`text-[10px] truncate px-1.5 py-0.5 rounded font-medium ${e.tipo_evento === 'tarea_interna' ? 'bg-gray-200 text-gray-700' : isDom ? 'bg-purple-100 text-purple-900 border border-purple-200' : 'bg-brand-sand text-brand-charcoal'}`}>
+                                                                {new Date(e.fecha_hora).toLocaleTimeString('es-CL', {hour: '2-digit', minute:'2-digit', timeZone: 'America/Santiago'})} - {isDom ? `🚗 ${e.nombre}` : (e.tipo_evento === 'tarea_interna' ? 'Bloqueo' : e.nombre)}
+                                                            </div>
+                                                        );
+                                                    })}
                                                     {dayEvents.length > 3 && (
                                                         <div className="text-[10px] text-gray-400 font-medium px-1">
                                                             +{dayEvents.length - 3} más
@@ -594,14 +618,17 @@ export default async function AgendaPage({
 
                                                 {/* Mobile indicator dots */}
                                                 <div className="flex md:hidden flex-wrap gap-0.5 justify-center mt-1">
-                                                    {dayEvents.slice(0, 3).map((e) => (
-                                                        <span 
-                                                            key={e.id} 
-                                                            className={`w-1.5 h-1.5 rounded-full ${
-                                                                e.tipo_evento === 'tarea_interna' ? 'bg-gray-400' : 'bg-black'
-                                                            }`} 
-                                                        />
-                                                    ))}
+                                                    {dayEvents.slice(0, 3).map((e) => {
+                                                        const isDom = e.notas?.includes('[🏠 A DOMICILIO') || e.notas?.toLowerCase().includes('domicilio');
+                                                        return (
+                                                            <span 
+                                                                key={e.id} 
+                                                                className={`w-1.5 h-1.5 rounded-full ${
+                                                                    e.tipo_evento === 'tarea_interna' ? 'bg-gray-400' : isDom ? 'bg-purple-600' : 'bg-black'
+                                                                }`} 
+                                                            />
+                                                        );
+                                                    })}
                                                     {dayEvents.length > 3 && (
                                                         <span className="text-[8px] text-gray-400 leading-none">+</span>
                                                     )}
@@ -655,16 +682,20 @@ export default async function AgendaPage({
                                                     Añadir/Detalle +
                                                 </Link>
                                                 
-                                                {dayEvents.map((e) => (
-                                                    <div key={e.id} className={`p-2 rounded-lg text-xs border ${e.tipo_evento === 'tarea_interna' ? 'bg-gray-50 border-gray-200' : 'bg-brand-sand/30 border-brand-sand text-brand-charcoal'}`}>
-                                                        <div className="font-bold mb-1">
-                                                            {new Date(e.fecha_hora).toLocaleTimeString('es-CL', {hour: '2-digit', minute:'2-digit', timeZone: 'America/Santiago'})}
+                                                {dayEvents.map((e) => {
+                                                    const isDom = e.notas?.includes('[🏠 A DOMICILIO') || e.notas?.toLowerCase().includes('domicilio');
+                                                    return (
+                                                        <div key={e.id} className={`p-2 rounded-lg text-xs border ${e.tipo_evento === 'tarea_interna' ? 'bg-gray-50 border-gray-200' : isDom ? 'bg-purple-50 border-purple-200 text-purple-950 shadow-sm' : 'bg-brand-sand/30 border-brand-sand text-brand-charcoal'}`}>
+                                                            <div className="font-bold mb-1 flex items-center justify-between">
+                                                                <span>{new Date(e.fecha_hora).toLocaleTimeString('es-CL', {hour: '2-digit', minute:'2-digit', timeZone: 'America/Santiago'})}</span>
+                                                                {isDom && <span className="text-[9px] bg-purple-700 text-white px-1.5 py-0.5 rounded-full font-bold">🏠 DOM</span>}
+                                                            </div>
+                                                            <div className="truncate font-medium">
+                                                                {e.tipo_evento === 'tarea_interna' ? e.notas : `${e.nombre} ${e.apellido}`}
+                                                            </div>
                                                         </div>
-                                                        <div className="truncate">
-                                                            {e.tipo_evento === 'tarea_interna' ? e.notas : `${e.nombre} ${e.apellido}`}
-                                                        </div>
-                                                    </div>
-                                                ))}
+                                                    );
+                                                })}
                                             </div>
                                         </div>
                                     );
@@ -707,57 +738,111 @@ export default async function AgendaPage({
                                             <p className="text-gray-500 text-sm">No hay eventos para este día.</p>
                                         </div>
                                     ) : (
-                                        combinedEventos?.map((evento) => (
-                                            <div key={evento.id} className={`p-4 rounded-xl border flex flex-row items-start gap-3 sm:gap-4 ${evento.tipo_evento === 'tarea_interna' ? 'bg-gray-50 border-gray-200' : evento.tipo_evento === 'retiro_encargo' ? 'bg-blue-50 border-blue-200 shadow-sm' : 'bg-white border-gray-200 shadow-sm'}`}>
-                                                <div className="flex flex-col items-center justify-center p-2 sm:p-3 bg-gray-100 rounded-lg sm:min-w-[80px] w-[65px] sm:w-auto shrink-0">
-                                                    <Clock className="w-3.5 h-3.5 text-gray-500 mb-1" />
-                                                    <span className="font-bold text-[11px] sm:text-sm text-center">
-                                                        {new Date(evento.fecha_hora).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Santiago' })}
-                                                    </span>
-                                                </div>
-                                                <div className="flex-1 w-full min-w-0">
-                                                    <div className="flex items-start justify-between gap-2">
-                                                        <div className="min-w-0">
-                                                            <span className={`text-[10px] uppercase tracking-wider font-bold px-2 py-1 rounded-full ${evento.tipo_evento === 'tarea_interna' ? 'bg-gray-200 text-gray-700' : evento.tipo_evento === 'retiro_encargo' ? 'bg-blue-600 text-white' : 'bg-black text-white'}`}>
-                                                                {evento.tipo_evento === 'tarea_interna' ? 'Bloqueo' : evento.tipo_evento === 'retiro_encargo' ? 'Retiro de Prenda' : (evento.notas || 'Cita Cliente')}
-                                                            </span>
-                                                            <h3 className="font-bold text-lg mt-2">
-                                                                {evento.tipo_evento === 'tarea_interna' ? evento.notas : `${evento.nombre} ${evento.apellido}`}
-                                                            </h3>
-                                                            {evento.tipo_evento === 'cita_cliente' && (
-                                                                <div className="text-sm text-gray-600 mt-1 space-y-1">
-                                                                    <p>📱 {evento.celular}</p>
-                                                                    <p>✉️ {evento.correo}</p>
-                                                                    {evento.utm_source && (
-                                                                        <div className="mt-2 flex items-center gap-1">
-                                                                            <span className="inline-flex items-center gap-1 bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded">
-                                                                                🏷️ {evento.utm_source}
+                                        combinedEventos?.map((evento) => {
+                                            const isDom = evento.notas?.includes('[🏠 A DOMICILIO') || evento.notas?.toLowerCase().includes('domicilio');
+                                            let direccionDom = '';
+                                            let detalleLimpio = evento.notas || '';
+                                            if (isDom && evento.notas) {
+                                                const match = evento.notas.match(/\[🏠 A DOMICILIO:\s*([^\]]+)\]/i);
+                                                if (match) {
+                                                    direccionDom = match[1].trim();
+                                                    detalleLimpio = evento.notas.replace(/\[🏠 A DOMICILIO:\s*[^\]]+\]/i, '').trim();
+                                                }
+                                            } else if (evento.notas?.includes('[🏢 EN ATELIER]')) {
+                                                detalleLimpio = evento.notas.replace('[🏢 EN ATELIER]', '').trim();
+                                            }
+
+                                            return (
+                                                <div key={evento.id} className={`p-4 rounded-xl border flex flex-row items-start gap-3 sm:gap-4 ${evento.tipo_evento === 'tarea_interna' ? 'bg-gray-50 border-gray-200' : evento.tipo_evento === 'retiro_encargo' ? 'bg-blue-50 border-blue-200 shadow-sm' : isDom ? 'bg-purple-50/50 border-purple-200 shadow-sm' : 'bg-white border-gray-200 shadow-sm'}`}>
+                                                    <div className={`flex flex-col items-center justify-center p-2 sm:p-3 rounded-lg sm:min-w-[80px] w-[65px] sm:w-auto shrink-0 ${isDom ? 'bg-purple-100 text-purple-900' : 'bg-gray-100'}`}>
+                                                        <Clock className="w-3.5 h-3.5 mb-1" />
+                                                        <span className="font-bold text-[11px] sm:text-sm text-center">
+                                                            {new Date(evento.fecha_hora).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Santiago' })}
+                                                        </span>
+                                                    </div>
+                                                    <div className="flex-1 w-full min-w-0">
+                                                        <div className="flex items-start justify-between gap-2">
+                                                            <div className="min-w-0 flex-1">
+                                                                <div className="flex flex-wrap items-center gap-1.5 mb-2">
+                                                                    {evento.tipo_evento === 'tarea_interna' ? (
+                                                                        <span className="text-[10px] uppercase tracking-wider font-bold px-2 py-1 rounded-full bg-gray-200 text-gray-700">
+                                                                            Bloqueo
+                                                                        </span>
+                                                                    ) : evento.tipo_evento === 'retiro_encargo' ? (
+                                                                        <span className="text-[10px] uppercase tracking-wider font-bold px-2 py-1 rounded-full bg-blue-600 text-white">
+                                                                            Retiro de Prenda
+                                                                        </span>
+                                                                    ) : isDom ? (
+                                                                        <>
+                                                                            <span className="text-[10px] uppercase tracking-wider font-bold px-2.5 py-1 rounded-full bg-purple-700 text-white flex items-center gap-1 shadow-sm">
+                                                                                🚗 A Domicilio ($10.000)
                                                                             </span>
-                                                                            {evento.utm_campaign && (
-                                                                                <span className="inline-flex items-center gap-1 bg-gray-100 text-gray-600 text-[10px] font-bold px-2 py-0.5 rounded">
-                                                                                    {evento.utm_campaign}
+                                                                            {detalleLimpio && (
+                                                                                <span className="text-[10px] bg-purple-100 text-purple-900 px-2 py-0.5 rounded font-medium">
+                                                                                    {detalleLimpio}
                                                                                 </span>
                                                                             )}
-                                                                        </div>
+                                                                        </>
+                                                                    ) : (
+                                                                        <span className="text-[10px] uppercase tracking-wider font-bold px-2 py-1 rounded-full bg-black text-white">
+                                                                            🏢 En Atelier {detalleLimpio ? `(${detalleLimpio})` : ''}
+                                                                        </span>
                                                                     )}
                                                                 </div>
-                                                            )}
-                                                            {evento.tipo_evento === 'retiro_encargo' && evento.notas && (
-                                                                <div className="text-sm text-blue-700 mt-1 italic">
-                                                                    {evento.notas}
-                                                                </div>
-                                                            )}
+                                                                <h3 className="font-bold text-lg">
+                                                                    {evento.tipo_evento === 'tarea_interna' ? evento.notas : `${evento.nombre} ${evento.apellido}`}
+                                                                </h3>
+                                                                {evento.tipo_evento === 'cita_cliente' && (
+                                                                    <div className="text-sm text-gray-600 mt-1 space-y-1">
+                                                                        <p>📱 {evento.celular}</p>
+                                                                        <p>✉️ {evento.correo}</p>
+                                                                        {isDom && direccionDom && (
+                                                                            <div className="mt-2 text-xs bg-purple-50 text-purple-950 p-2.5 rounded-lg border border-purple-200 flex flex-wrap items-center justify-between gap-2">
+                                                                                <div className="flex items-center gap-1.5 font-medium">
+                                                                                    <MapPin className="w-4 h-4 text-purple-600 shrink-0" />
+                                                                                    <span>{direccionDom}</span>
+                                                                                </div>
+                                                                                <a 
+                                                                                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(direccionDom + ' Chile')}`}
+                                                                                    target="_blank" 
+                                                                                    rel="noopener noreferrer"
+                                                                                    className="text-[10px] uppercase tracking-wider font-bold bg-white text-purple-700 border border-purple-300 px-2.5 py-1 rounded-md hover:bg-purple-100 transition-colors shrink-0"
+                                                                                >
+                                                                                    🗺️ Waze / Maps
+                                                                                </a>
+                                                                            </div>
+                                                                        )}
+                                                                        {evento.utm_source && (
+                                                                            <div className="mt-2 flex items-center gap-1">
+                                                                                <span className="inline-flex items-center gap-1 bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded">
+                                                                                    🏷️ {evento.utm_source}
+                                                                                </span>
+                                                                                {evento.utm_campaign && (
+                                                                                    <span className="inline-flex items-center gap-1 bg-gray-100 text-gray-600 text-[10px] font-bold px-2 py-0.5 rounded">
+                                                                                        {evento.utm_campaign}
+                                                                                    </span>
+                                                                                )}
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
+                                                                )}
+                                                                {evento.tipo_evento === 'retiro_encargo' && evento.notas && (
+                                                                    <div className="text-sm text-blue-700 mt-1 italic">
+                                                                        {evento.notas}
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                            <form action={cancelarEvento}>
+                                                                <input type="hidden" name="id" value={evento.id} />
+                                                                <button type="submit" className="text-red-500 hover:text-red-700 p-2" title="Cancelar Evento">
+                                                                    <Trash2 className="w-4 h-4" />
+                                                                </button>
+                                                            </form>
                                                         </div>
-                                                        <form action={cancelarEvento}>
-                                                            <input type="hidden" name="id" value={evento.id} />
-                                                            <button type="submit" className="text-red-500 hover:text-red-700 p-2" title="Cancelar Evento">
-                                                                <Trash2 className="w-4 h-4" />
-                                                            </button>
-                                                        </form>
                                                     </div>
                                                 </div>
-                                            </div>
-                                        ))
+                                            );
+                                        })
                                     )}
                                 </div>
 

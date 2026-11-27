@@ -16,7 +16,7 @@ const transporter = nodemailer.createTransport({
     },
 });
 
-export async function consultar_disponibilidad(fecha_inicial: string) {
+export async function consultar_disponibilidad(fecha_inicial: string, modalidad: 'taller' | 'domicilio' = 'taller') {
     try {
         const slotsEncontrados = [];
         const maxDiasBusqueda = 4;
@@ -53,6 +53,9 @@ export async function consultar_disponibilidad(fecha_inicial: string) {
 
         let lineasDisponibilidad: string[] = [];
 
+        // Horarios espaciados exclusivos para salidas a terreno / domicilio (Lunes a Viernes)
+        const BLOQUES_DOMICILIO = ['11:00', '14:30', '17:00'];
+
         for (let i = 0; i < maxDiasBusqueda; i++) {
             const dayOfWeek = fechaActual.getDay();
             const configDia = configs.find(c => c.dia_semana === dayOfWeek);
@@ -60,43 +63,78 @@ export async function consultar_disponibilidad(fecha_inicial: string) {
             const fechaStr = fechaActual.toISOString().split('T')[0];
             const diaLegible = fechaActual.toLocaleDateString('es-CL', { weekday: 'long', timeZone: 'America/Santiago' });
 
-            if (configDia) {
-                const startHour = parseInt(configDia.hora_inicio.split(':')[0]);
-                const endHour = parseInt(configDia.hora_fin.split(':')[0]);
-                const horasLibresDia: string[] = [];
+            if (modalidad === 'domicilio') {
+                // Servicio a domicilio solo de Lunes a Viernes (1 a 5)
+                if (dayOfWeek === 0 || dayOfWeek === 6) {
+                    lineasDisponibilidad.push(`- ${diaLegible} ${fechaStr}: Sin servicio a domicilio los fines de semana (solo Lunes a Viernes).`);
+                } else if (configDia) {
+                    const horasLibresDia: string[] = [];
+                    for (const horaSlot of BLOQUES_DOMICILIO) {
+                        const bloqueISO = toSantiagoISO(fechaStr, `${horaSlot}:00`);
+                        const bloqueDate = new Date(bloqueISO);
 
-                for (let h = startHour; h < endHour; h++) {
-                    if (h === 13) continue; // Colación
-
-                    const horaStr = h.toString().padStart(2, '0');
-                    const bloqueISO = toSantiagoISO(fechaStr, `${horaStr}:00:00`);
-                    const bloqueDate = new Date(bloqueISO);
-
-                    if (bloqueDate > new Date()) {
-                        if (!horasOcupadas.includes(bloqueDate.toISOString())) {
-                            horasLibresDia.push(`${horaStr}:00`);
-                            slotsEncontrados.push({ fecha: fechaStr, diaLegible, hora: `${horaStr}:00` });
+                        if (bloqueDate > new Date()) {
+                            if (!horasOcupadas.includes(bloqueDate.toISOString())) {
+                                horasLibresDia.push(horaSlot);
+                                slotsEncontrados.push({ fecha: fechaStr, diaLegible, hora: horaSlot });
+                            }
                         }
                     }
-                }
 
-                if (horasLibresDia.length > 0) {
-                    lineasDisponibilidad.push(`- ${diaLegible} ${fechaStr}: Horas disponibles -> ${horasLibresDia.join(', ')}`);
+                    if (horasLibresDia.length > 0) {
+                        lineasDisponibilidad.push(`- ${diaLegible} ${fechaStr}: Horas disponibles a domicilio -> ${horasLibresDia.join(', ')}`);
+                    } else {
+                        lineasDisponibilidad.push(`- ${diaLegible} ${fechaStr}: Sin disponibilidad a domicilio (Agenda llena).`);
+                    }
                 } else {
-                    lineasDisponibilidad.push(`- ${diaLegible} ${fechaStr}: Sin disponibilidad (Agenda llena).`);
+                    lineasDisponibilidad.push(`- ${diaLegible} ${fechaStr}: No disponible.`);
                 }
             } else {
-                lineasDisponibilidad.push(`- ${diaLegible} ${fechaStr}: Taller cerrado.`);
+                // Modalidad Taller (horarios normales)
+                if (configDia) {
+                    const startHour = parseInt(configDia.hora_inicio.split(':')[0]);
+                    const endHour = parseInt(configDia.hora_fin.split(':')[0]);
+                    const horasLibresDia: string[] = [];
+
+                    for (let h = startHour; h < endHour; h++) {
+                        if (h === 13) continue; // Colación
+
+                        const horaStr = h.toString().padStart(2, '0');
+                        const bloqueISO = toSantiagoISO(fechaStr, `${horaStr}:00:00`);
+                        const bloqueDate = new Date(bloqueISO);
+
+                        if (bloqueDate > new Date()) {
+                            if (!horasOcupadas.includes(bloqueDate.toISOString())) {
+                                horasLibresDia.push(`${horaStr}:00`);
+                                slotsEncontrados.push({ fecha: fechaStr, diaLegible, hora: `${horaStr}:00` });
+                            }
+                        }
+                    }
+
+                    if (horasLibresDia.length > 0) {
+                        lineasDisponibilidad.push(`- ${diaLegible} ${fechaStr}: Horas disponibles -> ${horasLibresDia.join(', ')}`);
+                    } else {
+                        lineasDisponibilidad.push(`- ${diaLegible} ${fechaStr}: Sin disponibilidad (Agenda llena).`);
+                    }
+                } else {
+                    lineasDisponibilidad.push(`- ${diaLegible} ${fechaStr}: Taller cerrado.`);
+                }
             }
             
             fechaActual.setDate(fechaActual.getDate() + 1);
         }
 
         if (slotsEncontrados.length === 0) {
-            return `No hay horas disponibles en la agenda para los próximos días a partir de ${fecha_inicial}.`;
+            return modalidad === 'domicilio'
+                ? `No hay horas disponibles para visitas a domicilio en los próximos días a partir de ${fecha_inicial}.`
+                : `No hay horas disponibles en la agenda para los próximos días a partir de ${fecha_inicial}.`;
         }
 
-        return `Disponibilidad real de la agenda (Supabase):\n${lineasDisponibilidad.join('\n')}`;
+        if (modalidad === 'domicilio') {
+            return `Disponibilidad real para Visitas a Domicilio (Lunes a Viernes en horarios espaciados - Costo promocional: $10.000):\n${lineasDisponibilidad.join('\n')}\n*Nota: La costurera asiste a domicilio para toma de medidas y prueba de prendas con alfileres.*`;
+        }
+
+        return `Disponibilidad real de la agenda en Atelier (Supabase):\n${lineasDisponibilidad.join('\n')}`;
 
     } catch (err: any) {
         console.error('Error consultar_disponibilidad:', err);
@@ -113,10 +151,14 @@ export async function enviar_correo_confirmacion(
     celular: string, 
     correo: string, 
     fechaAjustada: string,
-    detalleServicio?: string
+    detalleServicio?: string,
+    modalidad: 'taller' | 'domicilio' = 'taller',
+    direccion?: string,
+    comuna?: string
 ) {
     if (!correo) return;
     
+    const isDomicilio = modalidad === 'domicilio';
     const dateObj = new Date(fechaAjustada);
     const horaLegible = dateObj.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Santiago' });
     const fechaLegible = dateObj.toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Santiago' });
@@ -142,11 +184,33 @@ export async function enviar_correo_confirmacion(
     const promises = [];
 
     // 1. Correo al cliente
+    const cardSubtitleHtml = isDomicilio
+        ? `Nos emociona visitarte. Tu cita de atención a domicilio para toma de medidas y prueba de prendas ha sido confirmada en nuestro sistema.`
+        : `Nos emociona recibirte. Tu cita para Premium Custom Upcycling & Alta Costura ha sido confirmada en nuestro sistema.`;
+
+    const cardLocationHtml = isDomicilio
+        ? `<p style="font-size: 8.5px; color: #E5A988; font-style: italic; margin-top: 12px; line-height: 1.4; margin-bottom: 0;">
+            *Visita a Domicilio: ${direccion || 'En tu domicilio'}${comuna ? ` (${comuna})` : ''}. Nuestra modista asistirá con alfileres y cinta métrica. (Costo promocional del servicio: $10.000).
+          </p>`
+        : `<p style="font-size: 8px; color: #8A857D; font-style: italic; margin-top: 12px; line-height: 1.4; margin-bottom: 0;">
+            *Si asistes por Upcycling Fit & Repair, recuerda traer tus prendas. Te esperamos en Av. Tabancura 1091, Of. 319, Vitacura.
+          </p>`;
+
+    const cardFooterHtml = isDomicilio
+        ? `<p style="font-size: 8.5px; color: #E5A988; letter-spacing: 2px; margin-top: 28px; font-weight: 600; font-family: 'Inter', sans-serif; text-transform: uppercase;">
+            🏠 A Domicilio: ${direccion || 'Domicilio del Cliente'}${comuna ? ` · ${comuna}` : ''}
+          </p>`
+        : `<p style="font-size: 8px; color: #8A857D; letter-spacing: 2.5px; margin-top: 28px; font-weight: 400; font-family: 'Inter', sans-serif;">
+            Av. Tabancura 1091, Of. 319 · Vitacura
+          </p>`;
+
     promises.push(
         transporter.sendMail({
             from: `"ELENA La Costurera" <${fromAddress}>`,
             to: correo,
-            subject: 'Confirmación de Cita — ELENA La Costurera',
+            subject: isDomicilio 
+                ? 'Confirmación de Visita a Domicilio — ELENA La Costurera' 
+                : 'Confirmación de Cita — ELENA La Costurera',
             attachments: attachments,
             html: `<!DOCTYPE html>
 <html lang="es">
@@ -216,13 +280,13 @@ export async function enviar_correo_confirmacion(
     
     <!-- Body -->
     <div style="padding: 36px 30px 40px 30px; text-align: center;">
-      <p style="font-size: 8px; font-weight: 600; color: #C17F5F; letter-spacing: 5px; text-transform: uppercase; margin: 0 0 4px 0; font-family: 'Inter', sans-serif;">Confirmación Cita</p>
+      <p style="font-size: 8px; font-weight: 600; color: #C17F5F; letter-spacing: 5px; text-transform: uppercase; margin: 0 0 4px 0; font-family: 'Inter', sans-serif;">${isDomicilio ? 'Visita a Domicilio' : 'Confirmación Cita'}</p>
       
       <p style="font-family: 'Playfair Display', Georgia, serif; font-size: 24px; font-style: italic; font-weight: 400; color: #F5F5F0; margin: 0 0 36px 0; letter-spacing: 0.5px;">¡Hola ${nombre}!</p>
       
       <div style="margin-bottom: 30px;">
         <p style="color: #F5F5F0; font-size: 13px; line-height: 1.6; font-weight: 300; margin-bottom: 30px; opacity: 0.9;">
-          Nos emociona recibirte. Tu cita para Premium Custom Upcycling & Alta Costura ha sido confirmada en nuestro sistema.
+          ${cardSubtitleHtml}
         </p>
         
         <div style="border: 1px solid rgba(245, 242, 235, 0.15); border-radius: 4px; display: inline-block; padding: 16px 24px; background-color: rgba(255, 255, 255, 0.03); margin-bottom: 20px; text-align: center; width: 85%;">
@@ -232,9 +296,7 @@ export async function enviar_correo_confirmacion(
           <strong style="font-size: 14px; color: #FFFFFF; font-family: 'Playfair Display', Georgia, serif; display: inline-block; margin-top: 4px; margin-bottom: 12px;">${fechaLegible}</strong><br>
           <span style="font-size: 8px; text-transform: uppercase; color: #8A857D; letter-spacing: 1px;">Horario Exclusivo</span><br>
           <strong style="font-size: 12px; color: #C17F5F; font-family: 'Inter', sans-serif; display: inline-block; margin-top: 4px;">${horaLegible} hrs</strong>
-          <p style="font-size: 8px; color: #8A857D; font-style: italic; margin-top: 12px; line-height: 1.4; margin-bottom: 0;">
-            *Si asistes por Upcycling Fit & Repair, recuerda traer tus prendas. Te esperamos en Av. Tabancura 1091, Of. 319, Vitacura.
-          </p>
+          ${cardLocationHtml}
         </div>
       </div>
       
@@ -253,7 +315,7 @@ export async function enviar_correo_confirmacion(
         <div style="font-size: 7.5px; color: #8A857D; letter-spacing: 4px; margin-top: 6px; text-transform: uppercase; font-family: 'Inter', sans-serif;">ELENA*CITA*LA*COSTURERA</div>
       </div>
       
-      <p style="font-size: 8px; color: #8A857D; letter-spacing: 2.5px; margin-top: 28px; font-weight: 400; font-family: 'Inter', sans-serif;">Av. Tabancura 1091, Of. 319 · Vitacura</p>
+      ${cardFooterHtml}
     </div>
   </div>
 </body>
@@ -265,14 +327,25 @@ export async function enviar_correo_confirmacion(
         })
     );
     
-    // 2. Notificación interna a Elena
+    // 2. Notificación interna a Elena y equipo
+    const mapsQuery = encodeURIComponent(`${direccion || ''}, ${comuna || ''}, Chile`);
+    const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
     const detalleLinea = detalleServicio ? `\nDetalle / Prenda: ${detalleServicio}` : '';
+
+    const subjectInterno = isDomicilio
+        ? `🏠 NUEVA CITA A DOMICILIO ($10.000): ${nombre} ${apellido}${comuna ? ` (${comuna})` : ''} - ${fechaLegible} ${horaLegible}`
+        : `🏢 NUEVA CITA EN ATELIER: ${nombre} ${apellido}${detalleServicio ? ` (${detalleServicio})` : ''} - ${fechaLegible} ${horaLegible}`;
+
+    const textInterno = isDomicilio
+        ? `Se ha agendado una VISITA A DOMICILIO:\n\nModalidad: 🏠 A DOMICILIO (Costo promocional $10.000)\nCliente: ${nombre} ${apellido}\nCelular: ${celular}\nCorreo: ${correo}\nDirección: ${direccion || 'No especificada'}\nComuna: ${comuna || 'No especificada'}\nRuta Maps: ${mapsUrl}\nFecha: ${fechaLegible} a las ${horaLegible}${detalleLinea}`
+        : `Se ha agendado una nueva cita:\n\nModalidad: 🏢 EN ATELIER (Av. Tabancura 1091, Of 319)\nCliente: ${nombre} ${apellido}\nCelular: ${celular}\nCorreo: ${correo}\nFecha: ${fechaLegible} a las ${horaLegible}${detalleLinea}`;
+
     promises.push(
         transporter.sendMail({
             from: `"Atelier Bot" <${process.env.SMTP_USER}>`,
             to: process.env.SMTP_USER,
-            subject: `NUEVA CITA: ${nombre} ${apellido}${detalleServicio ? ` (${detalleServicio})` : ''} - ${fechaLegible} ${horaLegible}`,
-            text: `Se ha agendado una nueva cita:\nNombre: ${nombre} ${apellido}\nCelular: ${celular}\nCorreo: ${correo}\nFecha: ${fechaLegible} a las ${horaLegible}${detalleLinea}`
+            subject: subjectInterno,
+            text: textInterno
         }).then(info => {
             console.log('Correo interno de alerta enviado exitosamente:', info.messageId);
         }).catch(err => {
@@ -286,19 +359,37 @@ export async function enviar_correo_confirmacion(
     if (WHATSAPP_PHONE_NUMBER_ID && WHATSAPP_API_TOKEN) {
         const numerosEncargados = ['56984021940', '56937667709'];
         const detalleTextoWsp = detalleServicio ? `\n*Prenda / Detalle:* ${detalleServicio}` : '';
-        const mensajeWsp = `🔔 *Nueva Cita Agendada*\n\n*Cliente:* ${nombre} ${apellido}\n*Fecha:* ${fechaLegible}\n*Hora:* ${horaLegible}\n*Tel:* ${celular}${detalleTextoWsp}`;
+        const direccionCompleta = [direccion, comuna].filter(Boolean).join(', ') || 'Dirección por coordinar';
         
-        // Para la plantilla de Meta alerta_nueva_cita (exactamente 4 parámetros):
-        // Inyectamos el detalle en el nombre para cumplir la Opción A sin romper Meta
-        const nombreConDetalle = detalleServicio ? `${nombre} ${apellido} (${detalleServicio})` : `${nombre} ${apellido}`;
+        const mensajeWsp = isDomicilio
+            ? `🏠 *Nueva Cita a Domicilio*\n\n*Cliente:* ${nombre} ${apellido}\n*Modalidad:* A Domicilio ($10.000)\n*Dirección:* ${direccionCompleta}\n*Fecha:* ${fechaLegible}\n*Hora:* ${horaLegible}\n*Tel:* ${celular}\n*Maps:* ${mapsUrl}${detalleTextoWsp}`
+            : `🔔 *Nueva Cita en Atelier*\n\n*Cliente:* ${nombre} ${apellido}\n*Modalidad:* En Atelier (Tabancura)\n*Fecha:* ${fechaLegible}\n*Hora:* ${horaLegible}\n*Tel:* ${celular}${detalleTextoWsp}`;
+        
+        const nombreConDetalle = isDomicilio
+            ? `🏠 ${nombre} ${apellido} (Domicilio)`
+            : (detalleServicio ? `${nombre} ${apellido} (${detalleServicio})` : `${nombre} ${apellido}`);
         
         for (const numeroEncargado of numerosEncargados) {
-            // Registrar también en la bandeja de LiveChat para visibilidad del taller
             import('@/lib/notifications')
                 .then(({ registrarNotificacionEnLiveChat }) => {
-                    registrarNotificacionEnLiveChat(numeroEncargado, 'Nueva Cita Agendada', mensajeWsp);
+                    registrarNotificacionEnLiveChat(numeroEncargado, isDomicilio ? 'Nueva Cita a Domicilio' : 'Nueva Cita Agendada', mensajeWsp);
                 })
                 .catch(err => console.error('Error registrando alerta de cita en LiveChat:', err));
+
+            // Intentar con plantilla dedicada para domicilio (alerta_cita_domicilio) o estándar
+            const templateEncargadoName = isDomicilio ? 'alerta_cita_domicilio' : 'alerta_nueva_cita';
+            const paramsEncargado = isDomicilio ? [
+                { type: 'text', text: `${nombre} ${apellido}` },
+                { type: 'text', text: fechaLegible },
+                { type: 'text', text: horaLegible },
+                { type: 'text', text: direccionCompleta },
+                { type: 'text', text: celular }
+            ] : [
+                { type: 'text', text: nombreConDetalle },
+                { type: 'text', text: fechaLegible },
+                { type: 'text', text: horaLegible },
+                { type: 'text', text: celular }
+            ];
 
             promises.push(
                 fetch(`https://graph.facebook.com/v21.0/${WHATSAPP_PHONE_NUMBER_ID}/messages`, {
@@ -312,22 +403,44 @@ export async function enviar_correo_confirmacion(
                         to: numeroEncargado,
                         type: 'template',
                         template: {
-                            name: 'alerta_nueva_cita',
+                            name: templateEncargadoName,
                             language: { code: 'es_CL' },
                             components: [{
                                 type: 'body',
-                                parameters: [
-                                    { type: 'text', text: nombreConDetalle },
-                                    { type: 'text', text: fechaLegible },
-                                    { type: 'text', text: horaLegible },
-                                    { type: 'text', text: celular }
-                                ]
+                                parameters: paramsEncargado
                             }]
                         }
                     })
                 }).then(async (resp) => {
                     const data = await resp.json();
-                    console.log(`WhatsApp Encargado (${numeroEncargado}):`, data);
+                    if (data.error && isDomicilio) {
+                        // Fallback automático si alerta_cita_domicilio aún está en revisión en Meta
+                        console.warn(`[WSP Fallback Encargado] Reintentando con alerta_nueva_cita:`, data.error.message);
+                        await fetch(`https://graph.facebook.com/v21.0/${WHATSAPP_PHONE_NUMBER_ID}/messages`, {
+                            method: 'POST',
+                            headers: { 'Authorization': `Bearer ${WHATSAPP_API_TOKEN}`, 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                messaging_product: 'whatsapp',
+                                to: numeroEncargado,
+                                type: 'template',
+                                template: {
+                                    name: 'alerta_nueva_cita',
+                                    language: { code: 'es_CL' },
+                                    components: [{
+                                        type: 'body',
+                                        parameters: [
+                                            { type: 'text', text: `🏠 ${nombre} ${apellido} (${direccionCompleta})` },
+                                            { type: 'text', text: fechaLegible },
+                                            { type: 'text', text: horaLegible },
+                                            { type: 'text', text: celular }
+                                        ]
+                                    }]
+                                }
+                            })
+                        });
+                    } else {
+                        console.log(`WhatsApp Encargado (${numeroEncargado}):`, data);
+                    }
                 }).catch(err => {
                     console.error(`Error al enviar WhatsApp de alerta a encargado (${numeroEncargado}):`, err);
                 })
@@ -338,6 +451,20 @@ export async function enviar_correo_confirmacion(
         if (celular) {
             const cleanPhone = celular.replace(/\D/g, '');
             const finalPhone = cleanPhone.startsWith('56') ? cleanPhone : `56${cleanPhone}`;
+
+            const templateClienteName = isDomicilio ? 'confirmacion_cita_domicilio' : 'cita_confirmada_cliente';
+            const paramsCliente = isDomicilio ? [
+                { type: 'text', text: `${nombre} ${apellido}` },
+                { type: 'text', text: fechaLegible },
+                { type: 'text', text: horaLegible },
+                { type: 'text', text: direccionCompleta },
+                { type: 'text', text: '$10.000' }
+            ] : [
+                { type: 'text', text: `${nombre} ${apellido}` },
+                { type: 'text', text: fechaLegible },
+                { type: 'text', text: horaLegible }
+            ];
+
             promises.push(
                 fetch(`https://graph.facebook.com/v21.0/${WHATSAPP_PHONE_NUMBER_ID}/messages`, {
                     method: 'POST',
@@ -350,26 +477,43 @@ export async function enviar_correo_confirmacion(
                         to: finalPhone,
                         type: 'template',
                         template: {
-                            name: 'cita_confirmada_cliente',
+                            name: templateClienteName,
                             language: { code: 'es_CL' },
                             components: [{
                                 type: 'body',
-                                parameters: [
-                                    { type: 'text', text: `${nombre} ${apellido}` },
-                                    { type: 'text', text: fechaLegible },
-                                    { type: 'text', text: horaLegible }
-                                ]
+                                parameters: paramsCliente
                             }]
                         }
                     })
                 }).then(async (resp) => {
                     const dataClient = await resp.json();
-                    console.log(`WhatsApp Cliente (${finalPhone}):`, dataClient);
+                    
+                    // Si confirmacion_cita_domicilio da error por estar pendiente de aprobación en Meta
+                    if (dataClient.error && isDomicilio) {
+                        console.warn(`[WSP Fallback Cliente] La plantilla confirmacion_cita_domicilio aún no está activa en Meta:`, dataClient.error.message);
+                        // Enviar como mensaje de texto directo (si está dentro de la ventana de 24h)
+                        await fetch(`https://graph.facebook.com/v21.0/${WHATSAPP_PHONE_NUMBER_ID}/messages`, {
+                            method: 'POST',
+                            headers: { 'Authorization': `Bearer ${WHATSAPP_API_TOKEN}`, 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                messaging_product: 'whatsapp',
+                                to: finalPhone,
+                                type: 'text',
+                                text: {
+                                    body: `📅 *Confirmación de Visita a Domicilio*\n\n¡Hola ${nombre}! Tu visita a domicilio ha sido confirmada con éxito para el *${fechaLegible}* a las *${horaLegible} hrs*.\n\n📍 *Lugar de visita:* ${direccionCompleta}\n✨ Nuestra modista asistirá para la toma de medidas y prueba de tus prendas.\n🏷️ *Costo del servicio:* $10.000 promocional.\n\n¡Cualquier duda o indicación de llegada, avísanos por este chat!`
+                                }
+                            })
+                        }).catch(() => {});
+                    } else {
+                        console.log(`WhatsApp Cliente (${finalPhone}):`, dataClient);
+                    }
                     
                     // Registrar el mensaje en LiveChat
                     try {
                         const fullName = `${nombre} ${apellido}`.trim();
-                        const msgContent = `📅 *Confirmación de Cita*\n\n¡Hola ${fullName}! Tu cita ha sido agendada con éxito para el *${fechaLegible}* a las *${horaLegible} hrs*. ¡Te esperamos en Elena Atelier!`;
+                        const msgContent = isDomicilio
+                            ? `📅 *Confirmación de Visita a Domicilio*\n\n¡Hola ${fullName}! Tu visita a domicilio ha sido agendada con éxito para el *${fechaLegible}* a las *${horaLegible} hrs*.\n\n📍 *Lugar de visita:* ${direccionCompleta}\n✨ Nuestra modista asistirá para la toma de medidas y prueba de tus prendas.\n🏷️ *Costo del servicio:* $10.000 promocional.\n\n¡Cualquier duda o indicación de llegada, avísanos por este chat!`
+                            : `📅 *Confirmación de Cita*\n\n¡Hola ${fullName}! Tu cita ha sido agendada con éxito para el *${fechaLegible}* a las *${horaLegible} hrs*. ¡Te esperamos en Elena Atelier (Av. Tabancura 1091, Of. 319, Vitacura)!`;
                         await registrarMensajeSalienteLiveChat(finalPhone, fullName, msgContent);
                     } catch (chatErr) {
                         console.error('Error registrando mensaje de confirmación en LiveChat:', chatErr);
@@ -532,7 +676,10 @@ export async function agendar_visita(
     fecha_hora: string, 
     origen: string = 'whatsapp',
     utms?: { utm_source?: string; utm_medium?: string; utm_campaign?: string; utm_term?: string },
-    detalleServicio?: string
+    detalleServicio?: string,
+    modalidad: 'taller' | 'domicilio' = 'taller',
+    direccion?: string,
+    comuna?: string
 ) {
     try {
         // Extraer fecha (YYYY-MM-DD) y hora (HH:mm) expresadas en hora local de Santiago
@@ -549,27 +696,44 @@ export async function agendar_visita(
         const dayMap: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
         const dayOfWeek = dayMap[dayOfWeekStr] ?? dateObj.getDay();
 
-        // 1. Validar horario
-        const { data: config, error: configError } = await supabase
-            .from('configuracion_horarios')
-            .select('*')
-            .eq('dia_semana', dayOfWeek)
-            .single();
+        // 1. Validar horario según modalidad
+        if (modalidad === 'domicilio') {
+            // Regla estricta: Visitas a domicilio solo de Lunes a Viernes
+            if (dayOfWeek === 0 || dayOfWeek === 6) {
+                return "Las visitas a domicilio se realizan exclusivamente de Lunes a Viernes en horarios espaciados (11:00, 14:30 o 17:00). Por favor escoge un día de lunes a viernes.";
+            }
 
-        if (configError || !config || !config.activo) {
-            return `El taller no atiende los días ${dateObj.toLocaleDateString('es-CL', { weekday: 'long', timeZone: 'America/Santiago' })}.`;
-        }
+            const requestedHourNum = parseInt(horaStr.split(':')[0], 10);
+            if (requestedHourNum < 10 || requestedHourNum > 18) {
+                return "El horario para visitas a domicilio es de Lunes a Viernes en horarios espaciados: 11:00, 14:30 o 17:00 hrs. Por favor selecciona uno de estos bloques.";
+            }
 
-        const requestedHourNum = parseInt(horaStr.split(':')[0], 10);
-        const startHourNum = parseInt(config.hora_inicio.split(':')[0], 10);
-        const endHourNum = parseInt(config.hora_fin.split(':')[0], 10);
+            if (requestedHourNum === 13) {
+                return "El bloque de las 13:00 está reservado para colación del equipo. Para visitas a domicilio disponemos de las 11:00, 14:30 o 17:00 hrs.";
+            }
+        } else {
+            // Modalidad en Taller
+            const { data: config, error: configError } = await supabase
+                .from('configuracion_horarios')
+                .select('*')
+                .eq('dia_semana', dayOfWeek)
+                .single();
 
-        if (requestedHourNum < startHourNum || requestedHourNum >= endHourNum) {
-            return `El horario de atención para los ${dateObj.toLocaleDateString('es-CL', { weekday: 'long', timeZone: 'America/Santiago' })} es de ${config.hora_inicio.substring(0, 5)} a ${config.hora_fin.substring(0, 5)}.`;
-        }
-        
-        if (requestedHourNum === 13) {
-            return "Las 13:00 está reservado para colación del taller. Por favor escoge otra hora.";
+            if (configError || !config || !config.activo) {
+                return `El taller no atiende los días ${dateObj.toLocaleDateString('es-CL', { weekday: 'long', timeZone: 'America/Santiago' })}.`;
+            }
+
+            const requestedHourNum = parseInt(horaStr.split(':')[0], 10);
+            const startHourNum = parseInt(config.hora_inicio.split(':')[0], 10);
+            const endHourNum = parseInt(config.hora_fin.split(':')[0], 10);
+
+            if (requestedHourNum < startHourNum || requestedHourNum >= endHourNum) {
+                return `El horario de atención para los ${dateObj.toLocaleDateString('es-CL', { weekday: 'long', timeZone: 'America/Santiago' })} es de ${config.hora_inicio.substring(0, 5)} a ${config.hora_fin.substring(0, 5)}.`;
+            }
+            
+            if (requestedHourNum === 13) {
+                return "Las 13:00 está reservado para colación del taller. Por favor escoge otra hora.";
+            }
         }
 
         // Verificar de nuevo que no esté ocupada
@@ -605,7 +769,6 @@ export async function agendar_visita(
             const { data: existingCustomer } = await query.maybeSingle();
 
             if (!existingCustomer) {
-                // Es un cliente nuevo: Lo registramos formalmente
                 await supabase.from('customers').insert([{
                     full_name: fullName,
                     email: correo || null,
@@ -616,7 +779,6 @@ export async function agendar_visita(
                     utm_term: utms?.utm_term || null
                 }]);
             } else {
-                // El cliente ya existe: Actualizamos sus datos (ej. si antes no teníamos su email o nombre completo)
                 const updateData: any = { 
                     full_name: fullName,
                     email: correo || null,
@@ -631,6 +793,16 @@ export async function agendar_visita(
             }
         }
 
+        // Estructurar notas con etiqueta de modalidad para la agenda y el equipo
+        let prefijoNotas = '';
+        if (modalidad === 'domicilio') {
+            const locDesc = [direccion, comuna].filter(Boolean).join(', ') || 'Dirección por coordinar';
+            prefijoNotas = `[🏠 A DOMICILIO: ${locDesc}]`;
+        } else {
+            prefijoNotas = `[🏢 EN ATELIER]`;
+        }
+        const notasFinales = detalleServicio ? `${prefijoNotas} ${detalleServicio}` : prefijoNotas;
+
         // Insertar en Supabase la Cita/Agendamiento
         const { data, error } = await supabase
             .from('agendamientos')
@@ -643,7 +815,7 @@ export async function agendar_visita(
                 origen: origen,
                 tipo_evento: 'cita_cliente',
                 estado: 'confirmado',
-                notas: detalleServicio || null,
+                notas: notasFinales,
                 utm_source: utms?.utm_source || null,
                 utm_medium: utms?.utm_medium || null,
                 utm_campaign: utms?.utm_campaign || null,
@@ -654,11 +826,26 @@ export async function agendar_visita(
         if (error) throw error;
 
         // Enviar Correo Electrónico y Notificaciones
-        await enviar_correo_confirmacion(nombre, apellido, celular, correo, fechaAjustada, detalleServicio);
+        await enviar_correo_confirmacion(
+            nombre, 
+            apellido, 
+            celular, 
+            correo, 
+            fechaAjustada, 
+            detalleServicio, 
+            modalidad, 
+            direccion, 
+            comuna
+        );
 
         const horaLegible = dateObj.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Santiago' });
         const fechaLegible = dateObj.toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Santiago' });
-        return `¡Reserva confirmada con éxito! Quedaste agendad@ para el ${fechaLegible} a las ${horaLegible}. Te hemos enviado un correo de respaldo a ${correo}.`;
+        
+        if (modalidad === 'domicilio') {
+            return `¡Reserva a domicilio confirmada con éxito! Nuestra modista te visitará el ${fechaLegible} a las ${horaLegible} en ${direccion || 'tu domicilio'}${comuna ? `, ${comuna}` : ''}. Te hemos enviado un correo de respaldo a ${correo}. (Costo promocional del servicio: $10.000).`;
+        }
+
+        return `¡Reserva confirmada con éxito! Quedaste agendad@ para el ${fechaLegible} a las ${horaLegible} en nuestro Atelier en Av. Tabancura 1091, Of. 319, Vitacura. Te hemos enviado un correo de respaldo a ${correo}.`;
 
     } catch (err: any) {
         console.error('Error agendar_visita:', err);

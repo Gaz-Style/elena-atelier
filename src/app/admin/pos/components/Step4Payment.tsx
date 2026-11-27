@@ -51,10 +51,14 @@ export default function Step4Payment() {
   const [exclusivityEventId, setExclusivityEventId] = useState('');
   const [exclusivityDesignName, setExclusivityDesignName] = useState('');
   const [customAbono, setCustomAbono] = useState<number>(0);
+  const [discountAmount, setDiscountAmount] = useState<number>(0);
+  const [showDiscount, setShowDiscount] = useState<boolean>(false);
 
-  const total = posMode === 'pay_balance' && pendingOrderToPay 
+  const baseTotal = posMode === 'pay_balance' && pendingOrderToPay 
     ? pendingOrderToPay.balance 
     : cart.reduce((sum, item) => sum + item.price, 0);
+
+  const total = Math.max(0, baseTotal - discountAmount);
   
   let amountToPay = 0;
   if (initialPaymentType === 'total') amountToPay = total;
@@ -242,7 +246,8 @@ export default function Step4Payment() {
           finalOrderIdStr,
           amountToPay,
           finalPaymentMethodStr || 'Desconocido',
-          finalPaymentStatus === 'pending_terminal'
+          finalPaymentStatus === 'pending_terminal',
+          discountAmount
         );
         if (!res.success) {
           alert("Error al saldar deuda: " + res.error);
@@ -264,7 +269,9 @@ export default function Step4Payment() {
             customerName: selectedCustomer?.full_name,
             orderId: Number(finalOrderIdStr.replace('order_', '')) || 0,
             items: cart.map(item => ({ name: item.name, price: item.price, category: item.category, notes: item.details?.notes || '' })),
-            total: amountToPay,
+            total: total,
+            paidAmount: amountToPay,
+            discountAmount: discountAmount > 0 ? discountAmount : undefined,
             paymentMethod: finalPaymentMethodStr,
             date: dateStr,
             deliveryDate: deadline || '',
@@ -274,7 +281,7 @@ export default function Step4Payment() {
             subject: 'Link de Pago - Saldo de Orden - ELENA La Costurera'
           }).catch(err => console.error("Error sending email", err));
         }
-        setCheckoutResult({ orderId: finalOrderIdStr.replace('order_', ''), customer: selectedCustomer, total, paidAmount: amountToPay, items: cart, paymentUrl, date: dateStr, deliveryDate: deliveryDateStr, method: paymentMethod });
+        setCheckoutResult({ orderId: finalOrderIdStr.replace('order_', ''), customer: selectedCustomer, total, originalTotal: baseTotal, discountAmount, paidAmount: amountToPay, items: cart, paymentUrl, date: dateStr, deliveryDate: deliveryDateStr, method: paymentMethod });
         setCurrentStep(5);
         return;
       }
@@ -344,6 +351,7 @@ export default function Step4Payment() {
         paymentMethod: finalPaymentMethodStr || undefined,
         paymentStatus: finalPaymentStatus,
         paidAmount: finalPaidAmount,
+        discountAmount: discountAmount > 0 ? discountAmount : undefined,
         items: cart.map(item => ({
           name: item.name, price: item.price, category: item.category,
           hours: Number(item.details?.hours || 2), notes: item.details?.notes || '',
@@ -369,7 +377,9 @@ export default function Step4Payment() {
             customerName: selectedCustomer?.full_name,
             orderId: Number(orderNumberToUse) || 0,
             items: cart.map(item => ({ name: item.name, price: item.price, category: item.category, notes: item.details?.notes || '' })),
-            total: amountToPay,
+            total: total,
+            paidAmount: amountToPay,
+            discountAmount: discountAmount > 0 ? discountAmount : undefined,
             paymentMethod: finalPaymentMethodStr || '',
             date: dateStr,
             deliveryDate: deadline || '',
@@ -387,7 +397,7 @@ export default function Step4Payment() {
             .catch(err => console.error('Error enviando WhatsApp:', err));
         }
 
-        setCheckoutResult({ ...result, orderId: finalOrderIdStr.replace('order_', ''), customer: selectedCustomer, total, paidAmount: paymentMethod === 'mercadopago_point' ? 0 : amountToPay, items: cart, paymentUrl, date: dateStr, deliveryDate: deliveryDateStr, method: paymentMethod, isMixedTerminal, splitCardAmount: isMixedTerminal ? splitCardAmount : 0 });
+        setCheckoutResult({ ...result, orderId: finalOrderIdStr.replace('order_', ''), customer: selectedCustomer, total, originalTotal: baseTotal, discountAmount, paidAmount: paymentMethod === 'mercadopago_point' ? 0 : amountToPay, items: cart, paymentUrl, date: dateStr, deliveryDate: deliveryDateStr, method: paymentMethod, isMixedTerminal, splitCardAmount: isMixedTerminal ? splitCardAmount : 0 });
         setCurrentStep(5);
       } else {
         alert("Error al procesar la orden en producción: " + result.error);
@@ -456,7 +466,19 @@ export default function Step4Payment() {
               <p className="text-[10px] uppercase tracking-widest text-zinc-500 mb-0.5">
                 {posMode === 'pay_balance' ? 'Saldo de la Orden' : 'Total de la Orden'}
               </p>
-              <p className="text-3xl font-serif text-zinc-900">${total.toLocaleString('es-CL')}</p>
+              <div className="flex items-baseline gap-2">
+                <p className="text-3xl font-serif text-zinc-900">${total.toLocaleString('es-CL')}</p>
+                {discountAmount > 0 && (
+                  <span className="text-xs text-rose-500 line-through font-mono">
+                    ${baseTotal.toLocaleString('es-CL')}
+                  </span>
+                )}
+              </div>
+              {discountAmount > 0 && (
+                <p className="text-[11px] text-rose-600 font-bold mt-0.5">
+                  Descuento aplicado: -${discountAmount.toLocaleString('es-CL')}
+                </p>
+              )}
             </div>
             <div className="text-right">
               <p className="text-[10px] uppercase tracking-widest text-zinc-500 mb-0.5">A cobrar ahora</p>
@@ -467,6 +489,68 @@ export default function Step4Payment() {
                 </p>
               )}
             </div>
+          </div>
+
+          {/* Descuento Especial */}
+          <div className="p-3 bg-zinc-50 border border-zinc-200/80 rounded-lg">
+            {!showDiscount ? (
+              <button
+                type="button"
+                onClick={() => setShowDiscount(true)}
+                className="text-xs text-brand-charcoal hover:text-[#C17B5C] font-bold flex items-center gap-1.5 transition-colors"
+              >
+                <span>🏷️ ¿Deseas aplicar un descuento a esta orden?</span>
+              </button>
+            ) : (
+              <div className="space-y-2">
+                <div className="flex justify-between items-center">
+                  <label className="text-[10px] uppercase tracking-widest font-bold text-zinc-700">
+                    Monto de Descuento (CLP)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowDiscount(false);
+                      setDiscountAmount(0);
+                    }}
+                    className="text-[10px] text-zinc-400 hover:text-zinc-600 underline"
+                  >
+                    Quitar descuento
+                  </button>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 text-xs font-bold">$</span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={discountAmount > 0 ? discountAmount.toLocaleString('es-CL') : ''}
+                      placeholder="Ej: 20.000"
+                      onChange={e => {
+                        const raw = Number(e.target.value.replace(/[^0-9]/g, '')) || 0;
+                        const val = Math.min(raw, baseTotal);
+                        setDiscountAmount(val);
+                      }}
+                      className="w-full pl-7 pr-3 py-1.5 text-xs bg-white border border-zinc-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-charcoal font-mono"
+                    />
+                  </div>
+                  {baseTotal > 0 && (
+                    <div className="flex gap-1">
+                      {[10, 15, 20].map(pct => (
+                        <button
+                          key={pct}
+                          type="button"
+                          onClick={() => setDiscountAmount(Math.round(baseTotal * (pct / 100)))}
+                          className="px-2 py-1 text-[10px] font-bold bg-white border border-zinc-200 hover:bg-zinc-100 rounded text-zinc-700"
+                        >
+                          {pct}%
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Abono / Monto a Cobrar */}

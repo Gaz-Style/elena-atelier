@@ -27,13 +27,18 @@ export const ATELIER_TOOLS = [
         type: 'function',
         function: {
             name: 'consultar_disponibilidad',
-            description: 'Utilizar esta herramienta obligatoriamente cada vez que un cliente pregunte por disponibilidad de horas o agenda para citas en el taller.',
+            description: 'Utilizar esta herramienta obligatoriamente cada vez que un cliente pregunte por disponibilidad de horas o agenda para citas (en taller o a domicilio).',
             parameters: {
                 type: 'object',
                 properties: {
                     fecha: {
                         type: 'string',
                         description: 'Fecha a consultar en formato YYYY-MM-DD.',
+                    },
+                    modalidad: {
+                        type: 'string',
+                        enum: ['taller', 'domicilio'],
+                        description: 'Modalidad de atención: "taller" para atención presencial en Atelier Vitacura, o "domicilio" si el cliente solicita visita a su casa/departamento.',
                     },
                 },
                 required: ['fecha'],
@@ -46,13 +51,13 @@ export const ATELIER_TOOLS = [
         type: 'function',
         function: {
             name: 'agendar_visita',
-            description: 'Utilizar para agendar una cita o visita técnica en el taller cuando el cliente haya confirmado la fecha, hora y sus datos.',
+            description: 'Utilizar para agendar una cita presencial en el taller o una visita a domicilio cuando el cliente haya confirmado la fecha, hora, modalidad y sus datos.',
             parameters: {
                 type: 'object',
                 properties: {
                     nombre: {
                         type: 'string',
-                        description: 'Solo el nombre del cliente.',
+                        description: 'Solo el primer nombre del cliente.',
                     },
                     apellido: {
                         type: 'string',
@@ -68,7 +73,20 @@ export const ATELIER_TOOLS = [
                     },
                     hora: {
                         type: 'string',
-                        description: 'Hora seleccionada HH:MM.',
+                        description: 'Hora seleccionada HH:MM. Para domicilio usar bloques espaciados (11:00, 14:30 o 17:00 de Lunes a Viernes).',
+                    },
+                    modalidad: {
+                        type: 'string',
+                        enum: ['taller', 'domicilio'],
+                        description: 'Modalidad de la visita: "taller" para cita en Vitacura, o "domicilio" para visita técnica de costurera a domicilio ($10.000 promocional).',
+                    },
+                    direccion: {
+                        type: 'string',
+                        description: 'Calle, número y número de depto/casa del cliente. OBLIGATORIO si modalidad es domicilio.',
+                    },
+                    comuna: {
+                        type: 'string',
+                        description: 'Comuna del domicilio (ej: Vitacura, Las Condes, Lo Barnechea, Providencia, La Reina).',
                     },
                     tipo_servicio: {
                         type: 'string',
@@ -79,7 +97,7 @@ export const ATELIER_TOOLS = [
                         description: 'Detalle conciso de la prenda y arreglo que necesita el cliente (ej: Vestido de fiesta: ajuste busto y basta; 2 trajes para entallar).',
                     },
                 },
-                required: ['nombre', 'apellido', 'correo', 'fecha', 'hora', 'tipo_servicio'],
+                required: ['nombre', 'apellido', 'correo', 'fecha', 'hora', 'tipo_servicio', 'modalidad'],
                 additionalProperties: false,
             },
             strict: true,
@@ -144,7 +162,8 @@ export async function executeAtelierTool(name: string, args: any, extraData?: an
             return JSON.stringify({ status: 'handoff_triggered', action: 'Transfiere el chat cordialmente indicando que un asesor tomará el caso.' });
         }
         if (name === 'consultar_disponibilidad') {
-            const resultado = await consultar_disponibilidad(args.fecha);
+            const modalidad = args.modalidad || 'taller';
+            const resultado = await consultar_disponibilidad(args.fecha, modalidad);
             return JSON.stringify({ status: 'success', disponibilidad: resultado });
         }
         if (name === 'agendar_visita') {
@@ -153,6 +172,9 @@ export async function executeAtelierTool(name: string, args: any, extraData?: an
             const celular = extraData?.celular || '';
             const correo = args.correo || '';
             const fecha_hora = `${args.fecha}T${args.hora}:00`;
+            const modalidad = args.modalidad || 'taller';
+            const direccion = args.direccion || '';
+            const comuna = args.comuna || '';
             const detalleFinal = [args.tipo_servicio, args.notas].filter(Boolean).join(' - ') || 'Cita general';
             const resultado = await agendar_visita(
                 nombre, 
@@ -162,9 +184,12 @@ export async function executeAtelierTool(name: string, args: any, extraData?: an
                 fecha_hora, 
                 'whatsapp',
                 undefined,
-                detalleFinal
+                detalleFinal,
+                modalidad,
+                direccion,
+                comuna
             );
-            if (resultado.includes('error interno') || resultado.includes('Lo siento') || resultado.includes('no atiende')) {
+            if (resultado.includes('error interno') || resultado.includes('Lo siento') || resultado.includes('no atiende') || resultado.includes('exclusivamente de Lunes')) {
                 return JSON.stringify({ status: 'error', reason: resultado });
             }
             return JSON.stringify({ status: 'success', reserva: resultado });

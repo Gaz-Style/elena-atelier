@@ -30,24 +30,24 @@ interface POSState {
   setCurrentStep: (step: POSStep) => void;
   posMode: 'new_sale' | 'pay_balance';
   setPosMode: (mode: 'new_sale' | 'pay_balance') => void;
-  
+
   // Step 1: Customer
   selectedCustomer: Customer | null;
   setSelectedCustomer: (customer: Customer | null) => void;
-  
+
   // Step 2: Cart
   cart: CartItem[];
   addToCart: (item: CartItem) => void;
   removeFromCart: (index: number) => void;
   clearCart: () => void;
   updateCartItem: (index: number, updates: Partial<CartItem>) => void;
-  
+
   // Step 3: Production & Dates
   deadline: string;
   setDeadline: (date: string) => void;
   estimatedDates: any;
   setEstimatedDates: (dates: any) => void;
-  
+
   // Step 4: Payments
   paymentMethod: 'mercadopago_point' | 'transbank' | 'cash' | 'split' | null;
   setPaymentMethod: (method: any) => void;
@@ -57,7 +57,7 @@ interface POSState {
   setSplitCardAmount: (amount: number) => void;
   splitCashAmount: number;
   setSplitCashAmount: (amount: number) => void;
-  
+
   // General Data
   atelierConfig: any;
   setAtelierConfig: (config: any) => void;
@@ -85,7 +85,7 @@ export function POSProvider({ children }: { children: ReactNode }) {
   const [currentStep, setCurrentStep] = useState<POSStep>(1);
   const [posMode, setPosMode] = useState<'new_sale' | 'pay_balance'>('new_sale');
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
-  
+
   const [cart, setCart] = useState<CartItem[]>([]);
   const addToCart = (item: CartItem) => setCart(prev => [...prev, item]);
   const removeFromCart = (index: number) => {
@@ -106,7 +106,7 @@ export function POSProvider({ children }: { children: ReactNode }) {
 
   const [deadline, setDeadline] = useState('');
   const [estimatedDates, setEstimatedDates] = useState<any>(null);
-  
+
   const [paymentMethod, setPaymentMethod] = useState<any>(null);
   const [initialPaymentType, setInitialPaymentType] = useState<any>('total');
   const [splitCardAmount, setSplitCardAmount] = useState(0);
