@@ -61,10 +61,6 @@ export async function savePlannerTask(taskData: any) {
     return { success: false, error: error.message };
   }
 
-  try {
-    revalidatePath('/admin/planificador');
-  } catch(e) {}
-  
   return { success: true, data };
 }
 
@@ -79,10 +75,6 @@ export async function deletePlannerTask(taskId: string) {
   if (error) {
     return { success: false, error: error.message };
   }
-
-  try {
-    revalidatePath('/admin/planificador');
-  } catch(e) {}
 
   return { success: true };
 }

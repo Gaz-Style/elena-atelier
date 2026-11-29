@@ -620,10 +620,64 @@ export default function PlanificadorPage() {
 
         try {
             const res = await savePlannerTask(taskData);
-            if (!res.success) {
+            if (!res.success || !res.data) {
                 alert(res.error || 'Asegúrate de haber creado la tabla planner_tasks en Supabase primero.');
             } else {
-                load();
+                const ct = res.data;
+                const updatedTask: Task = {
+                    id: ct.id,
+                    time: ct.time_label || `${ct.duration_hours}h`,
+                    label: ct.description,
+                    type: ct.task_type as TaskType,
+                    orderId: ct.order_id,
+                    sortValue: ct.start_hour * 60,
+                    startHour: ct.start_hour,
+                    durationHours: ct.duration_hours
+                };
+
+                setPlanner(prev => {
+                    const next: PlannerData = { ...prev };
+                    // Si estaba editando, remover de la celda anterior por si cambió de fecha u operaria
+                    if (modal.task?.id) {
+                        const oldOp = modal.opId;
+                        const oldDay = modal.day;
+                        if (next[oldOp]?.[oldDay]) {
+                            next[oldOp] = {
+                                ...next[oldOp],
+                                [oldDay]: {
+                                    ...next[oldOp][oldDay],
+                                    tasks: next[oldOp][oldDay].tasks.filter(t => t.id !== modal.task!.id)
+                                }
+                            };
+                        }
+                    }
+
+                    const targetOp = ct.operator_id;
+                    const targetDay = ct.task_date;
+                    if (next[targetOp]?.[targetDay]) {
+                        const filtered = next[targetOp][targetDay].tasks.filter(t => t.id !== ct.id);
+                        const merged = adjustOverlappingProductionTasks([...filtered, updatedTask]);
+                        merged.sort((a, b) => {
+                            const valA = a.sortValue ?? 9999;
+                            const valB = b.sortValue ?? 9999;
+                            if (valA !== valB) return valA - valB;
+                            const priority: Record<TaskType, number> = { costura: 1, bloqueo: 2, entrega: 3, cita: 4 };
+                            const pA = priority[a.type] ?? 5;
+                            const pB = priority[b.type] ?? 5;
+                            if (pA !== pB) return pA - pB;
+                            return a.label.localeCompare(b.label);
+                        });
+                        next[targetOp] = {
+                            ...next[targetOp],
+                            [targetDay]: {
+                                ...next[targetOp][targetDay],
+                                blocked: false,
+                                tasks: merged
+                            }
+                        };
+                    }
+                    return next;
+                });
                 setModal(null);
             }
         } catch (e: any) {
@@ -635,11 +689,49 @@ export default function PlanificadorPage() {
     
     async function deleteTask(opId: string, day: string, taskId: string) {
         if (!taskId.toString().startsWith('order-') && !taskId.toString().startsWith('ag-')) {
+            let removedTask: Task | undefined;
+            // Eliminación optimista instantánea (0 ms, sin recargar las 7 consultas)
+            setPlanner(prev => {
+                const cell = prev[opId]?.[day];
+                if (!cell) return prev;
+                removedTask = cell.tasks.find(t => t.id === taskId);
+                return {
+                    ...prev,
+                    [opId]: {
+                        ...prev[opId],
+                        [day]: {
+                            ...cell,
+                            tasks: cell.tasks.filter(t => t.id !== taskId)
+                        }
+                    }
+                };
+            });
+
             try {
-                await deletePlannerTask(taskId);
-                load();
+                const res = await deletePlannerTask(taskId);
+                if (res && !res.success) {
+                    throw new Error(res.error || 'No se pudo eliminar');
+                }
             } catch (e) {
                 console.error("Error deleting task:", e);
+                // Revertir si falló en BD
+                if (removedTask) {
+                    const restore = removedTask;
+                    setPlanner(prev => {
+                        const cell = prev[opId]?.[day];
+                        if (!cell) return prev;
+                        return {
+                            ...prev,
+                            [opId]: {
+                                ...prev[opId],
+                                [day]: {
+                                    ...cell,
+                                    tasks: [...cell.tasks, restore]
+                                }
+                            }
+                        };
+                    });
+                }
                 alert("Hubo un error al eliminar.");
             }
         } else {
