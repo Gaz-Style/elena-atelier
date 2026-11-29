@@ -38,13 +38,34 @@ interface GarmentServiceLine {
 }
 
 const QUICK_GARMENT_HINTS = [
-  { label: 'Pantalón', cat: 'Pantalones' },
-  { label: 'Jeans', cat: 'Jeans & Denim' },
-  { label: 'Chaqueta', cat: 'Chaquetas & Blazers' },
-  { label: 'Vestido', cat: 'Vestidos & Gala' },
-  { label: 'Camisa', cat: 'Camisas & Blusas' },
-  { label: 'Abrigo', cat: 'Abrigos & Cuero' },
+  { label: 'Pantalón', key: 'pantalon' },
+  { label: 'Jeans', key: 'jeans' },
+  { label: 'Chaqueta', key: 'chaqueta' },
+  { label: 'Vestido', key: 'vestido' },
+  { label: 'Camisa', key: 'camisa' },
+  { label: 'Abrigo', key: 'abrigo' },
 ];
+
+const RELEVANT_CATEGORIES_BY_GARMENT: Record<string, string[]> = {
+  pantalon: ['Pantalones', 'Bastas', 'Ajustes', 'Parches', 'Sastrería'],
+  jeans: ['Jeans & Denim', 'Bastas', 'Ajustes', 'Parches'],
+  chaqueta: ['Chaquetas & Blazers', 'Sastrería', 'Ajustes'],
+  vestido: ['Vestidos & Gala', 'Bastas', 'Ajustes'],
+  camisa: ['Camisas & Blusas', 'Ajustes'],
+  abrigo: ['Abrigos & Cuero', 'Bastas', 'Ajustes'],
+};
+
+const detectGarmentKey = (name: string): string | null => {
+  const n = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (!n.trim()) return null;
+  if (/jean|denim|mezclilla/.test(n)) return 'jeans';
+  if (/pantalon|chino|jogger|buzo|short/.test(n)) return 'pantalon';
+  if (/chaqueta|blazer|saco|traje|americana/.test(n)) return 'chaqueta';
+  if (/vestido|gala|fiesta|novia|madrina|falda/.test(n)) return 'vestido';
+  if (/camisa|blusa|polera|top/.test(n)) return 'camisa';
+  if (/abrigo|parka|chaqueton|cuero|gabardina|cortaviento/.test(n)) return 'abrigo';
+  return null;
+};
 
 const CONFECCION_CATEGORIES = new Set(['Confección', 'Gala/Novias', 'Novias', 'Gala']);
 
@@ -87,6 +108,7 @@ export default function Step2Cart() {
   // Catálogo Compostura
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
+  const [showAllCategories, setShowAllCategories] = useState(false);
   const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
   const [selectedVariantIdx, setSelectedVariantIdx] = useState(0);
   const [customVariantPrice, setCustomVariantPrice] = useState('');
@@ -140,14 +162,28 @@ export default function Step2Cart() {
     [catalog]
   );
 
+  const detectedGarmentKey = useMemo(() => detectGarmentKey(garmentName), [garmentName]);
+
+  const contextComposturaCatalog = useMemo(() => {
+    if (!detectedGarmentKey || showAllCategories) return composturaCatalog;
+    const allowed = new Set(RELEVANT_CATEGORIES_BY_GARMENT[detectedGarmentKey] || []);
+    return composturaCatalog.filter((c) => allowed.has(c.category.trim()));
+  }, [composturaCatalog, detectedGarmentKey, showAllCategories]);
+
   const categories = useMemo(
-    () => Array.from(new Set(composturaCatalog.map((c) => c.category.trim()))).sort(),
-    [composturaCatalog]
+    () => Array.from(new Set(contextComposturaCatalog.map((c) => c.category.trim()))).sort(),
+    [contextComposturaCatalog]
   );
+
+  useEffect(() => {
+    if (selectedCategory && !categories.includes(selectedCategory)) {
+      setSelectedCategory('');
+    }
+  }, [categories, selectedCategory]);
 
   const filteredCompostura = useMemo(() => {
     const q = searchTerm.toLowerCase().trim();
-    return composturaCatalog.filter((item) => {
+    return contextComposturaCatalog.filter((item) => {
       const matchesSearch =
         !q ||
         item.name.toLowerCase().includes(q) ||
@@ -155,7 +191,7 @@ export default function Step2Cart() {
       const matchesCategory = selectedCategory ? item.category.trim() === selectedCategory : true;
       return matchesSearch && matchesCategory;
     });
-  }, [composturaCatalog, searchTerm, selectedCategory]);
+  }, [contextComposturaCatalog, searchTerm, selectedCategory]);
 
   const handlePriceChange = (val: string, setter: (v: string) => void) => {
     const digitsOnly = val.replace(/\D/g, '');
@@ -175,6 +211,7 @@ export default function Step2Cart() {
     setOpenNoteId(null);
     setSearchTerm('');
     setSelectedCategory('');
+    setShowAllCategories(false);
     setExpandedItemId(null);
     setShowTimeForm(false);
     setTimeServiceName('');
@@ -186,14 +223,13 @@ export default function Step2Cart() {
     setConfeccionNote('');
   };
 
-  const handleQuickHint = (hint: { label: string; cat: string }) => {
+  const handleQuickHint = (hint: { label: string; key: string }) => {
     if (!garmentName.trim()) {
       setGarmentName(`${hint.label} `);
     }
     setGarmentError(false);
-    if (hint.cat && categories.includes(hint.cat)) {
-      setSelectedCategory(hint.cat);
-    }
+    setShowAllCategories(false);
+    setSelectedCategory('');
     garmentInputRef.current?.focus();
   };
 
@@ -468,16 +504,23 @@ export default function Step2Cart() {
 
                 <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                   <span className="text-[10px] text-zinc-400 mr-0.5">Rápido:</span>
-                  {QUICK_GARMENT_HINTS.map((hint) => (
-                    <button
-                      key={hint.label}
-                      type="button"
-                      onClick={() => handleQuickHint(hint)}
-                      className="px-2 py-0.5 rounded bg-zinc-100 hover:bg-zinc-200 text-zinc-600 text-[11px] font-medium transition-colors"
-                    >
-                      {hint.label}
-                    </button>
-                  ))}
+                  {QUICK_GARMENT_HINTS.map((hint) => {
+                    const isActive = detectedGarmentKey === hint.key;
+                    return (
+                      <button
+                        key={hint.label}
+                        type="button"
+                        onClick={() => handleQuickHint(hint)}
+                        className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors ${
+                          isActive
+                            ? 'bg-zinc-900 text-white'
+                            : 'bg-zinc-100 hover:bg-zinc-200 text-zinc-600'
+                        }`}
+                      >
+                        {hint.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -517,14 +560,14 @@ export default function Step2Cart() {
                         )}
                       </div>
 
-                      <div className="flex gap-1.5 overflow-x-auto pb-0.5 custom-scrollbar">
+                      <div className="flex gap-1.5 overflow-x-auto pb-0.5 custom-scrollbar items-center">
                         <button
                           onClick={() => setSelectedCategory('')}
                           className={`px-2 py-0.5 rounded text-[11px] font-medium whitespace-nowrap ${
                             selectedCategory === '' ? 'bg-zinc-900 text-white' : 'bg-white border border-zinc-200 text-zinc-600 hover:bg-zinc-100'
                           }`}
                         >
-                          Todos ({composturaCatalog.length})
+                          Todos ({contextComposturaCatalog.length})
                         </button>
                         {categories.map((cat) => (
                           <button
@@ -537,6 +580,15 @@ export default function Step2Cart() {
                             {cat}
                           </button>
                         ))}
+                        {detectedGarmentKey && (
+                          <button
+                            type="button"
+                            onClick={() => setShowAllCategories(!showAllCategories)}
+                            className="px-2 py-0.5 rounded text-[11px] font-medium whitespace-nowrap text-emerald-700 hover:bg-emerald-50 ml-auto"
+                          >
+                            {showAllCategories ? 'Solo esta prenda' : 'Ver todo'}
+                          </button>
+                        )}
                       </div>
                     </div>
                   )}
