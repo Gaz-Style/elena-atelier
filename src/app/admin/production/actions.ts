@@ -128,8 +128,15 @@ export async function assignOperatorToOrder(orderId: string, operatorId: string 
 
   if (error) return { error: error.message };
 
+  try {
+    const { syncPlannerForUpdatedOrders } = await import('@/lib/planner/auto-scheduler');
+    await syncPlannerForUpdatedOrders([orderId], supabase);
+  } catch (syncErr) {
+    console.error('Error syncing planner in assignOperatorToOrder:', syncErr);
+  }
+
   revalidatePath('/admin/production');
-  revalidatePath('/admin/production-board');
+  revalidatePath('/admin/planificador');
   return { success: true };
 }
 
@@ -142,8 +149,15 @@ export async function updateEstimatedHours(orderId: string, hours: number) {
 
   if (error) return { error: error.message };
 
+  try {
+    const { syncPlannerForUpdatedOrders } = await import('@/lib/planner/auto-scheduler');
+    await syncPlannerForUpdatedOrders([orderId], supabase);
+  } catch (syncErr) {
+    console.error('Error syncing planner in updateEstimatedHours:', syncErr);
+  }
+
   revalidatePath('/admin/production');
-  revalidatePath('/admin/production-board');
+  revalidatePath('/admin/planificador');
   return { success: true };
 }
 
@@ -337,6 +351,15 @@ export async function bulkUpdateProductionOrdersAction(
                 .from('order_status_logs')
                 .insert(orderIds.map(id => ({ order_id: id, new_status: updates.status })));
         } catch (logErr) {}
+    }
+
+    if (updates.assigned_operator_id !== undefined || updates.estimated_hours !== undefined || updates.status === 'cancelled' || updates.status === 'cancelado') {
+        try {
+            const { syncPlannerForUpdatedOrders } = await import('@/lib/planner/auto-scheduler');
+            await syncPlannerForUpdatedOrders(orderIds, supabase);
+        } catch (syncErr) {
+            console.error('Error syncing planner in bulkUpdateProductionOrdersAction:', syncErr);
+        }
     }
 
     revalidatePath('/admin/production');

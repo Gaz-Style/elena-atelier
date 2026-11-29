@@ -2995,6 +2995,14 @@ export async function cancelPendingOrderAction(rawOrderId: string, isBalancePaym
                 await supabase.from('sales_ledger').update({ status: 'partial', paid_amount: newAmount }).eq('internal_id', orderId);
             }
         } else {
+            const { data: prodToDelete } = await supabase
+                .from('production_orders')
+                .select('id')
+                .eq('pos_order_id', orderId);
+            if (prodToDelete && prodToDelete.length > 0) {
+                const { removePlannerTasksByOrderIds } = await import('@/lib/planner/auto-scheduler');
+                await removePlannerTasksByOrderIds(prodToDelete.map((p: any) => p.id), supabase);
+            }
             await supabase.from('production_orders').delete().eq('pos_order_id', orderId);
             await supabase.from('sales_ledger').delete().eq('internal_id', orderId);
         }

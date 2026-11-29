@@ -142,7 +142,17 @@ export async function deleteSaleAction(saleId: string) {
             .delete()
             .like('internal_id', `${sale.internal_id}_balance_%`);
 
-        // 2. Eliminar prendas asociadas en producción
+        // 2. Eliminar bloques del planificador y prendas asociadas en producción
+        const { data: prodToDelete } = await supabase
+            .from('production_orders')
+            .select('id')
+            .eq('pos_order_id', sale.internal_id);
+
+        if (prodToDelete && prodToDelete.length > 0) {
+            const { removePlannerTasksByOrderIds } = await import('@/lib/planner/auto-scheduler');
+            await removePlannerTasksByOrderIds(prodToDelete.map((p: any) => p.id), supabase);
+        }
+
         await supabase
             .from('production_orders')
             .delete()

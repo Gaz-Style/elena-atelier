@@ -166,7 +166,7 @@ export async function autoScheduleProductionOrders(
       }
 
       const chunk = Math.min(remaining, availableToday);
-      const startHour = nextStartHour[opId][ds] || workshopStartHour;
+      const startHour = Math.round(nextStartHour[opId][ds] || workshopStartHour);
 
       if (!firstDateStr) firstDateStr = ds;
       lastDateStr = ds;
@@ -184,7 +184,7 @@ export async function autoScheduleProductionOrders(
       });
 
       occupiedHours[opId][ds] = usedToday + chunk;
-      nextStartHour[opId][ds] = startHour + chunk;
+      nextStartHour[opId][ds] = Math.ceil(startHour + chunk);
       totalBacklogByOp[opId] = (totalBacklogByOp[opId] || 0) + chunk;
       remaining = Math.round((remaining - chunk) * 100) / 100;
 
@@ -228,4 +228,62 @@ export async function autoScheduleProductionOrders(
   }
 
   return { scheduledCount: tasksToInsert.length };
+}
+
+/**
+ * Elimina de `planner_tasks` todos los bloques asociados a una lista de order_ids
+ * (usado al anular/eliminar órdenes o antes de re-planificar).
+ */
+export async function removePlannerTasksByOrderIds(
+  orderIds: string[],
+  providedSupabase?: any
+): Promise<void> {
+  if (!orderIds || orderIds.length === 0) return;
+  const supabase = providedSupabase || getAdminSupabase();
+  await supabase.from('planner_tasks').delete().in('order_id', orderIds);
+}
+
+/**
+ * Re-sincroniza el planificador cuando se edita la costurera o las horas de una orden en Gobernanza.
+ */
+export async function syncPlannerForUpdatedOrders(
+  orderIds: string[],
+  providedSupabase?: any
+): Promise<void> {
+  if (!orderIds || orderIds.length === 0) return;
+  const supabase = providedSupabase || getAdminSupabase();
+
+  const { data: orders } = await supabase
+    .from('production_orders')
+    .select('id, description, assigned_operator_id, estimated_hours, status, production_start_date, customers(full_name)')
+    .in('id', orderIds);
+
+  if (!orders || orders.length === 0) return;
+
+  // 1. Limpiar los bloques actuales en planner_tasks para estas órdenes
+  await removePlannerTasksByOrderIds(orderIds, supabase);
+
+  // 2. Re-planificar únicamente las que sigan activas y tengan costurera asignada
+  const toReschedule: AutoScheduleItem[] = orders
+    .filter((o: any) =>
+      o.status !== 'delivered' &&
+      o.status !== 'cancelled' &&
+      o.status !== 'cancelado' &&
+      o.assigned_operator_id
+    )
+    .map((o: any) => {
+      const custName = Array.isArray(o.customers) ? o.customers[0]?.full_name : o.customers?.full_name;
+      return {
+        orderId: o.id,
+        description: o.description || 'Prenda',
+        customerName: custName || 'Cliente',
+        operatorId: o.assigned_operator_id,
+        hours: Math.max(1, Number(o.estimated_hours || 0)),
+        startDate: o.production_start_date || null,
+      };
+    });
+
+  if (toReschedule.length > 0) {
+    await autoScheduleProductionOrders(toReschedule, supabase);
+  }
 }
