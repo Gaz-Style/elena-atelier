@@ -1120,6 +1120,44 @@ export async function createPOSOrdersAction(payload: {
         return { success: false, error: errors[0].error?.message };
     }
 
+    // 2.5 Auto-planificar todas las prendas ingresadas en el Planificador Semanal (mínimo 1h)
+    try {
+        let customerFullName = 'Cliente';
+        if (finalCustomerId) {
+            const { data: custRow } = await supabase
+                .from('customers')
+                .select('full_name')
+                .eq('id', finalCustomerId)
+                .maybeSingle();
+            if (custRow?.full_name) customerFullName = custRow.full_name;
+        }
+
+        const scheduleItems = results
+            .map((r, idx) => {
+                const pOrderId = r.data?.id;
+                const item = items[idx];
+                if (!pOrderId || !item) return null;
+                return {
+                    orderId: pOrderId,
+                    description: item.name,
+                    customerName: customerFullName,
+                    operatorId: item.assignedOperatorId || null,
+                    hours: Math.max(1, Number(item.hours || 0)),
+                    startDate: item.productionStartDate || productionStartDate || null,
+                };
+            })
+            .filter((x): x is NonNullable<typeof x> => x !== null);
+
+        if (scheduleItems.length > 0) {
+            const { autoScheduleProductionOrders } = await import('@/lib/planner/auto-scheduler');
+            await autoScheduleProductionOrders(scheduleItems, supabase);
+            revalidatePath('/admin/planificador');
+            revalidatePath('/admin/production');
+        }
+    } catch (schedErr) {
+        console.error('Error auto-scheduling POS orders into planner:', schedErr);
+    }
+
     // 3. Insert Cash Movement if paidAmount > 0 and payment method is manual (cash, card, transfer)
     if (paidAmount > 0 && finalPaymentMethod && finalPaymentMethod !== 'webpay') {
         const { register: activeRegister } = await getCurrentCashRegisterAction();
