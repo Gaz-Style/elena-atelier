@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LogOut, ArrowLeft, Bell, Search } from 'lucide-react';
+import { LogOut, ArrowLeft, Plus } from 'lucide-react';
 
 import { logoutAction } from '@/app/admin/login/actions';
 
@@ -47,47 +47,42 @@ export default function AdminHeader({ hasUser }: AdminHeaderProps) {
 
 
   return (
-    <header className="hidden lg:flex sticky top-0 w-full h-20 bg-white/80 backdrop-blur-md border-b border-zinc-200/60 z-40 items-center justify-between px-6 md:px-8 shadow-[0_1px_3px_rgba(0,0,0,0.01)]">
-      <div className="flex items-center gap-4">
-        {/* Navigation Breadcrumb / Module Indicator */}
-        <div className="flex items-center gap-2">
-          {hasUser && isSubpage && (
-            <Link 
-              href="/admin" 
-              className="flex items-center justify-center p-2 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-500 hover:text-zinc-800 transition-all shadow-sm"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </Link>
-          )}
-          <div className="flex flex-col">
-            <span className="text-[10px] uppercase text-zinc-400 font-bold tracking-widest">Elena Atalier</span>
-            <span className="text-sm font-semibold text-zinc-800">{currentModuleName}</span>
-          </div>
+    <header className="hidden lg:flex sticky top-0 w-full h-16 bg-white/95 backdrop-blur-md border-b border-zinc-200 z-40 items-center justify-between px-6 md:px-8">
+      <div className="flex items-center gap-3">
+        {hasUser && isSubpage && (
+          <Link 
+            href="/admin"
+            aria-label="Volver al Dashboard Central"
+            className="flex items-center justify-center w-9 h-9 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-100 text-zinc-700 hover:text-zinc-950 transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </Link>
+        )}
+        <div className="flex flex-col">
+          <span className="text-[11px] uppercase text-zinc-500 font-semibold tracking-wider leading-none">Elena La Costurera</span>
+          <span className="text-sm font-semibold text-zinc-900 mt-0.5">{currentModuleName}</span>
         </div>
       </div>
 
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-3">
         {hasUser && (
           <>
-            {/* Quick Actions */}
-            <div className="hidden md:flex items-center gap-4">
-                <button className="p-2 rounded-lg border border-zinc-200 bg-white text-zinc-500 hover:text-zinc-800 hover:bg-zinc-50 transition-colors shadow-sm">
-                  <Search className="w-4 h-4" />
-                </button>
-                <button className="p-2 rounded-lg border border-zinc-200 bg-white text-zinc-500 hover:text-zinc-800 hover:bg-zinc-50 transition-colors relative shadow-sm">
-                  <Bell className="w-4 h-4" />
-                  <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-emerald-500 rounded-full"></span>
-                </button>
-                <div className="w-[1px] h-6 bg-zinc-200"></div>
-            </div>
+            <Link
+              href="/admin/pos"
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Nueva Venta</span>
+            </Link>
 
             <form action={logoutAction}>
               <button 
-                type="submit" 
-                className="flex items-center gap-2 text-[11px] uppercase tracking-widest font-semibold text-zinc-600 hover:text-zinc-950 transition-colors px-2 md:px-3 py-2 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 shadow-sm"
+                type="submit"
+                aria-label="Cerrar Sesión"
+                className="flex items-center gap-2 h-9 text-xs font-semibold text-zinc-700 hover:text-zinc-950 transition-colors px-3 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-100"
               >
                 <span className="hidden md:inline">Cerrar Sesión</span>
-                <LogOut className="w-3.5 h-3.5 text-zinc-400" />
+                <LogOut className="w-3.5 h-3.5 text-zinc-500" />
               </button>
             </form>
           </>

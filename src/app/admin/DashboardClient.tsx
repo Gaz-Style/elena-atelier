@@ -90,33 +90,41 @@ export default function DashboardClient({
       <main className="max-w-7xl mx-auto px-6 md:px-8 py-8 space-y-10">
         
         {/* Upper Dashboard Subheader */}
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 pb-6 border-b border-zinc-200/80">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-5 pb-6 border-b border-zinc-200">
           <div>
-            <div className="flex items-center gap-2 mb-1.5 text-emerald-600">
+            <div className="flex items-center gap-2 mb-1.5 text-emerald-700">
               <ShieldCheck className="w-4 h-4" />
-              <span className="text-[10px] uppercase tracking-widest font-bold font-sans">Consola de Administración Central</span>
+              <span className="text-[11px] uppercase tracking-wider font-semibold font-sans">Consola de Administración Central</span>
             </div>
-            <h1 className="font-serif text-4xl text-zinc-900 tracking-tight font-semibold">Elena Atalier OS</h1>
-            <p className="text-zinc-500 text-xs mt-1">
-              Sistema Operativo de Gestión de Lujo · Vitacura, Chile
+            <h1 className="font-serif text-3xl sm:text-4xl text-zinc-900 tracking-tight font-semibold">Elena La Costurera</h1>
+            <p className="text-zinc-600 text-xs sm:text-sm mt-1">
+              Panel Operativo del Taller · Vitacura, Chile
             </p>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              href="/admin/pos"
+              className="h-10 px-4 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors shadow-xs"
+            >
+              <ShoppingBag className="w-4 h-4" />
+              <span>Nueva Venta (POS)</span>
+            </Link>
             <button 
+              type="button"
               onClick={handleRefresh}
               disabled={refreshing}
-              className="p-2 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-600 hover:text-zinc-950 transition-colors flex items-center justify-center gap-2 text-xs shadow-sm"
+              className="h-10 px-3.5 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-100 text-zinc-700 hover:text-zinc-950 transition-colors flex items-center justify-center gap-2 text-xs sm:text-sm font-medium shadow-xs"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
               <span>Sincronizar</span>
             </button>
-            <div className="text-right">
-              <p className="text-[9px] uppercase text-zinc-400 font-bold tracking-widest">Estado de Conexión</p>
-              <p className="text-xs text-emerald-600 font-bold flex items-center justify-end gap-1.5 mt-0.5">
-                <span className="relative flex h-1.5 w-1.5">
+            <div className="hidden sm:block text-right pl-2">
+              <p className="text-[11px] uppercase text-zinc-500 font-semibold tracking-wider">Estado</p>
+              <p className="text-xs text-emerald-700 font-semibold flex items-center justify-end gap-1.5 mt-0.5">
+                <span className="relative flex h-2 w-2">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
                 </span> 
                 Online
               </p>

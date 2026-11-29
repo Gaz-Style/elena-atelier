@@ -61,31 +61,34 @@ export default function AdminLayoutClient({ children }: { children: React.ReactN
   return (
     <div className={cn(
       "flex min-h-screen w-full bg-zinc-50 text-zinc-800 font-sans selection:bg-zinc-200/60",
-      !hideHeader && "lg:-mt-20"
+      !hideHeader && "lg:-mt-16"
     )}>
       
       {/* Mobile Top Bar */}
       {!isLogin && (
-        <div className="lg:hidden fixed top-0 left-0 right-0 h-16 bg-white border-b border-zinc-200/80 z-40 flex items-center justify-between px-4">
+        <div className="lg:hidden fixed top-0 left-0 right-0 h-16 bg-white/95 backdrop-blur-md border-b border-zinc-200 z-40 flex items-center justify-between px-4">
         <div className="flex items-center gap-3">
           {pathname !== '/admin' && (
             <Link 
-              href="/admin" 
-              className="flex items-center justify-center p-2 -ml-2 rounded-lg text-zinc-500 hover:text-zinc-800 hover:bg-zinc-50 transition-all"
+              href="/admin"
+              aria-label="Volver al Dashboard Central"
+              className="flex items-center justify-center w-11 h-11 -ml-2 rounded-lg text-zinc-700 hover:text-zinc-950 hover:bg-zinc-100 transition-colors"
             >
               <ArrowLeft className="w-5 h-5" />
             </Link>
           )}
           <div className="flex flex-col">
             <span className="font-serif text-lg text-zinc-900 font-bold tracking-tight leading-none">ELENA</span>
-            <span className="text-[10px] uppercase text-zinc-400 font-bold tracking-widest mt-0.5">{currentModuleName}</span>
+            <span className="text-[11px] uppercase text-zinc-500 font-semibold tracking-wider mt-0.5">{currentModuleName}</span>
           </div>
         </div>
         <button 
+          type="button"
           onClick={() => setIsMobileOpen(true)}
-          className="p-2 rounded-md hover:bg-zinc-100 transition-colors"
+          aria-label="Abrir menú de navegación"
+          className="w-11 h-11 flex items-center justify-center rounded-lg hover:bg-zinc-100 transition-colors"
         >
-          <Menu size={24} className="text-zinc-700" />
+          <Menu size={22} className="text-zinc-800" />
         </button>
       </div>
       )}
