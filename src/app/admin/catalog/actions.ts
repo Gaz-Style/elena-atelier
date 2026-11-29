@@ -2,11 +2,17 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
+import { enrichCatalogItem } from '@/lib/catalog/catalog-enrichment';
+import type { UnifiedCatalogItem } from '@/lib/catalog/types';
 
-export async function getCatalog() {
+export async function getCatalog(activeOnly: boolean = false): Promise<UnifiedCatalogItem[]> {
     const supabase = await createClient();
-    const { data } = await supabase.from('catalog').select('*').order('category', { ascending: true });
-    return data || [];
+    let query = supabase.from('catalog').select('*').order('category', { ascending: true }).order('name', { ascending: true });
+    if (activeOnly) {
+        query = query.eq('active', true);
+    }
+    const { data } = await query;
+    return (data || []).map(enrichCatalogItem);
 }
 
 export async function getCostStructure() {
@@ -38,6 +44,7 @@ export async function addCatalogItem(formData: FormData) {
 
     if (error) return { error: error.message };
     revalidatePath('/admin/catalog');
+    revalidatePath('/costuras/catalogo-completo');
     return { success: true };
 }
 
@@ -63,6 +70,7 @@ export async function updateCatalogItem(id: string, formData: FormData) {
 
     if (error) return { error: error.message };
     revalidatePath('/admin/catalog');
+    revalidatePath('/costuras/catalogo-completo');
     return { success: true };
 }
 
@@ -71,6 +79,7 @@ export async function deleteCatalogItem(id: string) {
     const { error } = await supabase.from('catalog').delete().eq('id', id);
     if (error) return { error: error.message };
     revalidatePath('/admin/catalog');
+    revalidatePath('/costuras/catalogo-completo');
     return { success: true };
 }
 
@@ -79,6 +88,7 @@ export async function toggleCatalogItemActive(id: string, active: boolean) {
     const { error } = await supabase.from('catalog').update({ active }).eq('id', id);
     if (error) return { error: error.message };
     revalidatePath('/admin/catalog');
+    revalidatePath('/costuras/catalogo-completo');
     return { success: true };
 }
 
@@ -87,5 +97,6 @@ export async function toggleCatalogItemFeatured(id: string, featured: boolean) {
     const { error } = await supabase.from('catalog').update({ featured }).eq('id', id);
     if (error) return { error: error.message };
     revalidatePath('/admin/catalog');
+    revalidatePath('/costuras/catalogo-completo');
     return { success: true };
 }

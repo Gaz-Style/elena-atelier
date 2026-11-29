@@ -1,5 +1,8 @@
 import { Metadata } from 'next';
 import CatalogoClient from './CatalogoClient';
+import { getCatalog } from '@/app/admin/catalog/actions';
+
+export const revalidate = 60;
 
 export const metadata: Metadata = {
     title: "Catálogo Completo de Arreglos de Ropa y Sastrería | Precios 2026 | Elena Atelier",
@@ -76,14 +79,16 @@ const jsonLdData = {
     }
 };
 
-export default function CatalogoCompletoPage() {
+export default async function CatalogoCompletoPage() {
+    const dbCatalog = await getCatalog(true);
+
     return (
         <>
             <script
                 type="application/ld+json"
                 dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdData) }}
             />
-            <CatalogoClient />
+            <CatalogoClient dbCatalog={dbCatalog} />
         </>
     );
 }

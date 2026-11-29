@@ -6,6 +6,8 @@ import { ArrowRight, MapPin, Truck, ShieldCheck, Scissors, Camera, MessageCircle
 import BrandCarousel from '@/components/BrandCarousel';
 import LocationMap from '@/components/LocationMap';
 import TrackedLink from '@/components/TrackedLink';
+import { formatCatalogPrice } from '@/lib/catalog/catalog-enrichment';
+import type { UnifiedCatalogItem } from '@/lib/catalog/types';
 
 function getWhatsAppUrl(servicio: string = "general") {
     const phone = "56972812907";
@@ -277,8 +279,25 @@ const catalogoArreglos: CategoriaArreglo[] = [
     },
 ];
 
-export default function CatalogoClient() {
+export default function CatalogoClient({ dbCatalog = [] }: { dbCatalog?: UnifiedCatalogItem[] }) {
     const [searchTerm, setSearchTerm] = useState('');
+
+    // Sincronizar precios en vivo desde la base de datos unificada cuando haya coincidencia
+    const dbPriceMap = React.useMemo(() => {
+        const map = new Map<string, string>();
+        const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+        for (const item of dbCatalog) {
+            if (item.price > 0) {
+                map.set(norm(item.name), formatCatalogPrice(item));
+            }
+        }
+        return map;
+    }, [dbCatalog]);
+
+    const resolvePrecio = (nombre: string, fallbackPrecio: string) => {
+        const norm = nombre.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+        return dbPriceMap.get(norm) || fallbackPrecio;
+    };
 
     const scrollToSection = (id: string) => {
         const el = document.getElementById(id);
@@ -299,10 +318,12 @@ export default function CatalogoClient() {
     // Filtro instantáneo para experiencia móvil sin fatiga de scroll
     const filteredCatalogo = catalogoArreglos.map(cat => {
         const matchingSubs = cat.subcategorias.map(sub => {
-            const matchingItems = sub.items.filter(item => 
-                item.nombre.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                (item.nota && item.nota.toLowerCase().includes(searchTerm.toLowerCase()))
-            );
+            const matchingItems = sub.items
+                .map(item => ({ ...item, precio: resolvePrecio(item.nombre, item.precio) }))
+                .filter(item => 
+                    item.nombre.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                    (item.nota && item.nota.toLowerCase().includes(searchTerm.toLowerCase()))
+                );
             return { ...sub, items: matchingItems };
         }).filter(sub => sub.items.length > 0);
 
