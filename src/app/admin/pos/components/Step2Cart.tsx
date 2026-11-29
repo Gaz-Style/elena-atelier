@@ -20,7 +20,7 @@ const getDefaultProductionHours = (name: string, category: string): number => {
 };
 
 export default function Step2Cart() {
-  const { cart, addToCart, removeFromCart, setCurrentStep, atelierConfig } = usePOS();
+  const { cart, addToCart, removeFromCart, setCurrentStep, atelierConfig, bridalConfig, setBridalConfig } = usePOS();
   const [catalog, setCatalog] = useState<any[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('');
@@ -354,6 +354,48 @@ export default function Step2Cart() {
             </div>
 
             <div className="p-4 border-t border-zinc-100 bg-white">
+              {cart.some(i => i.isCustom || i.category?.toLowerCase().includes('alta costura') || i.category?.toLowerCase().includes('confección')) && (
+                <div className="mb-4 p-3 rounded-lg border border-rose-200 bg-rose-50/60 space-y-2.5">
+                  <label className="flex items-center justify-between cursor-pointer select-none">
+                    <span className="text-[11px] font-bold text-rose-900 flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-rose-600" />
+                      Crear Ficha y Portal Alta Costura
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={bridalConfig.enabled}
+                      onChange={(e) => setBridalConfig({ ...bridalConfig, enabled: e.target.checked })}
+                      className="w-4 h-4 accent-rose-600 rounded cursor-pointer"
+                    />
+                  </label>
+                  {bridalConfig.enabled && (
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <div>
+                        <span className="block text-[9px] uppercase font-bold text-rose-700 mb-1">Tipo de Evento</span>
+                        <select
+                          value={bridalConfig.projectType}
+                          onChange={(e) => setBridalConfig({ ...bridalConfig, projectType: e.target.value })}
+                          className="w-full text-xs bg-white border border-rose-200 rounded px-2 py-1.5 outline-none"
+                        >
+                          <option value="novia">Novia</option>
+                          <option value="madrina">Madrina</option>
+                          <option value="graduacion">Graduación</option>
+                        </select>
+                      </div>
+                      <div>
+                        <span className="block text-[9px] uppercase font-bold text-rose-700 mb-1">Fecha Evento *</span>
+                        <input
+                          type="date"
+                          value={bridalConfig.eventDate}
+                          onChange={(e) => setBridalConfig({ ...bridalConfig, eventDate: e.target.value })}
+                          className="w-full text-xs bg-white border border-rose-200 rounded px-2 py-1.5 outline-none"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="flex justify-between items-center mb-4">
                 <span className="text-sm font-medium text-zinc-500">Total a Pagar</span>
                 <span className="text-lg font-bold text-zinc-900">${total.toLocaleString('es-CL')}</span>

@@ -921,8 +921,14 @@ export async function createPOSOrdersAction(payload: {
         diseno: string;
     };
     discountAmount?: number;
+    bridalConfig?: {
+        enabled: boolean;
+        projectType: 'novia' | 'madrina' | 'graduacion';
+        eventDate: string;
+        eventVenue?: string;
+    };
 }) {
-    const { customerId, posOrderId, paymentMethod, paymentStatus, status, items, deadline, productionStartDate, productionEndDate, finalDeliveryDate, paidAmount = 0, splitCashAmount, splitCardAmount, exclusividad, discountAmount = 0 } = payload;
+    const { customerId, posOrderId, paymentMethod, paymentStatus, status, items, deadline, productionStartDate, productionEndDate, finalDeliveryDate, paidAmount = 0, splitCashAmount, splitCardAmount, exclusividad, discountAmount = 0, bridalConfig } = payload;
     const supabase = await createClient();
 
     let finalPaymentMethod = paymentMethod;
@@ -1237,7 +1243,80 @@ export async function createPOSOrdersAction(payload: {
         }
     }
 
-    return { success: true };
+    // 5. Crear Ficha y Portal de Alta Costura si fue solicitado en el POS
+    let createdBridalProjectId: string | null = null;
+    if (bridalConfig?.enabled && bridalConfig.eventDate && finalCustomerId) {
+        try {
+            const evDate = new Date(`${bridalConfig.eventDate}T12:00:00`);
+            const halfTotal = Math.round(totalAmount / 2);
+            const secondHalf = totalAmount - halfTotal;
+            const customDesc = items.map(i => i.name).join(' + ');
+
+            const { data: bridalProj, error: bErr } = await supabase
+                .from('bridal_projects')
+                .insert([{
+                    customer_id: finalCustomerId,
+                    project_type: bridalConfig.projectType || 'novia',
+                    service_type: 'bespoke',
+                    event_date: evDate.toISOString(),
+                    event_venue: bridalConfig.eventVenue || 'Santiago',
+                    status: derivedStatus === 'paid' || derivedStatus === 'partial' ? 'en_proceso' : 'esperando_pago',
+                    total_amount: totalAmount,
+                    payment_1_amount: halfTotal,
+                    payment_1_status: paidAmount > 0 ? 'paid' : 'pending',
+                    payment_1_date: paidAmount > 0 ? new Date().toISOString() : null,
+                    payment_2_amount: secondHalf,
+                    payment_2_status: derivedStatus === 'paid' ? 'paid' : 'pending',
+                    payment_2_date: derivedStatus === 'paid' ? new Date().toISOString() : null,
+                    payment_3_amount: 0,
+                    payment_3_status: 'pending',
+                    description: customDesc,
+                }])
+                .select('id')
+                .single();
+
+            if (!bErr && bridalProj) {
+                createdBridalProjectId = bridalProj.id;
+                if (workOrderId) {
+                    await supabase
+                        .from('work_orders')
+                        .update({ legacy_bridal_project_id: bridalProj.id })
+                        .eq('id', workOrderId);
+                }
+
+                const milestoneTemplates = bridalConfig.projectType === 'novia'
+                    ? [
+                        { type: 'toma_medidas', title: 'Prueba 1 — Toma de Medidas y Diseño', weeks: 12 },
+                        { type: 'prueba_estructura', title: 'Prueba 2 — Estructura y Calce Base', weeks: 8 },
+                        { type: 'prueba_ajustes', title: 'Prueba 3 — Ajustes y Detalles', weeks: 5 },
+                        { type: 'prueba_final', title: 'Prueba 4 — Prueba Final (Milimétrica)', weeks: 3 },
+                        { type: 'entrega', title: 'Entrega Final', weeks: 1 },
+                    ]
+                    : [
+                        { type: 'toma_medidas', title: 'Prueba 1 — Toma de Medidas y Diseño', weeks: 8 },
+                        { type: 'prueba_estructura', title: 'Prueba 2 — Estructura y Calce Base', weeks: 4 },
+                        { type: 'entrega', title: 'Entrega Final', weeks: 1 },
+                    ];
+
+                const milestonesPayload = milestoneTemplates.map(m => {
+                    const mDate = new Date(evDate.getTime() - m.weeks * 7 * 24 * 60 * 60 * 1000);
+                    return {
+                        project_id: bridalProj.id,
+                        milestone_type: m.type,
+                        title: m.title,
+                        scheduled_date: mDate.toISOString(),
+                        status: 'pending',
+                    };
+                });
+                await supabase.from('bridal_milestones').insert(milestonesPayload);
+                revalidatePath('/admin/novias');
+            }
+        } catch (bridalErr) {
+            console.error('Error creating bridal project from POS:', bridalErr);
+        }
+    }
+
+    return { success: true, bridalProjectId: createdBridalProjectId };
 }
 
 export async function checkOrderStatusAction(posOrderId: string) {
@@ -3104,5 +3183,55 @@ export async function registerDesignExclusivityAction(payload: {
     }
 
     return { success: true, data };
+}
+
+export async function getBridalInstallmentToPayAction(projectId: string, installmentIndex: number) {
+    const supabase = getAdminClient();
+    const [{ data: project, error: projErr }, { data: wo }] = await Promise.all([
+        supabase
+            .from('bridal_projects')
+            .select('*, customers(id, full_name, email, phone, rut)')
+            .eq('id', projectId)
+            .single(),
+        supabase
+            .from('work_orders')
+            .select('payment_plan, total_amount, paid_amount')
+            .eq('legacy_bridal_project_id', projectId)
+            .maybeSingle(),
+    ]);
+
+    if (projErr || !project) {
+        return { success: false, error: projErr?.message || 'Proyecto de Alta Costura no encontrado' };
+    }
+
+    const cuotas = wo?.payment_plan?.cuotas || [];
+    const cuota = cuotas[installmentIndex];
+    const amount = cuota
+        ? Number(cuota.amount ?? cuota.monto ?? 0)
+        : Number(
+            installmentIndex === 0
+                ? project.payment_1_amount
+                : installmentIndex === 1
+                ? project.payment_2_amount
+                : project.payment_3_amount || 0
+        );
+    const installmentName = cuota?.name || (installmentIndex === 0 ? 'Abono Inicial' : `Cuota ${installmentIndex + 1}`);
+    const cust = Array.isArray(project.customers) ? project.customers[0] : project.customers;
+
+    return {
+        success: true,
+        data: {
+            projectId: project.id,
+            installmentIndex,
+            installmentName,
+            amount,
+            projectType: project.project_type || 'novia',
+            description: project.description || `Alta Costura (${project.project_type || 'Vestido'})`,
+            totalAmount: Number(wo?.total_amount || project.total_amount || 0),
+            paidSoFar: Number(wo?.paid_amount || 0),
+            customer: cust || null,
+            deadline: project.event_date || '',
+        },
+    };
 }
 

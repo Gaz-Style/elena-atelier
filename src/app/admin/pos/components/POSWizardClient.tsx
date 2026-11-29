@@ -10,7 +10,7 @@ import Step4Payment from './Step4Payment';
 import Step5Confirmation from './Step5Confirmation';
 import { ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { getEstimatedDatesAction, getBudgetAction, getSaleToPayAction } from '@/app/admin/pos/actions';
+import { getEstimatedDatesAction, getBudgetAction, getSaleToPayAction, getBridalInstallmentToPayAction } from '@/app/admin/pos/actions';
 
 function LiveSummaryBar() {
   const { selectedCustomer, cart, estimatedDates, currentStep, setCurrentStep, deadline } = usePOS();
@@ -100,12 +100,15 @@ function WizardContent({ initialConfig, initialCajaOpen, initialBudget, initialP
     setBudgetId,
     setPosMode,
     setPendingOrderToPay,
+    setPendingBridalToPay,
+    setDeadline,
     setInitialPaymentType,
     cart 
   } = usePOS();
   
   const hasInitializedBudget = React.useRef(false);
   const hasInitializedSale = React.useRef(false);
+  const hasInitializedBridal = React.useRef(false);
 
   useEffect(() => {
     setAtelierConfig(initialConfig);
@@ -201,8 +204,40 @@ function WizardContent({ initialConfig, initialCajaOpen, initialBudget, initialP
       const urlParams = new URLSearchParams(window.location.search);
       const sId = urlParams.get('saleId');
       const bId = urlParams.get('budgetId');
+      const bridalProjectId = urlParams.get('bridalProjectId');
+      const installmentParam = urlParams.get('installment');
 
-      if (sId && !hasInitializedSale.current) {
+      if (bridalProjectId && !hasInitializedBridal.current) {
+        hasInitializedBridal.current = true;
+        const idx = parseInt(installmentParam || '0', 10) || 0;
+        getBridalInstallmentToPayAction(bridalProjectId, idx).then((res) => {
+          if (res.success && res.data) {
+            const b = res.data;
+            if (b.customer) {
+              setSelectedCustomer({
+                id: b.customer.id,
+                full_name: b.customer.full_name || 'Clienta Alta Costura',
+                email: b.customer.email || '',
+                phone: b.customer.phone || '',
+              });
+            }
+            clearCart();
+            addToCart({
+              id: `bridal-${b.projectId}-c${b.installmentIndex}`,
+              name: `${b.description} (${b.installmentName})`,
+              price: b.amount,
+              category: 'Alta Costura',
+              isCustom: true,
+              details: { notes: `Cuota ${b.installmentIndex + 1} - Proyecto Alta Costura` },
+            });
+            if (b.deadline) setDeadline(b.deadline);
+            setPosMode('pay_bridal');
+            setInitialPaymentType('total');
+            setPendingBridalToPay(b);
+            setCurrentStep(4);
+          }
+        }).catch((err) => console.error('Error loading bridal installment in POS:', err));
+      } else if (sId && !hasInitializedSale.current) {
         getSaleToPayAction(sId).then((res) => {
           if (res) applyPendingSale(res);
         }).catch((err) => console.error('Error loading sale in POS:', err));

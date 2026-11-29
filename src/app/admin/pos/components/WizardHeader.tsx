@@ -6,7 +6,7 @@ import { User, ShoppingCart, Calendar, CreditCard, CheckCircle } from 'lucide-re
 import { cn } from '@/lib/utils';
 
 export default function WizardHeader() {
-  const { currentStep, setCurrentStep, budgetId, posMode, pendingOrderToPay } = usePOS();
+  const { currentStep, setCurrentStep, budgetId, posMode, pendingOrderToPay, pendingBridalToPay } = usePOS();
 
   const steps = [
     { num: 1, label: 'Cliente', icon: User },
@@ -38,6 +38,18 @@ export default function WizardHeader() {
           </span>
           <span className="text-[11px] text-emerald-700 font-bold">
             Saldo: ${Number(pendingOrderToPay.balance || 0).toLocaleString('es-CL')}
+          </span>
+        </div>
+      )}
+
+      {posMode === 'pay_bridal' && pendingBridalToPay && (
+        <div className="max-w-3xl mx-auto mb-2 flex items-center justify-between text-xs bg-rose-50 text-rose-800 border border-rose-200 px-3 py-1 rounded">
+          <span className="font-medium flex items-center gap-1.5">
+            <span className="inline-block w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
+            Cobro Alta Costura: <strong className="font-semibold">{pendingBridalToPay.installmentName}</strong>
+          </span>
+          <span className="text-[11px] text-rose-700 font-bold">
+            Cuota: ${Number(pendingBridalToPay.amount || 0).toLocaleString('es-CL')}
           </span>
         </div>
       )}

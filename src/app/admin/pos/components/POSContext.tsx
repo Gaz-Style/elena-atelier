@@ -28,8 +28,8 @@ export interface CartItem {
 interface POSState {
   currentStep: POSStep;
   setCurrentStep: (step: POSStep) => void;
-  posMode: 'new_sale' | 'pay_balance';
-  setPosMode: (mode: 'new_sale' | 'pay_balance') => void;
+  posMode: 'new_sale' | 'pay_balance' | 'pay_bridal';
+  setPosMode: (mode: 'new_sale' | 'pay_balance' | 'pay_bridal') => void;
 
   // Step 1: Customer
   selectedCustomer: Customer | null;
@@ -72,6 +72,26 @@ interface POSState {
   pendingOrderToPay: { internal_id: string, balance: number, sale_id: number } | null;
   setPendingOrderToPay: (order: any) => void;
 
+  pendingBridalToPay: {
+    projectId: string;
+    installmentIndex: number;
+    installmentName: string;
+    amount: number;
+    projectType: string;
+    description: string;
+    totalAmount: number;
+    paidSoFar: number;
+  } | null;
+  setPendingBridalToPay: (bridal: any) => void;
+
+  bridalConfig: {
+    enabled: boolean;
+    projectType: 'novia' | 'madrina' | 'graduacion';
+    eventDate: string;
+    eventVenue: string;
+  };
+  setBridalConfig: (cfg: any) => void;
+
   budgetId: string | null;
   setBudgetId: (id: string | null) => void;
 
@@ -83,7 +103,7 @@ const POSContext = createContext<POSState | undefined>(undefined);
 
 export function POSProvider({ children }: { children: ReactNode }) {
   const [currentStep, setCurrentStep] = useState<POSStep>(1);
-  const [posMode, setPosMode] = useState<'new_sale' | 'pay_balance'>('new_sale');
+  const [posMode, setPosMode] = useState<'new_sale' | 'pay_balance' | 'pay_bridal'>('new_sale');
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
 
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -117,6 +137,18 @@ export function POSProvider({ children }: { children: ReactNode }) {
   const [isCajaOpen, setIsCajaOpen] = useState<boolean | null>(null);
   const [checkoutResult, setCheckoutResult] = useState<any>(null);
   const [pendingOrderToPay, setPendingOrderToPay] = useState<any>(null);
+  const [pendingBridalToPay, setPendingBridalToPay] = useState<any>(null);
+  const [bridalConfig, setBridalConfig] = useState<{
+    enabled: boolean;
+    projectType: 'novia' | 'madrina' | 'graduacion';
+    eventDate: string;
+    eventVenue: string;
+  }>({
+    enabled: false,
+    projectType: 'novia',
+    eventDate: '',
+    eventVenue: 'Santiago',
+  });
   const [budgetId, setBudgetId] = useState<string | null>(null);
   const [activeDraftOrderId, setActiveDraftOrderId] = useState<string | null>(null);
 
@@ -137,6 +169,8 @@ export function POSProvider({ children }: { children: ReactNode }) {
       isCajaOpen, setIsCajaOpen,
       checkoutResult, setCheckoutResult,
       pendingOrderToPay, setPendingOrderToPay,
+      pendingBridalToPay, setPendingBridalToPay,
+      bridalConfig, setBridalConfig,
       budgetId, setBudgetId,
       activeDraftOrderId, setActiveDraftOrderId
     }}>

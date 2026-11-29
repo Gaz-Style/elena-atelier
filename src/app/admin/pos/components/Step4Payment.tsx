@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { usePOS } from './POSContext';
 import { createPOSOrdersAction, saveBudgetAction, sendBudgetEmailAction, wakeUpMercadoPagoTerminalAction, checkDesignExclusivityAction, sendOrderConfirmationEmailAction, sendWhatsAppPaymentConfirmationAction, updateBudgetStatusAction, deleteDraftPOSOrderAction } from '@/app/admin/pos/actions';
 import { payOrderBalanceAction } from '@/app/admin/caja/actions';
+import { registerBridalInstallment, acceptContract } from '@/app/admin/novias/actions';
 import { CreditCard, Wallet, AlertCircle, Globe, Loader2, Copy, Mail, MessageSquare, X } from 'lucide-react';
 
 export default function Step4Payment() {
@@ -28,6 +29,9 @@ export default function Step4Payment() {
     posMode,
     pendingOrderToPay,
     setPendingOrderToPay,
+    pendingBridalToPay,
+    setPendingBridalToPay,
+    bridalConfig,
     setPosMode,
     clearCart,
     budgetId,
@@ -56,6 +60,8 @@ export default function Step4Payment() {
 
   const baseTotal = posMode === 'pay_balance' && pendingOrderToPay 
     ? pendingOrderToPay.balance 
+    : posMode === 'pay_bridal' && pendingBridalToPay
+    ? pendingBridalToPay.amount
     : cart.reduce((sum, item) => sum + item.price, 0);
 
   const total = Math.max(0, baseTotal - discountAmount);
@@ -240,6 +246,73 @@ export default function Step4Payment() {
       const dateStr = new Date().toLocaleDateString('es-CL');
       const deliveryDateStr = deadline ? new Date(deadline).toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '';
 
+      // Pay bridal installment (Alta Costura)
+      if (posMode === 'pay_bridal' && pendingBridalToPay) {
+        const portalFolder = pendingBridalToPay.projectType === 'novia' ? 'portal-novias' : 'portal-fiesta';
+        const bridalPortalUrl = `${siteUrl}/${portalFolder}/${pendingBridalToPay.projectId}`;
+
+        if (paymentMethod === 'mercadopago_point' || isMixedTerminal) {
+          const amountForTerminal = isMixedTerminal ? splitCardAmount : amountToPay;
+          if (amountForTerminal < 100) {
+            alert("⚠️ Mercado Pago exige un monto mínimo de $100 CLP para transacciones con tarjeta.");
+            setIsProcessing(false);
+            return;
+          }
+          const mpRef = `bridal_project_${pendingBridalToPay.projectId}_cuota_${pendingBridalToPay.installmentIndex}`;
+          await wakeUpMercadoPagoTerminalAction(amountForTerminal, `Alta Costura - ${pendingBridalToPay.installmentName}`, mpRef);
+        } else if (paymentMethod === 'transbank') {
+          // Para Webpay en línea de Alta Costura, entregamos el link del portal oficial
+          setCheckoutResult({
+            orderId: pendingBridalToPay.projectId.slice(0, 8).toUpperCase(),
+            customer: selectedCustomer,
+            total,
+            originalTotal: baseTotal,
+            discountAmount,
+            paidAmount: 0,
+            items: cart,
+            paymentUrl: bridalPortalUrl,
+            date: dateStr,
+            deliveryDate: deliveryDateStr,
+            method: paymentMethod
+          });
+          setCurrentStep(5);
+          return;
+        } else {
+          // Efectivo / Transferencia
+          const res = await registerBridalInstallment(
+            pendingBridalToPay.projectId,
+            pendingBridalToPay.installmentIndex,
+            finalPaymentMethodStr || 'Efectivo / Transferencia',
+            true,
+            discountAmount
+          );
+          if (!res.success) {
+            alert("Error al registrar cuota de Alta Costura: " + (res.error || 'Error desconocido'));
+            setIsProcessing(false);
+            return;
+          }
+          if (pendingBridalToPay.installmentIndex === 0) {
+            acceptContract(pendingBridalToPay.projectId).catch(console.error);
+          }
+        }
+
+        setCheckoutResult({
+          orderId: pendingBridalToPay.projectId.slice(0, 8).toUpperCase(),
+          customer: selectedCustomer,
+          total,
+          originalTotal: baseTotal,
+          discountAmount,
+          paidAmount: paymentMethod === 'mercadopago_point' ? 0 : amountToPay,
+          items: cart,
+          paymentUrl: '',
+          date: dateStr,
+          deliveryDate: deliveryDateStr,
+          method: paymentMethod
+        });
+        setCurrentStep(5);
+        return;
+      }
+
       // Pay balance (existing order)
       if (posMode === 'pay_balance' && pendingOrderToPay) {
         const res = await payOrderBalanceAction(
@@ -322,7 +395,8 @@ export default function Step4Payment() {
             productionEndDate: item.productionEndDate || undefined
           })),
           deadline: deadline || null,
-          exclusividad: exclusivityType !== 'none' ? { tipo: exclusivityType as 'graduacion' | 'novias', identificador: exclusivityEventId, diseno: exclusivityDesignName } : undefined
+          exclusividad: exclusivityType !== 'none' ? { tipo: exclusivityType as 'graduacion' | 'novias', identificador: exclusivityEventId, diseno: exclusivityDesignName } : undefined,
+          bridalConfig: bridalConfig.enabled && bridalConfig.eventDate ? bridalConfig : undefined
         };
         const result = await createPOSOrdersAction(orderData);
         if (result.success) {
@@ -380,7 +454,8 @@ export default function Step4Payment() {
         deadline: deadline || null,
         splitCashAmount: isMixedTerminal ? splitCashAmount : undefined,
         splitCardAmount: isMixedTerminal ? splitCardAmount : undefined,
-        exclusividad: exclusivityType !== 'none' ? { tipo: exclusivityType as 'graduacion' | 'novias', identificador: exclusivityEventId, diseno: exclusivityDesignName } : undefined
+        exclusividad: exclusivityType !== 'none' ? { tipo: exclusivityType as 'graduacion' | 'novias', identificador: exclusivityEventId, diseno: exclusivityDesignName } : undefined,
+        bridalConfig: bridalConfig.enabled && bridalConfig.eventDate ? bridalConfig : undefined
       };
 
       const result = await createPOSOrdersAction(orderData);
@@ -464,7 +539,11 @@ export default function Step4Payment() {
         <div className="text-center">
           <h2 className="font-serif text-2xl text-zinc-900 mb-2">Pago y Facturación</h2>
           <p className="text-zinc-500 text-sm">
-            {posMode === 'pay_balance' ? `Pago de saldo para Orden ${pendingOrderToPay?.internal_id}` : 'Selecciona cómo pagará el cliente.'}
+            {posMode === 'pay_balance'
+              ? `Pago de saldo para Orden ${pendingOrderToPay?.internal_id}`
+              : posMode === 'pay_bridal'
+              ? `Cobro Alta Costura: ${pendingBridalToPay?.installmentName}`
+              : 'Selecciona cómo pagará el cliente.'}
           </p>
         </div>
 
@@ -483,7 +562,7 @@ export default function Step4Payment() {
           <div className="flex justify-between items-center pb-5 border-b border-zinc-100">
             <div>
               <p className="text-[10px] uppercase tracking-widest text-zinc-500 mb-0.5">
-                {posMode === 'pay_balance' ? 'Saldo de la Orden' : 'Total de la Orden'}
+                {posMode === 'pay_balance' ? 'Saldo de la Orden' : posMode === 'pay_bridal' ? 'Monto de la Cuota' : 'Total de la Orden'}
               </p>
               <div className="flex items-baseline gap-2">
                 <p className="text-3xl font-serif text-zinc-900">${total.toLocaleString('es-CL')}</p>
@@ -575,10 +654,14 @@ export default function Step4Payment() {
           {/* Abono / Monto a Cobrar */}
           <div>
             <label className="block text-[10px] uppercase tracking-widest font-bold text-zinc-700 mb-3">
-              {posMode === 'pay_balance' ? 'Monto a Cobrar' : 'Abono Inicial'}
+              {posMode === 'pay_balance' || posMode === 'pay_bridal' ? 'Monto a Cobrar' : 'Abono Inicial'}
             </label>
-            <div className={`grid ${posMode === 'pay_balance' ? 'grid-cols-3' : 'grid-cols-2 sm:grid-cols-4'} gap-2.5`}>
-              {(posMode === 'pay_balance'
+            <div className={`grid ${posMode === 'pay_bridal' ? 'grid-cols-1' : posMode === 'pay_balance' ? 'grid-cols-3' : 'grid-cols-2 sm:grid-cols-4'} gap-2.5`}>
+              {(posMode === 'pay_bridal'
+                ? [
+                    { value: 'total', label: `Pago Cuota ($${total.toLocaleString('es-CL')})` },
+                  ]
+                : posMode === 'pay_balance'
                 ? [
                     { value: 'total', label: `Pago Total ($${total.toLocaleString('es-CL')})` },
                     { value: '50percent', label: `Abono 50% ($${Math.round(total / 2).toLocaleString('es-CL')})` },
@@ -744,7 +827,7 @@ export default function Step4Payment() {
           )}
 
           {/* Bloqueo de Exclusividad */}
-          {posMode !== 'pay_balance' && (
+          {posMode === 'new_sale' && (
             <div>
               <label className="block text-[10px] uppercase tracking-widest font-bold text-zinc-700 mb-1">Bloqueo de Exclusividad</label>
               <p className="text-[10px] text-zinc-400 mb-2">Tipo de Campaña</p>
@@ -809,7 +892,7 @@ export default function Step4Payment() {
               }
             </button>
 
-            {(initialPaymentType === 'total' || initialPaymentType === '50percent') && posMode !== 'pay_balance' && (
+            {(initialPaymentType === 'total' || initialPaymentType === '50percent') && posMode === 'new_sale' && (
               <button
                 type="button"
                 onClick={generateBudgetLink}
@@ -825,7 +908,7 @@ export default function Step4Payment() {
               onClick={handleCancel}
               className="w-full bg-white border border-red-200 text-red-500 py-3 text-[10px] uppercase tracking-widest font-bold hover:bg-red-50 hover:border-red-500 transition-all rounded-sm"
             >
-              {posMode === 'pay_balance' ? 'Cancelar Pago de Saldo' : 'Cancelar Venta y Vaciar Carrito'}
+              {posMode === 'pay_balance' ? 'Cancelar Pago de Saldo' : posMode === 'pay_bridal' ? 'Cancelar Cobro Alta Costura' : 'Cancelar Venta y Vaciar Carrito'}
             </button>
           </div>
         </div>

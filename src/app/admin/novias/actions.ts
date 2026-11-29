@@ -838,6 +838,19 @@ export async function cancelProject(projectId: string) {
         .from('production_orders')
         .update({ status: 'cancelled' })
         .eq('pos_order_id', projectId);
+
+    try {
+        const { data: prodRows } = await supabase
+            .from('production_orders')
+            .select('id')
+            .eq('pos_order_id', projectId);
+        if (prodRows && prodRows.length > 0) {
+            const { removePlannerTasksByOrderIds } = await import('@/lib/planner/auto-scheduler');
+            await removePlannerTasksByOrderIds(prodRows.map((r: any) => r.id), supabase);
+        }
+    } catch (cleanErr) {
+        console.error('Error limpiando planner_tasks en cancelProject:', cleanErr);
+    }
     
     revalidatePath('/admin/novias');
     revalidatePath(`/admin/novias/${projectId}`);
@@ -2286,7 +2299,13 @@ export async function deleteBridalInspiration(projectId: string, inspirationId: 
     return { success: true };
 }
 
-export async function registerBridalInstallment(projectId: string, installmentIndex: number, paymentMethod: string = 'Efectivo/Transferencia', shouldNotify: boolean = true) {
+export async function registerBridalInstallment(
+    projectId: string,
+    installmentIndex: number,
+    paymentMethod: string = 'Efectivo/Transferencia',
+    shouldNotify: boolean = true,
+    discountAmount: number = 0
+) {
     const supabase = getAdminClient();
     const nowIso = new Date().toISOString();
     
@@ -2299,14 +2318,22 @@ export async function registerBridalInstallment(projectId: string, installmentIn
 
     let amount = 0;
     let customerId = woData?.customer_id || '';
+    let updatedTotalAmount = Number(woData?.total_amount || 0);
     
     if (woData && woData.payment_plan && woData.payment_plan.cuotas) {
         const plan = woData.payment_plan;
         const cuota = plan.cuotas[installmentIndex];
         if (cuota) {
+            const baseCuotaAmount = Number(cuota.amount || cuota.monto || 0);
+            const effectiveAmount = discountAmount > 0 ? Math.max(0, baseCuotaAmount - discountAmount) : baseCuotaAmount;
+            cuota.amount = effectiveAmount;
+            cuota.monto = effectiveAmount;
             cuota.status = 'paid';
             cuota.fecha = nowIso;
-            amount = cuota.amount || cuota.monto || 0;
+            amount = effectiveAmount;
+            if (discountAmount > 0 && updatedTotalAmount > 0) {
+                updatedTotalAmount = Math.max(0, updatedTotalAmount - discountAmount);
+            }
             
             // Recalculate total paid
             const newPaidAmount = plan.cuotas
@@ -2314,7 +2341,7 @@ export async function registerBridalInstallment(projectId: string, installmentIn
                 .reduce((acc: number, curr: any) => acc + (curr.amount || curr.monto || 0), 0);
                 
             let newPaymentStatus = 'pending';
-            if (newPaidAmount >= (woData.total_amount || 0) && (woData.total_amount || 0) > 0) newPaymentStatus = 'paid';
+            if (newPaidAmount >= updatedTotalAmount && updatedTotalAmount > 0) newPaymentStatus = 'paid';
             else if (newPaidAmount > 0) newPaymentStatus = 'partial';
             
             // Update work_order
@@ -2322,6 +2349,7 @@ export async function registerBridalInstallment(projectId: string, installmentIn
                 .from('work_orders')
                 .update({
                     payment_plan: plan,
+                    total_amount: updatedTotalAmount,
                     paid_amount: newPaidAmount,
                     payment_status: newPaymentStatus,
                     updated_at: nowIso
@@ -2342,6 +2370,9 @@ export async function registerBridalInstallment(projectId: string, installmentIn
     const updates: Record<string, any> = {
         updated_at: nowIso
     };
+    if (discountAmount > 0 && projData.total_amount) {
+        updates.total_amount = Math.max(0, Number(projData.total_amount) - discountAmount);
+    }
     
     // If it's the first installment, mark as en_proceso
     if (installmentIndex === 0) {
@@ -2380,10 +2411,61 @@ export async function registerBridalInstallment(projectId: string, installmentIn
                 branch: 'Alta Costura'
             }]);
     }
+
+    // 3.5 Registrar ingreso en Caja Diaria si hay caja abierta y no es pago online
+    if (amount > 0 && !paymentMethod.toLowerCase().includes('webpay')) {
+        try {
+            const { data: activeReg } = await supabase
+                .from('cash_registers')
+                .select('id')
+                .eq('status', 'open')
+                .order('opened_at', { ascending: false })
+                .limit(1)
+                .maybeSingle();
+            if (activeReg?.id) {
+                await supabase.from('cash_movements').insert([{
+                    register_id: activeReg.id,
+                    type: 'in',
+                    amount,
+                    reason: `Alta Costura (${projectId.slice(0, 8)}) Cuota ${installmentIndex + 1} (${paymentMethod})`,
+                    created_by: 'POS/Novias'
+                }]);
+            }
+        } catch (cashErr) {
+            console.error('Error registrando ingreso en cash_movements para Alta Costura:', cashErr);
+        }
+    }
+
+    // 3.6 Auto-planificar en el Planificador Semanal si es la Cuota 1 (Abono Inicial)
+    if (installmentIndex === 0) {
+        try {
+            const [{ data: prodRows }, { data: custRow }] = await Promise.all([
+                supabase.from('production_orders').select('id, description, assigned_operator_id, estimated_hours').eq('pos_order_id', projectId),
+                customerId ? supabase.from('customers').select('full_name').eq('id', customerId).maybeSingle() : Promise.resolve({ data: null })
+            ]);
+            if (prodRows && prodRows.length > 0) {
+                const { autoScheduleProductionOrders } = await import('@/lib/planner/auto-scheduler');
+                await autoScheduleProductionOrders(
+                    prodRows.map((p: any) => ({
+                        orderId: p.id,
+                        description: p.description || `Alta Costura: ${projData.project_type || 'Vestido'}`,
+                        customerName: custRow?.full_name || 'Clienta Alta Costura',
+                        operatorId: p.assigned_operator_id || null,
+                        hours: Math.max(1, Number(p.estimated_hours || 10)),
+                    })),
+                    supabase
+                );
+            }
+        } catch (schedErr) {
+            console.error('Error auto-planificando proyecto Alta Costura:', schedErr);
+        }
+    }
     
     revalidatePath(`/admin/novias/${projectId}`);
     revalidatePath(`/portal-novias/${projectId}`);
     revalidatePath(`/portal-fiesta/${projectId}`);
+    revalidatePath('/admin/planificador');
+    revalidatePath('/admin/caja');
     
     // Trigger email and WhatsApp payment confirmation receipt
     if (shouldNotify) {

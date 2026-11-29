@@ -817,13 +817,22 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                                                     <CheckCircle2 className="w-3 h-3" /> Pagado
                                                 </span>
                                             ) : project.status !== 'cancelado' ? (
-                                                <button
-                                                    onClick={() => handleRegisterCustomInstallment(index)}
-                                                    disabled={saving}
-                                                    className="text-[10px] uppercase tracking-widest font-bold bg-zinc-900 hover:bg-emerald-600 text-white px-4 py-2 rounded-lg transition-colors disabled:bg-zinc-300"
-                                                >
-                                                    Registrar Pago
-                                                </button>
+                                                <div className="flex items-center gap-2">
+                                                    <Link
+                                                        href={`/admin/pos?bridalProjectId=${projectId}&installment=${index}`}
+                                                        className="text-[10px] uppercase tracking-widest font-bold bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg transition-colors shadow-sm"
+                                                    >
+                                                        Cobrar en POS
+                                                    </Link>
+                                                    <button
+                                                        onClick={() => handleRegisterCustomInstallment(index)}
+                                                        disabled={saving}
+                                                        className="text-[10px] uppercase tracking-widest font-bold bg-zinc-100 hover:bg-zinc-200 text-zinc-700 px-3 py-2 rounded-lg transition-colors disabled:bg-zinc-300"
+                                                        title="Registro rápido manual sin ir al POS"
+                                                    >
+                                                        Registro Rápido
+                                                    </button>
+                                                </div>
                                             ) : (
                                                 <span className="text-[10px] uppercase tracking-widest font-bold text-zinc-400">Cancelado</span>
                                             )}
@@ -853,13 +862,22 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                                                     <CheckCircle2 className="w-3 h-3" /> Pagado
                                                 </span>
                                             ) : project.status !== 'cancelado' ? (
-                                                <button
-                                                    onClick={() => handleRegisterPayment(payment.num)}
-                                                    disabled={saving}
-                                                    className="text-[10px] uppercase tracking-widest font-bold bg-zinc-900 hover:bg-emerald-600 text-white px-4 py-2 rounded-lg transition-colors disabled:bg-zinc-300"
-                                                >
-                                                    Registrar Pago
-                                                </button>
+                                                <div className="flex items-center gap-2">
+                                                    <Link
+                                                        href={`/admin/pos?bridalProjectId=${projectId}&installment=${payment.num - 1}`}
+                                                        className="text-[10px] uppercase tracking-widest font-bold bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg transition-colors shadow-sm"
+                                                    >
+                                                        Cobrar en POS
+                                                    </Link>
+                                                    <button
+                                                        onClick={() => handleRegisterPayment(payment.num)}
+                                                        disabled={saving}
+                                                        className="text-[10px] uppercase tracking-widest font-bold bg-zinc-100 hover:bg-zinc-200 text-zinc-700 px-3 py-2 rounded-lg transition-colors disabled:bg-zinc-300"
+                                                        title="Registro rápido manual sin ir al POS"
+                                                    >
+                                                        Registro Rápido
+                                                    </button>
+                                                </div>
                                             ) : (
                                                 <span className="text-[10px] uppercase tracking-widest font-bold text-zinc-400">Cancelado</span>
                                             )}
