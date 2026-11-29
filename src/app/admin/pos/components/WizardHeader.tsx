@@ -17,7 +17,7 @@ export default function WizardHeader() {
   ];
 
   return (
-    <div className="w-full bg-white border-b border-zinc-200 sticky top-0 z-20 px-4 py-2.5">
+    <div className="w-full bg-white border-b border-zinc-200 sticky top-16 lg:top-0 z-30 px-4 py-2.5">
       {budgetId && (
         <div className="max-w-3xl mx-auto mb-2 flex items-center justify-between text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 px-3 py-1 rounded">
           <span className="font-medium flex items-center gap-1.5">

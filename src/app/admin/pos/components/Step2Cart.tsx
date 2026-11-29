@@ -112,6 +112,7 @@ export default function Step2Cart() {
 
   // Prenda activa en construcción (1 solo campo principal)
   const [garmentName, setGarmentName] = useState('');
+  const [isGarmentLocked, setIsGarmentLocked] = useState(false);
   const [garmentError, setGarmentError] = useState(false);
   const [selectedServices, setSelectedServices] = useState<GarmentServiceLine[]>([]);
   const [openNoteId, setOpenNoteId] = useState<string | null>(null);
@@ -284,6 +285,7 @@ export default function Step2Cart() {
     setEditingCartIndex(null);
     if (!keepMode) setWorkMode('compostura');
     setGarmentName('');
+    setIsGarmentLocked(false);
     setGarmentError(false);
     setSelectedServices([]);
     setOpenNoteId(null);
@@ -327,6 +329,10 @@ export default function Step2Cart() {
 
     const catalogMinutes = Number(item.production_time_minutes || 0);
     const calculatedHours = catalogMinutes > 0 ? catalogMinutes / 60 : getDefaultProductionHours(item.name, item.category);
+
+    if (garmentName.trim()) {
+      setIsGarmentLocked(true);
+    }
 
     setSelectedServices((prev) => {
       const alreadySelected = prev.some((s) => s.catalogItemId === item.id);
@@ -502,22 +508,10 @@ export default function Step2Cart() {
   const totalOrderHours = cart.reduce((sum, item) => sum + Number(item.details?.hours || 1), 0);
 
   return (
-    <div className={`${hasCartItems ? 'max-w-6xl' : 'max-w-3xl'} mx-auto space-y-4 animate-in fade-in duration-300 ${selectedServices.length > 0 && workMode === 'compostura' ? 'pb-56 lg:pb-6' : 'pb-6'}`}>
-      {/* Header limpio con selector único de tipo de trabajo */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-200 pb-3">
-        <div className="flex items-center gap-2.5">
-          <Button variant="ghost" size="sm" className="px-2 h-8 text-zinc-500" onClick={() => setCurrentStep(1)}>
-            <ArrowLeft className="w-4 h-4" />
-          </Button>
-          <div>
-            <h2 className="font-serif text-xl sm:text-2xl text-zinc-900 leading-tight">
-              {editingCartIndex !== null ? 'Editando Prenda' : 'Ingreso de Prenda'}
-            </h2>
-            <p className="text-zinc-500 text-xs">Cada prenda genera su ficha de producción en el taller.</p>
-          </div>
-        </div>
-
-        <div className="inline-flex p-1 bg-zinc-100 rounded-lg border border-zinc-200 self-start sm:self-auto">
+    <div className={`${hasCartItems ? 'max-w-6xl' : 'max-w-3xl'} mx-auto space-y-3 animate-in fade-in duration-300 ${selectedServices.length > 0 && workMode === 'compostura' ? 'pb-60 lg:pb-6' : 'pb-20 lg:pb-6'}`}>
+      {/* Selector único de tipo de trabajo (compacto) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+        <div className="inline-flex p-1 bg-zinc-100 rounded-lg border border-zinc-200">
           <button
             type="button"
             onClick={() => {
@@ -545,6 +539,11 @@ export default function Step2Cart() {
             <span>Diseño y Confección</span>
           </button>
         </div>
+
+        <Button variant="ghost" size="sm" className="px-2.5 h-8 text-xs text-zinc-500" onClick={() => setCurrentStep(1)}>
+          <ArrowLeft className="w-3.5 h-3.5 mr-1" />
+          Cliente
+        </Button>
       </div>
 
       {/* Layout Adaptativo: 1 columna centrada si aún no hay orden; 2 columnas en PC cuando ya hay prendas */}
@@ -553,7 +552,8 @@ export default function Step2Cart() {
         <div className={hasCartItems ? 'lg:col-span-7 space-y-3.5' : 'space-y-3.5'}>
           {workMode === 'compostura' ? (
             <>
-              {/* 1. ÚNICO CAMPO DE PRENDA */}
+              {/* 1. ÚNICO CAMPO DE PRENDA (se oculta limpiamente al confirmar o elegir arreglos) */}
+              {!isGarmentLocked && (
               <div
                 className={`bg-white border rounded-xl p-3.5 space-y-2 shadow-xs ${
                   garmentError ? 'border-red-400 bg-red-50/30' : 'border-zinc-200'
@@ -561,15 +561,26 @@ export default function Step2Cart() {
               >
                 <div className="flex items-center justify-between gap-2">
                   <label className="text-xs font-semibold text-zinc-900">1. ¿Qué prenda es?</label>
-                  {editingCartIndex !== null && (
-                    <button
-                      type="button"
-                      onClick={() => resetBuilder(true)}
-                      className="text-[11px] text-zinc-500 hover:text-zinc-900"
-                    >
-                      Cancelar edición
-                    </button>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {garmentName.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => setIsGarmentLocked(true)}
+                        className="text-[11px] font-semibold text-emerald-700 hover:underline"
+                      >
+                        Listo ✓
+                      </button>
+                    )}
+                    {editingCartIndex !== null && (
+                      <button
+                        type="button"
+                        onClick={() => resetBuilder(true)}
+                        className="text-[11px] text-zinc-500 hover:text-zinc-900"
+                      >
+                        Cancelar edición
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <input
@@ -579,6 +590,11 @@ export default function Step2Cart() {
                   onChange={(e) => {
                     setGarmentName(e.target.value);
                     setGarmentError(false);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && garmentName.trim()) {
+                      setIsGarmentLocked(true);
+                    }
                   }}
                   placeholder="Ej: Pantalón azul, Jeans Calvin Klein, Blazer negro..."
                   className="w-full px-3 py-2 bg-zinc-50 border border-zinc-200 rounded-lg text-sm focus:bg-white focus:border-zinc-900 outline-none"
@@ -609,12 +625,26 @@ export default function Step2Cart() {
                   })}
                 </div>
               </div>
+              )}
 
               {/* 2. SELECCIÓN DE ARREGLOS */}
               <div className="bg-white border border-zinc-200 rounded-xl overflow-hidden shadow-xs">
                 <div className="px-3.5 py-2.5 bg-zinc-50 border-b border-zinc-200 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-zinc-900">2. Elige los arreglos</span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-semibold text-zinc-900">
+                        {isGarmentLocked ? `Arreglos para ${garmentName.trim()}` : '2. Elige los arreglos'}
+                      </span>
+                      {isGarmentLocked && (
+                        <button
+                          type="button"
+                          onClick={() => setIsGarmentLocked(false)}
+                          className="text-[11px] font-medium text-emerald-700 hover:underline"
+                        >
+                          Cambiar prenda
+                        </button>
+                      )}
+                    </div>
                     <button
                       type="button"
                       onClick={() => setShowTimeForm(!showTimeForm)}
@@ -928,7 +958,7 @@ export default function Step2Cart() {
 
               {/* 3. BARRA FIJA EN EL BORDE INFERIOR DE LA PANTALLA (NO SE MUEVE AL SCROLLEAR) */}
               {selectedServices.length > 0 && (
-                <div className="fixed bottom-0 left-0 right-0 z-40 lg:sticky lg:bottom-2 lg:z-30 bg-white/95 backdrop-blur-md border-t-2 lg:border-2 border-emerald-600/30 rounded-t-2xl lg:rounded-xl p-3.5 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] lg:shadow-xl space-y-2 animate-in fade-in slide-in-from-bottom-2 duration-150">
+                <div className={`fixed ${hasCartItems ? 'bottom-14' : 'bottom-0'} left-0 right-0 z-40 lg:sticky lg:bottom-2 lg:z-30 bg-white/95 backdrop-blur-md border-t-2 lg:border-2 border-emerald-600/30 rounded-t-2xl lg:rounded-xl p-3.5 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] lg:shadow-xl space-y-2 animate-in fade-in slide-in-from-bottom-2 duration-150`}>
                   <div className="max-w-3xl mx-auto space-y-2">
                   <div className="flex items-center justify-between border-b border-zinc-100 pb-1.5">
                     <span className="text-xs font-bold text-zinc-900 truncate pr-2">
