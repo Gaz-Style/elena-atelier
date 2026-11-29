@@ -998,7 +998,7 @@ export default function Step2Cart() {
                     <Button
                       type="button"
                       onClick={handleSaveGarment}
-                      className="flex-1 sm:flex-none px-5 h-10 bg-zinc-900 hover:bg-zinc-800 text-white text-sm font-semibold"
+                      className="flex-1 sm:flex-none px-5 h-10 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold"
                     >
                       {editingCartIndex !== null ? 'Actualizar Prenda' : 'Ingresar al Carro'}
                     </Button>
