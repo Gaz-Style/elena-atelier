@@ -55,6 +55,16 @@ const RELEVANT_CATEGORIES_BY_GARMENT: Record<string, string[]> = {
   abrigo: ['Abrigos & Cuero', 'Bastas', 'Ajustes'],
 };
 
+// Palabras de OTRAS prendas que nunca deben aparecer cuando ya elegiste una prenda específica
+const EXCLUDED_KEYWORDS_BY_GARMENT: Record<string, RegExp> = {
+  pantalon: /abrigo|chaquet|blazer|saco|vestido|novia|gala|fiesta|falda|camisa|blusa|cortina|cuero|parka|pluma|manga|hombro|busto|escote|cors[eé]|sisa|cuello/i,
+  jeans: /abrigo|chaquet|blazer|saco|vestido|novia|gala|fiesta|falda|camisa|blusa|cortina|cuero|parka|pluma|manga|hombro|busto|escote|cors[eé]|sisa|cuello|vestir/i,
+  chaqueta: /pantal[oó]n|jean|denim|vestido|novia|gala|falda|cortina|tiro|entrepierna|busto|escote|cors[eé]|pretina/i,
+  vestido: /pantal[oó]n|jean|denim|abrigo|parka|pluma|cuero|chaquet|blazer|saco|camisa|cortina|tiro|entrepierna|valenciana/i,
+  camisa: /pantal[oó]n|jean|denim|abrigo|parka|pluma|cuero|vestido|novia|gala|falda|cortina|tiro|entrepierna|pretina|valenciana/i,
+  abrigo: /pantal[oó]n|jean|denim|vestido|novia|gala|falda|camisa|blusa|cortina|tiro|entrepierna|pretina|valenciana|busto|escote/i,
+};
+
 const detectGarmentKey = (name: string): string | null => {
   const n = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   if (!n.trim()) return null;
@@ -167,7 +177,12 @@ export default function Step2Cart() {
   const contextComposturaCatalog = useMemo(() => {
     if (!detectedGarmentKey || showAllCategories) return composturaCatalog;
     const allowed = new Set(RELEVANT_CATEGORIES_BY_GARMENT[detectedGarmentKey] || []);
-    return composturaCatalog.filter((c) => allowed.has(c.category.trim()));
+    const excludedRegex = EXCLUDED_KEYWORDS_BY_GARMENT[detectedGarmentKey];
+    return composturaCatalog.filter((c) => {
+      if (!allowed.has(c.category.trim())) return false;
+      if (excludedRegex && excludedRegex.test(`${c.name} ${c.description || ''}`)) return false;
+      return true;
+    });
   }, [composturaCatalog, detectedGarmentKey, showAllCategories]);
 
   const categories = useMemo(
@@ -560,36 +575,50 @@ export default function Step2Cart() {
                         )}
                       </div>
 
-                      <div className="flex gap-1.5 overflow-x-auto pb-0.5 custom-scrollbar items-center">
-                        <button
-                          onClick={() => setSelectedCategory('')}
-                          className={`px-2 py-0.5 rounded text-[11px] font-medium whitespace-nowrap ${
-                            selectedCategory === '' ? 'bg-zinc-900 text-white' : 'bg-white border border-zinc-200 text-zinc-600 hover:bg-zinc-100'
-                          }`}
-                        >
-                          Todos ({contextComposturaCatalog.length})
-                        </button>
-                        {categories.map((cat) => (
+                      {/* Solo mostrar pestañas de categoría si NO hay prenda detectada (o si pidió Ver todo) */}
+                      {(!detectedGarmentKey || showAllCategories) ? (
+                        <div className="flex gap-1.5 overflow-x-auto pb-0.5 custom-scrollbar items-center">
                           <button
-                            key={cat}
-                            onClick={() => setSelectedCategory(cat)}
+                            onClick={() => setSelectedCategory('')}
                             className={`px-2 py-0.5 rounded text-[11px] font-medium whitespace-nowrap ${
-                              selectedCategory === cat ? 'bg-zinc-900 text-white' : 'bg-white border border-zinc-200 text-zinc-600 hover:bg-zinc-100'
+                              selectedCategory === '' ? 'bg-zinc-900 text-white' : 'bg-white border border-zinc-200 text-zinc-600 hover:bg-zinc-100'
                             }`}
                           >
-                            {cat}
+                            Todos ({contextComposturaCatalog.length})
                           </button>
-                        ))}
-                        {detectedGarmentKey && (
+                          {categories.map((cat) => (
+                            <button
+                              key={cat}
+                              onClick={() => setSelectedCategory(cat)}
+                              className={`px-2 py-0.5 rounded text-[11px] font-medium whitespace-nowrap ${
+                                selectedCategory === cat ? 'bg-zinc-900 text-white' : 'bg-white border border-zinc-200 text-zinc-600 hover:bg-zinc-100'
+                              }`}
+                            >
+                              {cat}
+                            </button>
+                          ))}
+                          {detectedGarmentKey && (
+                            <button
+                              type="button"
+                              onClick={() => setShowAllCategories(false)}
+                              className="px-2 py-0.5 rounded text-[11px] font-medium whitespace-nowrap text-emerald-700 hover:bg-emerald-50 ml-auto"
+                            >
+                              Volver a esta prenda
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-between text-[11px] text-zinc-500">
+                          <span>Mostrando {filteredCompostura.length} arreglos para esta prenda</span>
                           <button
                             type="button"
-                            onClick={() => setShowAllCategories(!showAllCategories)}
-                            className="px-2 py-0.5 rounded text-[11px] font-medium whitespace-nowrap text-emerald-700 hover:bg-emerald-50 ml-auto"
+                            onClick={() => setShowAllCategories(true)}
+                            className="font-medium text-emerald-700 hover:underline"
                           >
-                            {showAllCategories ? 'Solo esta prenda' : 'Ver todo'}
+                            Ver todo el catálogo
                           </button>
-                        )}
-                      </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
