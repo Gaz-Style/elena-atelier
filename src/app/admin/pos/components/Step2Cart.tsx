@@ -540,9 +540,20 @@ export default function Step2Cart() {
           </button>
         </div>
 
-        <Button variant="ghost" size="sm" className="px-2.5 h-8 text-xs text-zinc-500" onClick={() => setCurrentStep(1)}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="px-2.5 h-8 text-xs text-zinc-600 hover:text-zinc-900"
+          onClick={() => {
+            if (workMode === 'compostura' && isGarmentLocked) {
+              setIsGarmentLocked(false);
+            } else {
+              setCurrentStep(1);
+            }
+          }}
+        >
           <ArrowLeft className="w-3.5 h-3.5 mr-1" />
-          Cliente
+          {workMode === 'compostura' && isGarmentLocked ? 'Volver a prenda' : 'Cliente'}
         </Button>
       </div>
 
