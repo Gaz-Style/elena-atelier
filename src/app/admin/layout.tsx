@@ -16,7 +16,7 @@ export default async function AdminLayout({
       {/* Admin Topbar */}
       <AdminHeader hasUser={!!user} />
       
-      <div className="flex-grow w-full max-w-full overflow-x-hidden">
+      <div className="flex-grow w-full max-w-full overflow-x-clip">
         {children}
       </div>
     </AdminLayoutClient>
