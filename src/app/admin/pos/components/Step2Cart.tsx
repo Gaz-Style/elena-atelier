@@ -119,6 +119,9 @@ export default function Step2Cart() {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
   const [showAllCategories, setShowAllCategories] = useState(false);
+  const [aiMatchedIds, setAiMatchedIds] = useState<string[] | null>(null);
+  const [aiLabel, setAiLabel] = useState<string | null>(null);
+  const [isAiFiltering, setIsAiFiltering] = useState(false);
   const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
   const [selectedVariantIdx, setSelectedVariantIdx] = useState(0);
   const [customVariantPrice, setCustomVariantPrice] = useState('');
@@ -174,16 +177,75 @@ export default function Step2Cart() {
 
   const detectedGarmentKey = useMemo(() => detectGarmentKey(garmentName), [garmentName]);
 
+  // Si la prenda no coincide con las palabras clave instantáneas (ej. "Enterito lino", "Smoking", "Cortina"), consultar a Gemini
+  useEffect(() => {
+    const clean = garmentName.trim();
+    if (workMode !== 'compostura' || clean.length < 4 || detectedGarmentKey || composturaCatalog.length === 0) {
+      setAiMatchedIds(null);
+      setAiLabel(null);
+      setIsAiFiltering(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setIsAiFiltering(true);
+      try {
+        const res = await fetch('/api/pos/suggest-services', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            garmentName: clean,
+            catalogItems: composturaCatalog.map((c) => ({
+              id: c.id,
+              name: c.name,
+              category: c.category,
+            })),
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.matchedIds) && data.matchedIds.length > 0) {
+            setAiMatchedIds(data.matchedIds);
+            setAiLabel(data.label || clean);
+          } else {
+            setAiMatchedIds(null);
+            setAiLabel(null);
+          }
+        }
+      } catch {
+        // Ignorar abortos de escritura rápida
+      } finally {
+        setIsAiFiltering(false);
+      }
+    }, 550);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [garmentName, workMode, detectedGarmentKey, composturaCatalog]);
+
+  const hasSmartFilter = Boolean(detectedGarmentKey || (aiMatchedIds && aiMatchedIds.length > 0));
+
   const contextComposturaCatalog = useMemo(() => {
-    if (!detectedGarmentKey || showAllCategories) return composturaCatalog;
-    const allowed = new Set(RELEVANT_CATEGORIES_BY_GARMENT[detectedGarmentKey] || []);
-    const excludedRegex = EXCLUDED_KEYWORDS_BY_GARMENT[detectedGarmentKey];
-    return composturaCatalog.filter((c) => {
-      if (!allowed.has(c.category.trim())) return false;
-      if (excludedRegex && excludedRegex.test(`${c.name} ${c.description || ''}`)) return false;
-      return true;
-    });
-  }, [composturaCatalog, detectedGarmentKey, showAllCategories]);
+    if (showAllCategories) return composturaCatalog;
+    if (detectedGarmentKey) {
+      const allowed = new Set(RELEVANT_CATEGORIES_BY_GARMENT[detectedGarmentKey] || []);
+      const excludedRegex = EXCLUDED_KEYWORDS_BY_GARMENT[detectedGarmentKey];
+      return composturaCatalog.filter((c) => {
+        if (!allowed.has(c.category.trim())) return false;
+        if (excludedRegex && excludedRegex.test(`${c.name} ${c.description || ''}`)) return false;
+        return true;
+      });
+    }
+    if (aiMatchedIds && aiMatchedIds.length > 0) {
+      const allowedIds = new Set(aiMatchedIds);
+      return composturaCatalog.filter((c) => allowedIds.has(c.id));
+    }
+    return composturaCatalog;
+  }, [composturaCatalog, detectedGarmentKey, aiMatchedIds, showAllCategories]);
 
   const categories = useMemo(
     () => Array.from(new Set(contextComposturaCatalog.map((c) => c.category.trim()))).sort(),
@@ -575,41 +637,52 @@ export default function Step2Cart() {
                         )}
                       </div>
 
-                      {/* Solo mostrar pestañas de categoría si NO hay prenda detectada (o si pidió Ver todo) */}
-                      {(!detectedGarmentKey || showAllCategories) ? (
-                        <div className="flex gap-1.5 overflow-x-auto pb-0.5 custom-scrollbar items-center">
-                          <button
-                            onClick={() => setSelectedCategory('')}
-                            className={`px-2 py-0.5 rounded text-[11px] font-medium whitespace-nowrap ${
-                              selectedCategory === '' ? 'bg-zinc-900 text-white' : 'bg-white border border-zinc-200 text-zinc-600 hover:bg-zinc-100'
-                            }`}
-                          >
-                            Todos ({contextComposturaCatalog.length})
-                          </button>
-                          {categories.map((cat) => (
+                      {/* Solo mostrar pestañas de categoría si NO hay filtro inteligente activo (o si pidió Ver todo) */}
+                      {(!hasSmartFilter || showAllCategories) ? (
+                        <div className="space-y-1.5">
+                          {isAiFiltering && (
+                            <p className="text-[11px] text-emerald-700 font-medium flex items-center gap-1">
+                              <Sparkles className="w-3 h-3 animate-pulse" />
+                              Analizando arreglos compatibles para "{garmentName.trim()}"...
+                            </p>
+                          )}
+                          <div className="flex gap-1.5 overflow-x-auto pb-0.5 custom-scrollbar items-center">
                             <button
-                              key={cat}
-                              onClick={() => setSelectedCategory(cat)}
+                              onClick={() => setSelectedCategory('')}
                               className={`px-2 py-0.5 rounded text-[11px] font-medium whitespace-nowrap ${
-                                selectedCategory === cat ? 'bg-zinc-900 text-white' : 'bg-white border border-zinc-200 text-zinc-600 hover:bg-zinc-100'
+                                selectedCategory === '' ? 'bg-zinc-900 text-white' : 'bg-white border border-zinc-200 text-zinc-600 hover:bg-zinc-100'
                               }`}
                             >
-                              {cat}
+                              Todos ({contextComposturaCatalog.length})
                             </button>
-                          ))}
-                          {detectedGarmentKey && (
-                            <button
-                              type="button"
-                              onClick={() => setShowAllCategories(false)}
-                              className="px-2 py-0.5 rounded text-[11px] font-medium whitespace-nowrap text-emerald-700 hover:bg-emerald-50 ml-auto"
-                            >
-                              Volver a esta prenda
-                            </button>
-                          )}
+                            {categories.map((cat) => (
+                              <button
+                                key={cat}
+                                onClick={() => setSelectedCategory(cat)}
+                                className={`px-2 py-0.5 rounded text-[11px] font-medium whitespace-nowrap ${
+                                  selectedCategory === cat ? 'bg-zinc-900 text-white' : 'bg-white border border-zinc-200 text-zinc-600 hover:bg-zinc-100'
+                                }`}
+                              >
+                                {cat}
+                              </button>
+                            ))}
+                            {hasSmartFilter && (
+                              <button
+                                type="button"
+                                onClick={() => setShowAllCategories(false)}
+                                className="px-2 py-0.5 rounded text-[11px] font-medium whitespace-nowrap text-emerald-700 hover:bg-emerald-50 ml-auto"
+                              >
+                                Volver a esta prenda
+                              </button>
+                            )}
+                          </div>
                         </div>
                       ) : (
-                        <div className="flex items-center justify-between text-[11px] text-zinc-500">
-                          <span>Mostrando {filteredCompostura.length} arreglos para esta prenda</span>
+                        <div className="flex items-center justify-between text-[11px] text-zinc-600">
+                          <span className="flex items-center gap-1.5">
+                            {aiLabel && !detectedGarmentKey && <Sparkles className="w-3 h-3 text-emerald-600" />}
+                            Mostrando <strong>{filteredCompostura.length}</strong> arreglos para {aiLabel && !detectedGarmentKey ? aiLabel : 'esta prenda'}
+                          </span>
                           <button
                             type="button"
                             onClick={() => setShowAllCategories(true)}
