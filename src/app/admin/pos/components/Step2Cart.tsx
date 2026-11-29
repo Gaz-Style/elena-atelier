@@ -926,19 +926,20 @@ export default function Step2Cart() {
                 )}
               </div>
 
-              {/* 3. ARREGLOS SELECCIONADOS (con nota opcional por arreglo, solo cuando hay >= 1) */}
+              {/* 3. BANDEJA FIJA INFERIOR: ARREGLOS SELECCIONADOS + TOTAL + INGRESAR AL CARRO */}
               {selectedServices.length > 0 && (
-                <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-3.5 space-y-2.5 animate-in fade-in duration-150">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-emerald-950">
-                      Arreglos en {garmentName.trim() || 'esta prenda'} ({selectedServices.length})
+                <div className="sticky bottom-2 z-30 bg-white/95 backdrop-blur-md border-2 border-emerald-600/30 rounded-xl p-3 shadow-xl space-y-2.5 animate-in fade-in slide-in-from-bottom-2 duration-150">
+                  <div className="flex items-center justify-between border-b border-zinc-100 pb-1.5">
+                    <span className="text-xs font-bold text-zinc-900 truncate pr-2">
+                      {garmentName.trim() || 'Prenda'} · {selectedServices.length}{' '}
+                      {selectedServices.length === 1 ? 'arreglo' : 'arreglos'}
                     </span>
-                    <span className="text-xs font-bold text-emerald-800 tabular-nums">
-                      ${garmentSubtotal.toLocaleString('es-CL')} · {garmentTotalHours}h
+                    <span className="text-xs font-semibold text-zinc-500 tabular-nums shrink-0">
+                      {garmentTotalHours}h taller
                     </span>
                   </div>
 
-                  <div className="space-y-1.5">
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto custom-scrollbar pr-0.5">
                     {selectedServices.map((srv) => {
                       const isNoteOpen = openNoteId === srv.id || Boolean(srv.note);
                       return (
@@ -986,15 +987,21 @@ export default function Step2Cart() {
                     })}
                   </div>
 
-                  <Button
-                    type="button"
-                    onClick={handleSaveGarment}
-                    className="w-full h-10 bg-zinc-900 hover:bg-zinc-800 text-white text-sm font-semibold"
-                  >
-                    {editingCartIndex !== null
-                      ? `Actualizar "${garmentName.trim() || 'Prenda'}"`
-                      : `Guardar "${garmentName.trim() || 'Prenda'}" en la Orden · $${garmentSubtotal.toLocaleString('es-CL')}`}
-                  </Button>
+                  <div className="flex items-center justify-between gap-3 pt-1 border-t border-zinc-100">
+                    <div>
+                      <span className="block text-[10px] uppercase tracking-wider font-semibold text-zinc-500">Total prenda</span>
+                      <span className="text-lg font-bold text-zinc-900 tabular-nums">
+                        ${garmentSubtotal.toLocaleString('es-CL')}
+                      </span>
+                    </div>
+                    <Button
+                      type="button"
+                      onClick={handleSaveGarment}
+                      className="flex-1 sm:flex-none px-5 h-10 bg-zinc-900 hover:bg-zinc-800 text-white text-sm font-semibold"
+                    >
+                      {editingCartIndex !== null ? 'Actualizar Prenda' : 'Ingresar al Carro'}
+                    </Button>
+                  </div>
                 </div>
               )}
             </>
