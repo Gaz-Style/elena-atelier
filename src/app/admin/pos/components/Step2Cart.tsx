@@ -79,14 +79,15 @@ export default function Step2Cart() {
   });
 
   const handleRowAction = (item: UnifiedCatalogItem) => {
-    const hasVariants = (item.variants && item.variants.length > 0) || item.price_type === 'range' || item.price_type === 'from';
-    if (hasVariants && item.variants && item.variants.length > 0) {
+    const hasVariants = (item.variants && item.variants.length > 0) || (item.price_max && item.price_max > item.price);
+    if (hasVariants) {
       if (expandedItemId === item.id) {
         setExpandedItemId(null);
       } else {
         setExpandedItemId(item.id);
         setSelectedVariantIdx(0);
-        setCustomVariantPrice(item.variants[0].price.toLocaleString('es-CL'));
+        const initialPrice = item.variants && item.variants.length > 0 ? item.variants[0].price : item.price;
+        setCustomVariantPrice(initialPrice.toLocaleString('es-CL'));
       }
       return;
     }
@@ -367,10 +368,10 @@ export default function Step2Cart() {
           {/* Lista Limpia Compacta */}
           {!showManual && (
             <div className="bg-white border border-zinc-200 rounded-xl overflow-hidden shadow-sm">
-              <div className="grid grid-cols-12 px-3.5 py-2 bg-zinc-50 border-b border-zinc-200 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                <div className="col-span-6 sm:col-span-7">Servicio</div>
-                <div className="col-span-2 hidden sm:block text-center">Taller</div>
-                <div className="col-span-4 sm:col-span-3 text-right">Precio / Acción</div>
+              <div className="hidden sm:grid grid-cols-12 px-3.5 py-2 bg-zinc-50 border-b border-zinc-200 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                <div className="col-span-7">Servicio</div>
+                <div className="col-span-2 text-center">Taller</div>
+                <div className="col-span-3 text-right">Precio / Acción</div>
               </div>
 
               <div className="divide-y divide-zinc-100 max-h-[430px] overflow-y-auto custom-scrollbar">
@@ -380,17 +381,26 @@ export default function Step2Cart() {
                   <div className="py-10 text-center text-zinc-400 text-sm">No se encontraron servicios para "{searchTerm}".</div>
                 ) : (
                   filteredCatalog.map((item) => {
-                    const hasVariants = (item.variants && item.variants.length > 0) || item.price_type === 'range' || item.price_type === 'from';
+                    const hasRangeOrVariants =
+                      (item.variants && item.variants.length > 0) ||
+                      (item.price_max != null && item.price_max > item.price);
                     const isExpanded = expandedItemId === item.id;
                     const priceLabel = formatCatalogPrice(item);
 
+                    const minP = Number(item.price || 0);
+                    const maxVariantP = item.variants?.length
+                      ? Math.max(...item.variants.map((v) => v.price))
+                      : minP;
+                    const maxP = Math.max(Number(item.price_max || 0), maxVariantP, minP);
+                    const numericSelectedPrice = Number(customVariantPrice.replace(/\D/g, '')) || minP;
+
                     return (
                       <div key={item.id} className={isExpanded ? 'bg-zinc-50/80' : 'hover:bg-zinc-50/60 transition-colors'}>
-                        {/* Fila compacta */}
-                        <div className="grid grid-cols-12 items-center px-3.5 py-2.5 gap-2">
-                          <div className="col-span-7 sm:col-span-7 min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="text-sm font-medium text-zinc-900 truncate">{item.name}</span>
+                        {/* Fila compacta 100% responsive */}
+                        <div className="flex items-center justify-between gap-2.5 px-3 sm:px-3.5 py-2.5">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs sm:text-sm font-medium text-zinc-900 truncate">{item.name}</span>
                               {!selectedCategory && (
                                 <span className="hidden md:inline-block shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-500 font-medium">
                                   {item.category}
@@ -402,20 +412,20 @@ export default function Step2Cart() {
                             )}
                           </div>
 
-                          <div className="col-span-2 hidden sm:flex items-center justify-center gap-1 text-xs text-zinc-500">
+                          <div className="hidden sm:flex items-center gap-1 text-xs text-zinc-500 shrink-0 w-12 justify-center">
                             <Clock className="w-3 h-3 text-zinc-400" />
                             <span>{formatMinutesShort(item.production_time_minutes)}</span>
                           </div>
 
-                          <div className="col-span-5 sm:col-span-3 flex items-center justify-end gap-2">
+                          <div className="flex items-center gap-2 shrink-0">
                             <span className="text-xs sm:text-sm font-semibold text-zinc-900 tabular-nums whitespace-nowrap">
                               {priceLabel}
                             </span>
-                            {hasVariants && item.variants && item.variants.length > 0 ? (
+                            {hasRangeOrVariants ? (
                               <button
                                 type="button"
                                 onClick={() => handleRowAction(item)}
-                                className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1 transition-colors shrink-0 ${
+                                className={`px-2 sm:px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-medium flex items-center gap-1 transition-colors shrink-0 ${
                                   isExpanded
                                     ? 'bg-zinc-900 text-white'
                                     : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
@@ -437,35 +447,64 @@ export default function Step2Cart() {
                           </div>
                         </div>
 
-                        {/* Selector Inline de Variantes (para precios con rango) */}
-                        {isExpanded && item.variants && item.variants.length > 0 && (
-                          <div className="px-3.5 pb-3 pt-1 border-t border-zinc-200/70 bg-white/80 space-y-2.5 animate-in fade-in duration-150">
-                            <p className="text-[11px] font-medium text-zinc-500">Selecciona la variante según la prenda:</p>
-                            <div className="flex flex-wrap gap-1.5">
-                              {item.variants.map((variant, idx) => {
-                                const active = selectedVariantIdx === idx;
-                                return (
-                                  <button
-                                    key={variant.label}
-                                    type="button"
-                                    onClick={() => handleSelectVariant(variant, idx)}
-                                    className={`px-2.5 py-1.5 rounded-lg text-xs border text-left transition-all flex items-center gap-1.5 ${
-                                      active
-                                        ? 'border-zinc-900 bg-zinc-900 text-white font-medium shadow-xs'
-                                        : 'border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300'
-                                    }`}
-                                  >
-                                    {active && <Check className="w-3 h-3 text-emerald-400 shrink-0" />}
-                                    <span>{variant.label}</span>
-                                    <span className={active ? 'text-zinc-300 font-semibold' : 'text-zinc-900 font-semibold'}>
-                                      ${variant.price.toLocaleString('es-CL')}
-                                    </span>
-                                  </button>
-                                );
-                              })}
-                            </div>
+                        {/* Selector Inline de Variantes + Barra Deslizante Mín-Máx */}
+                        {isExpanded && hasRangeOrVariants && (
+                          <div className="px-3 sm:px-3.5 pb-3 pt-2 border-t border-zinc-200/70 bg-white space-y-2.5 animate-in fade-in duration-150">
+                            {item.variants && item.variants.length > 0 && (
+                              <>
+                                <p className="text-[11px] font-medium text-zinc-500">Opciones rápidas:</p>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {item.variants.map((variant, idx) => {
+                                    const active = selectedVariantIdx === idx && numericSelectedPrice === variant.price;
+                                    return (
+                                      <button
+                                        key={variant.label}
+                                        type="button"
+                                        onClick={() => handleSelectVariant(variant, idx)}
+                                        className={`px-2.5 py-1 rounded-lg text-[11px] sm:text-xs border text-left transition-all flex items-center gap-1.5 ${
+                                          active
+                                            ? 'border-zinc-900 bg-zinc-900 text-white font-medium shadow-xs'
+                                            : 'border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300'
+                                        }`}
+                                      >
+                                        {active && <Check className="w-3 h-3 text-emerald-400 shrink-0" />}
+                                        <span>{variant.label}</span>
+                                        <span className={active ? 'text-zinc-300 font-semibold' : 'text-zinc-900 font-semibold'}>
+                                          ${variant.price.toLocaleString('es-CL')}
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </>
+                            )}
 
-                            <div className="flex items-center justify-between gap-2 pt-1">
+                            {/* Barra deslizante entre Mínimo y Máximo */}
+                            {maxP > minP && (
+                              <div className="bg-zinc-50 border border-zinc-200 rounded-lg p-2.5 space-y-1.5">
+                                <div className="flex items-center justify-between text-[11px]">
+                                  <span className="text-zinc-500 font-medium">Desliza para definir precio exacto:</span>
+                                  <span className="text-sm font-bold text-zinc-900 tabular-nums">
+                                    ${numericSelectedPrice.toLocaleString('es-CL')}
+                                  </span>
+                                </div>
+                                <input
+                                  type="range"
+                                  min={minP}
+                                  max={maxP}
+                                  step={500}
+                                  value={Math.min(maxP, Math.max(minP, numericSelectedPrice))}
+                                  onChange={(e) => setCustomVariantPrice(Number(e.target.value).toLocaleString('es-CL'))}
+                                  className="w-full h-2 bg-zinc-200 rounded-lg appearance-none cursor-pointer accent-zinc-900"
+                                />
+                                <div className="flex justify-between text-[10px] text-zinc-400 tabular-nums">
+                                  <span>Mín ${minP.toLocaleString('es-CL')}</span>
+                                  <span>Máx ${maxP.toLocaleString('es-CL')}</span>
+                                </div>
+                              </div>
+                            )}
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                               <div className="flex items-center gap-2">
                                 <span className="text-[11px] text-zinc-500">Monto final:</span>
                                 <div className="relative w-28">
@@ -478,7 +517,7 @@ export default function Step2Cart() {
                                   />
                                 </div>
                               </div>
-                              <div className="flex items-center gap-1.5">
+                              <div className="flex items-center gap-1.5 ml-auto">
                                 <Button
                                   type="button"
                                   size="sm"
@@ -511,7 +550,7 @@ export default function Step2Cart() {
 
         {/* Columna Derecha: Carrito */}
         <div className="lg:col-span-1">
-          <div className="bg-white border border-zinc-200 rounded-xl shadow-sm overflow-hidden flex flex-col h-[510px]">
+          <div className="bg-white border border-zinc-200 rounded-xl shadow-sm overflow-hidden flex flex-col min-h-[220px] lg:h-[510px]">
             <div className="px-4 py-3 border-b border-zinc-100 bg-zinc-50 flex items-center gap-2">
               <ShoppingCart className="w-4 h-4 text-zinc-500" />
               <h3 className="font-semibold text-sm text-zinc-900">Resumen Orden</h3>
