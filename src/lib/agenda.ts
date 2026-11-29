@@ -117,7 +117,12 @@ export async function consultar_disponibilidad(fecha_inicial: string, modalidad:
                         lineasDisponibilidad.push(`- ${diaLegible} ${fechaStr}: Sin disponibilidad (Agenda llena).`);
                     }
                 } else {
-                    lineasDisponibilidad.push(`- ${diaLegible} ${fechaStr}: Taller cerrado.`);
+                    const isWeekday = dayOfWeek >= 1 && dayOfWeek <= 5;
+                    lineasDisponibilidad.push(
+                        isWeekday
+                            ? `- ${diaLegible} ${fechaStr}: Agenda completa (sin cupos disponibles para este día).`
+                            : `- ${diaLegible} ${fechaStr}: Sin atención presencial fin de semana.`
+                    );
                 }
             }
             
@@ -720,7 +725,11 @@ export async function agendar_visita(
                 .single();
 
             if (configError || !config || !config.activo) {
-                return `El taller no atiende los días ${dateObj.toLocaleDateString('es-CL', { weekday: 'long', timeZone: 'America/Santiago' })}.`;
+                const isWeekday = dayOfWeek >= 1 && dayOfWeek <= 5;
+                const dayLabel = dateObj.toLocaleDateString('es-CL', { weekday: 'long', timeZone: 'America/Santiago' });
+                return isWeekday
+                    ? `Nuestra agenda para el ${dayLabel} ya está completamente llena de citas (sin cupos disponibles). Por favor, revisemos otro día disponible.`
+                    : `No tenemos atención presencial los días ${dayLabel}.`;
             }
 
             const requestedHourNum = parseInt(horaStr.split(':')[0], 10);
