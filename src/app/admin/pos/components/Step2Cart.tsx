@@ -30,6 +30,7 @@ type WorkMode = 'compostura' | 'confeccion';
 
 interface GarmentServiceLine {
   id: string;
+  catalogItemId?: string;
   name: string;
   price: number;
   category: string;
@@ -327,16 +328,23 @@ export default function Step2Cart() {
     const catalogMinutes = Number(item.production_time_minutes || 0);
     const calculatedHours = catalogMinutes > 0 ? catalogMinutes / 60 : getDefaultProductionHours(item.name, item.category);
 
-    setSelectedServices((prev) => [
-      ...prev,
-      {
-        id: crypto.randomUUID(),
-        name: item.name,
-        price: item.price,
-        category: item.category,
-        hours: calculatedHours,
-      },
-    ]);
+    setSelectedServices((prev) => {
+      const alreadySelected = prev.some((s) => s.catalogItemId === item.id);
+      if (alreadySelected) {
+        return prev.filter((s) => s.catalogItemId !== item.id);
+      }
+      return [
+        ...prev,
+        {
+          id: crypto.randomUUID(),
+          catalogItemId: item.id,
+          name: item.name,
+          price: item.price,
+          category: item.category,
+          hours: calculatedHours,
+        },
+      ];
+    });
   };
 
   const handleSelectVariant = (variant: CatalogVariant, idx: number) => {
@@ -355,6 +363,7 @@ export default function Step2Cart() {
       ...prev,
       {
         id: crypto.randomUUID(),
+        catalogItemId: item.id,
         name: chosen ? `${item.name} (${chosen.label})` : item.name,
         price: parsedPrice,
         category: item.category,
@@ -678,15 +687,17 @@ export default function Step2Cart() {
                           </div>
                         </div>
                       ) : (
-                        <div className="flex items-center justify-between text-[11px] text-zinc-600">
-                          <span className="flex items-center gap-1.5">
-                            {aiLabel && !detectedGarmentKey && <Sparkles className="w-3 h-3 text-emerald-600" />}
-                            Mostrando <strong>{filteredCompostura.length}</strong> arreglos para {aiLabel && !detectedGarmentKey ? aiLabel : 'esta prenda'}
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-zinc-600">
+                          <span className="flex items-center gap-1.5 min-w-0 truncate">
+                            {aiLabel && !detectedGarmentKey && <Sparkles className="w-3 h-3 text-emerald-600 shrink-0" />}
+                            <span>
+                              Mostrando <strong>{filteredCompostura.length}</strong> arreglos para {aiLabel && !detectedGarmentKey ? aiLabel : 'esta prenda'}
+                            </span>
                           </span>
                           <button
                             type="button"
                             onClick={() => setShowAllCategories(true)}
-                            className="font-medium text-emerald-700 hover:underline"
+                            className="font-semibold text-emerald-700 hover:underline shrink-0"
                           >
                             Ver todo el catálogo
                           </button>
@@ -778,42 +789,63 @@ export default function Step2Cart() {
                         const maxP = Math.max(Number(item.price_max || 0), maxVariantP, minP);
                         const numericSelectedPrice = Number(customVariantPrice.replace(/\D/g, '')) || minP;
 
+                        const isSelected = selectedServices.some((s) => s.catalogItemId === item.id);
+
                         return (
-                          <div key={item.id} className={isExpanded ? 'bg-zinc-50/80' : 'hover:bg-zinc-50/60'}>
-                            <div className="flex items-center justify-between gap-2.5 px-3.5 py-2">
-                              <div className="min-w-0 flex-1">
-                                <p className="text-xs sm:text-sm font-medium text-zinc-900 truncate">{item.name}</p>
-                                {item.description && (
-                                  <p className="text-[11px] text-zinc-400 truncate">{item.description}</p>
-                                )}
+                          <div
+                            key={item.id}
+                            className={`transition-colors ${
+                              isSelected
+                                ? 'bg-emerald-50/70'
+                                : isExpanded
+                                ? 'bg-zinc-50'
+                                : 'hover:bg-zinc-50/80'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleRowAction(item)}
+                              className="w-full text-left flex items-center justify-between gap-3 px-3.5 py-2.5 cursor-pointer active:bg-zinc-100/80 transition-colors"
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                <span
+                                  className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                                    isSelected
+                                      ? 'bg-emerald-600 text-white'
+                                      : hasRangeOrVariants
+                                      ? 'bg-zinc-100 text-zinc-500'
+                                      : 'border border-zinc-300 bg-white'
+                                  }`}
+                                >
+                                  {isSelected ? (
+                                    <Check className="w-3 h-3 stroke-[2.5]" />
+                                  ) : hasRangeOrVariants ? (
+                                    isExpanded ? (
+                                      <ChevronDown className="w-3.5 h-3.5" />
+                                    ) : (
+                                      <ChevronRight className="w-3.5 h-3.5" />
+                                    )
+                                  ) : null}
+                                </span>
+
+                                <div className="min-w-0 flex-1">
+                                  <p className={`text-xs sm:text-sm font-medium truncate ${isSelected ? 'text-emerald-950 font-semibold' : 'text-zinc-900'}`}>
+                                    {item.name}
+                                  </p>
+                                  {item.description && (
+                                    <p className="text-[11px] text-zinc-500 truncate">{item.description}</p>
+                                  )}
+                                </div>
                               </div>
 
-                              <div className="flex items-center gap-2 shrink-0">
-                                <span className="text-xs sm:text-sm font-semibold text-zinc-900 tabular-nums whitespace-nowrap">
-                                  {priceLabel}
-                                </span>
-                                {hasRangeOrVariants ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRowAction(item)}
-                                    className={`px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1 ${
-                                      isExpanded ? 'bg-zinc-900 text-white' : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
-                                    }`}
-                                  >
-                                    <span>Elegir</span>
-                                    {isExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRowAction(item)}
-                                    className="w-7 h-7 rounded-md bg-zinc-100 text-zinc-700 flex items-center justify-center hover:bg-zinc-900 hover:text-white transition-colors"
-                                  >
-                                    <Plus className="w-3.5 h-3.5" />
-                                  </button>
-                                )}
-                              </div>
-                            </div>
+                              <span
+                                className={`text-xs sm:text-sm font-semibold tabular-nums whitespace-nowrap shrink-0 ${
+                                  isSelected ? 'text-emerald-700' : 'text-zinc-900'
+                                }`}
+                              >
+                                {priceLabel}
+                              </span>
+                            </button>
 
                             {isExpanded && hasRangeOrVariants && (
                               <div className="px-3.5 pb-3 pt-2 border-t border-zinc-200/70 bg-white space-y-2.5">
