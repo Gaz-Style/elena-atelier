@@ -502,7 +502,7 @@ export default function Step2Cart() {
   const totalOrderHours = cart.reduce((sum, item) => sum + Number(item.details?.hours || 1), 0);
 
   return (
-    <div className={`${hasCartItems ? 'max-w-6xl' : 'max-w-3xl'} mx-auto space-y-4 animate-in fade-in duration-300`}>
+    <div className={`${hasCartItems ? 'max-w-6xl' : 'max-w-3xl'} mx-auto space-y-4 animate-in fade-in duration-300 ${selectedServices.length > 0 && workMode === 'compostura' ? 'pb-56 lg:pb-6' : 'pb-6'}`}>
       {/* Header limpio con selector único de tipo de trabajo */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-200 pb-3">
         <div className="flex items-center gap-2.5">
@@ -771,7 +771,7 @@ export default function Step2Cart() {
                     </div>
                   </div>
                 ) : (
-                  <div className="divide-y divide-zinc-100 max-h-[290px] overflow-y-auto custom-scrollbar">
+                  <div className="divide-y divide-zinc-100 lg:max-h-[360px] lg:overflow-y-auto custom-scrollbar">
                     {isLoading ? (
                       <div className="py-8 text-center text-zinc-400 text-xs">Cargando catálogo...</div>
                     ) : filteredCompostura.length === 0 ? (
@@ -926,9 +926,10 @@ export default function Step2Cart() {
                 )}
               </div>
 
-              {/* 3. BANDEJA FIJA INFERIOR: ARREGLOS SELECCIONADOS + TOTAL + INGRESAR AL CARRO */}
+              {/* 3. BARRA FIJA EN EL BORDE INFERIOR DE LA PANTALLA (NO SE MUEVE AL SCROLLEAR) */}
               {selectedServices.length > 0 && (
-                <div className="sticky bottom-2 z-30 bg-white/95 backdrop-blur-md border-2 border-emerald-600/30 rounded-xl p-3 shadow-xl space-y-2.5 animate-in fade-in slide-in-from-bottom-2 duration-150">
+                <div className="fixed bottom-0 left-0 right-0 z-40 lg:sticky lg:bottom-2 lg:z-30 bg-white/95 backdrop-blur-md border-t-2 lg:border-2 border-emerald-600/30 rounded-t-2xl lg:rounded-xl p-3.5 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] lg:shadow-xl space-y-2 animate-in fade-in slide-in-from-bottom-2 duration-150">
+                  <div className="max-w-3xl mx-auto space-y-2">
                   <div className="flex items-center justify-between border-b border-zinc-100 pb-1.5">
                     <span className="text-xs font-bold text-zinc-900 truncate pr-2">
                       {garmentName.trim() || 'Prenda'} · {selectedServices.length}{' '}
@@ -1001,6 +1002,7 @@ export default function Step2Cart() {
                     >
                       {editingCartIndex !== null ? 'Actualizar Prenda' : 'Ingresar al Carro'}
                     </Button>
+                  </div>
                   </div>
                 </div>
               )}
