@@ -104,7 +104,7 @@ export default function AdminLayoutClient({ children }: { children: React.ReactN
 
       <div 
         className={cn(
-            "flex-1 transition-all duration-300 relative flex flex-col min-h-screen overflow-x-clip pt-16 lg:pt-0",
+            "flex-1 min-w-0 w-full transition-all duration-300 relative flex flex-col min-h-screen overflow-x-clip pt-16 lg:pt-0",
             !isLogin && (isCollapsed ? "ml-0 lg:ml-[80px]" : "ml-0 lg:ml-[280px]")
         )}
       >
