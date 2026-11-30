@@ -64,17 +64,14 @@ export default function Step3Production() {
       setOperatorsLoad(validLoads);
       setIsLoadingOps(false);
 
-      // Asignar por defecto a la costurera activa con más horas disponibles
+      // Limpiar si una prenda tenía asignada una operaria inactiva, sin auto-asignar por defecto
       if (validOps.length > 0) {
-        const best = getBestOperator(validOps, validLoads);
         const activeIds = new Set(validOps.map((o: any) => o.id));
-        if (best) {
-          cart.forEach((item, idx) => {
-            if (!item.assignedOperatorId || !activeIds.has(item.assignedOperatorId)) {
-              updateCartItem(idx, { assignedOperatorId: best.id });
-            }
-          });
-        }
+        cart.forEach((item, idx) => {
+          if (item.assignedOperatorId && item.assignedOperatorId !== 'unassigned' && !activeIds.has(item.assignedOperatorId)) {
+            updateCartItem(idx, { assignedOperatorId: 'unassigned' });
+          }
+        });
       }
     }).catch(err => {
       console.error('Fatal error loading production assets:', err);
@@ -82,29 +79,16 @@ export default function Step3Production() {
     });
   }, []);
 
-  // Mantener asignada la mejor costurera por defecto para cualquier prenda nueva no asignada
-  useEffect(() => {
-    if (operators.length === 0 || isLoadingOps) return;
-    const best = getBestOperator(operators, operatorsLoad);
-    if (!best) return;
-
-    cart.forEach((item, idx) => {
-      if (!item.assignedOperatorId) {
-        updateCartItem(idx, { assignedOperatorId: best.id });
-      }
-    });
-  }, [operators, operatorsLoad, isLoadingOps, cart]);
-
   useEffect(() => {
     // Agrupar horas por costurera
     const groupMap: Record<string, { hours: number, opId: string, scheduledDate?: string, itemIndices: number[] }> = {};
-    
+
     cart.forEach((item, idx) => {
       const opId = item.assignedOperatorId || 'unassigned';
       const scheduledDate = item.scheduledStartDate;
       const key = `${opId}_${scheduledDate || 'auto'}`;
       const hours = Number(item.details?.hours || 2);
-      
+
       if (!groupMap[key]) {
         groupMap[key] = { hours: 0, opId, scheduledDate: scheduledDate || undefined, itemIndices: [] };
       }
@@ -113,7 +97,7 @@ export default function Step3Production() {
     });
 
     const totalCartHours = Object.values(groupMap).reduce((sum, g) => sum + g.hours, 0);
-    
+
     if (totalCartHours === 0) {
       setEstimatedDates(null);
       if (!adminOverride) setDeadline('');
@@ -121,7 +105,7 @@ export default function Step3Production() {
     }
 
     setIsCalculatingDates(true);
-    
+
     const groups = Object.values(groupMap);
     const promises = groups.map(group => {
       return getEstimatedDatesAction(group.hours, group.opId, group.scheduledDate);
@@ -129,24 +113,24 @@ export default function Step3Production() {
 
     Promise.all(promises).then(results => {
       let latestResult = results[0];
-      
+
       results.forEach((res, i) => {
         if (new Date(res.finalDeliveryDate) > new Date(latestResult.finalDeliveryDate)) {
           latestResult = res;
         }
-        
+
         // Update cart items with their specific block dates
         groups[i].itemIndices.forEach(idx => {
           const item = cart[idx];
           if (item.productionStartDate !== res.productionStartDate || item.productionEndDate !== res.productionEndDate) {
-            updateCartItem(idx, { 
+            updateCartItem(idx, {
               productionStartDate: res.productionStartDate,
               productionEndDate: res.productionEndDate
             });
           }
         });
       });
-      
+
       setEstimatedDates(latestResult);
       if (!adminOverride) {
         setDeadline(latestResult.finalDeliveryDate);
@@ -160,7 +144,7 @@ export default function Step3Production() {
       updateCartItem(itemIndex, { assignedOperatorId: 'unassigned' });
       return;
     }
-    
+
     // Asignación directa, sin modal de porcentaje
     updateCartItem(itemIndex, { assignedOperatorId: opId });
   };
@@ -192,7 +176,7 @@ export default function Step3Production() {
       </div>
 
       <div className="bg-white border border-zinc-200 rounded-2xl shadow-sm p-4 md:p-6 space-y-6">
-        
+
         {/* Asignación de Costureras - SECCIÓN DESTACADA */}
         <div className="relative overflow-hidden bg-gradient-to-br from-emerald-50/70 via-white to-emerald-50/30 border-2 border-emerald-500/40 rounded-2xl p-5 shadow-sm space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-emerald-100">
@@ -229,13 +213,12 @@ export default function Step3Production() {
               const isBest = item.assignedOperatorId === bestOp?.id;
 
               return (
-                <div 
-                  key={item.id} 
-                  className={`flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-xl border-2 transition-all gap-3 ${
-                    isAssigned 
-                      ? 'bg-white border-emerald-300 shadow-sm hover:border-emerald-400' 
+                <div
+                  key={item.id}
+                  className={`flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-xl border-2 transition-all gap-3 ${isAssigned
+                      ? 'bg-white border-emerald-300 shadow-sm hover:border-emerald-400'
                       : 'bg-amber-50/50 border-amber-300 shadow-sm'
-                  }`}
+                    }`}
                 >
                   <div className="space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -263,13 +246,12 @@ export default function Step3Production() {
                     <select
                       value={item.assignedOperatorId || 'unassigned'}
                       onChange={(e) => handleAssignOp(idx, e.target.value)}
-                      className={`text-xs font-bold rounded-lg px-3.5 py-2.5 min-w-[220px] transition-all outline-none cursor-pointer border-2 ${
-                        isAssigned
+                      className={`text-xs font-bold rounded-lg px-3.5 py-2.5 min-w-[220px] transition-all outline-none cursor-pointer border-2 ${isAssigned
                           ? 'bg-emerald-50/50 border-emerald-500 text-zinc-900 focus:ring-2 focus:ring-emerald-300'
                           : 'bg-white border-amber-400 text-amber-900 focus:ring-2 focus:ring-amber-300'
-                      }`}
+                        }`}
                     >
-                      <option value="unassigned">⚠️ Sin asignar</option>
+                      <option value="unassigned">Sin asignar (elegir costurera)</option>
                       {operators.map(op => {
                         const opLoad = operatorsLoad.find(o => o.id === op.id);
                         const isRecommended = op.id === bestOp?.id;
@@ -299,11 +281,11 @@ export default function Step3Production() {
           const backlog = estimatedDates.backlogHours || 0;
           const combinedHours = backlog + totalCartHours;
           const workloadPct = Math.round((combinedHours / capacity) * 100);
-          
+
           let barColor = 'bg-emerald-500';
           let textColor = 'text-emerald-700';
           let statusText = 'Capacidad Óptima: Espacio disponible en la jornada.';
-          
+
           if (workloadPct > 70 && workloadPct <= 100) {
             barColor = 'bg-amber-500';
             textColor = 'text-amber-700';
@@ -321,7 +303,7 @@ export default function Step3Production() {
                 <span className="font-bold text-zinc-900">{combinedHours} / {capacity} horas ({workloadPct}%)</span>
               </div>
               <div className="w-full bg-zinc-200 h-2.5 rounded-full overflow-hidden">
-                <div 
+                <div
                   className={`h-full transition-all duration-500 ${barColor}`}
                   style={{ width: `${Math.min(workloadPct, 100)}%` }}
                 />
@@ -339,10 +321,10 @@ export default function Step3Production() {
               <CalendarIcon className="w-4 h-4 text-emerald-600" />
               Fecha de Entrega Estimada
             </h3>
-            
-            <Button 
-              variant="ghost" 
-              size="sm" 
+
+            <Button
+              variant="ghost"
+              size="sm"
               className={`h-8 text-xs ${adminOverride ? 'text-amber-600 bg-amber-50 hover:bg-amber-100 hover:text-amber-700' : 'text-zinc-500 hover:text-zinc-900'}`}
               onClick={() => setAdminOverride(!adminOverride)}
             >
@@ -352,48 +334,48 @@ export default function Step3Production() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-             <div className="bg-emerald-50 border border-emerald-100 p-4 rounded-xl">
-               <div className="flex items-center gap-2 text-emerald-800 mb-2">
-                 <Calculator className="w-4 h-4" />
-                 <span className="text-xs font-bold uppercase tracking-widest">Cálculo del Sistema</span>
-               </div>
-               {isCalculatingDates ? (
-                 <div className="flex items-center gap-2 text-sm text-emerald-600 animate-pulse">
-                   Calculando en base a capacidad de taller...
-                 </div>
-               ) : estimatedDates ? (
-                 <div className="space-y-1">
-                   <p className="text-2xl font-bold text-emerald-900 capitalize">
-                     {new Date(estimatedDates.finalDeliveryDate).toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' })}
-                   </p>
-                   <p className="text-xs text-emerald-700">
-                     Inicio estimado: {new Date(estimatedDates.productionStartDate).toLocaleDateString('es-CL')}
-                   </p>
-                 </div>
-               ) : (
-                 <p className="text-sm text-emerald-700">Agrega prendas para ver fecha sugerida.</p>
-               )}
-             </div>
+            <div className="bg-emerald-50 border border-emerald-100 p-4 rounded-xl">
+              <div className="flex items-center gap-2 text-emerald-800 mb-2">
+                <Calculator className="w-4 h-4" />
+                <span className="text-xs font-bold uppercase tracking-widest">Cálculo del Sistema</span>
+              </div>
+              {isCalculatingDates ? (
+                <div className="flex items-center gap-2 text-sm text-emerald-600 animate-pulse">
+                  Calculando en base a capacidad de taller...
+                </div>
+              ) : estimatedDates ? (
+                <div className="space-y-1">
+                  <p className="text-2xl font-bold text-emerald-900 capitalize">
+                    {new Date(estimatedDates.finalDeliveryDate).toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' })}
+                  </p>
+                  <p className="text-xs text-emerald-700">
+                    Inicio estimado: {new Date(estimatedDates.productionStartDate).toLocaleDateString('es-CL')}
+                  </p>
+                </div>
+              ) : (
+                <p className="text-sm text-emerald-700">Agrega prendas para ver fecha sugerida.</p>
+              )}
+            </div>
 
-             <div className="bg-zinc-50 border border-zinc-200 p-4 rounded-xl flex items-center gap-3">
-               <div className="w-10 h-10 bg-white rounded-lg border border-zinc-200 flex items-center justify-center flex-shrink-0 text-emerald-600">
-                 <Clock className="w-5 h-5" />
-               </div>
-               <div className="flex-1">
-                 <label className="block text-xs font-medium text-zinc-700 mb-1">
-                   Fecha límite acordada {adminOverride && <span className="text-amber-600 font-bold">(Forzada)</span>}
-                 </label>
-                 <input 
-                   type="datetime-local" 
-                   value={deadline ? deadline.substring(0, 16) : ''}
-                   onChange={handleSetDate}
-                   disabled={!adminOverride}
-                   className="w-full bg-white border border-zinc-200 rounded-lg px-2 py-1.5 text-sm disabled:opacity-50 disabled:bg-zinc-100"
-                 />
-               </div>
-             </div>
+            <div className="bg-zinc-50 border border-zinc-200 p-4 rounded-xl flex items-center gap-3">
+              <div className="w-10 h-10 bg-white rounded-lg border border-zinc-200 flex items-center justify-center flex-shrink-0 text-emerald-600">
+                <Clock className="w-5 h-5" />
+              </div>
+              <div className="flex-1">
+                <label className="block text-xs font-medium text-zinc-700 mb-1">
+                  Fecha límite acordada {adminOverride && <span className="text-amber-600 font-bold">(Forzada)</span>}
+                </label>
+                <input
+                  type="datetime-local"
+                  value={deadline ? deadline.substring(0, 16) : ''}
+                  onChange={handleSetDate}
+                  disabled={!adminOverride}
+                  className="w-full bg-white border border-zinc-200 rounded-lg px-2 py-1.5 text-sm disabled:opacity-50 disabled:bg-zinc-100"
+                />
+              </div>
+            </div>
           </div>
-          
+
           {estimatedDates?.isOverbooked && (
             <div className="bg-red-50 border border-red-200 p-3 rounded-lg flex items-start gap-2 text-red-800 text-sm">
               <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
@@ -429,8 +411,8 @@ export default function Step3Production() {
           <Button variant="outline" className="px-4" onClick={() => setCurrentStep(2)}>
             <ArrowLeft className="w-4 h-4" />
           </Button>
-          <Button 
-            className="flex-1 bg-zinc-900 hover:bg-zinc-800 text-white" 
+          <Button
+            className="flex-1 bg-zinc-900 hover:bg-zinc-800 text-white"
             onClick={() => setCurrentStep(4)}
             disabled={!allAssigned || !deadline}
           >
@@ -450,9 +432,9 @@ export default function Step3Production() {
               </div>
               <h3 className="text-lg font-serif font-bold">Sobrecarga de Taller</h3>
             </div>
-            
+
             <p className="text-sm text-zinc-600 mb-6">
-              Estás intentando asignar más trabajo a <strong className="text-zinc-900">{loadBalancerModal.targetName}</strong>, 
+              Estás intentando asignar más trabajo a <strong className="text-zinc-900">{loadBalancerModal.targetName}</strong>,
               pero su carga proyectada para hoy ya está al <strong className="text-red-600">{loadBalancerModal.targetLoad}%</strong>.
             </p>
 
@@ -460,9 +442,9 @@ export default function Step3Production() {
               <div className="mb-6 space-y-2">
                 <p className="text-xs font-semibold uppercase tracking-widest text-emerald-600">Costureras Disponibles</p>
                 {loadBalancerModal.alternatives.map(alt => (
-                  <Button 
+                  <Button
                     key={alt.id}
-                    variant="outline" 
+                    variant="outline"
                     className="w-full justify-between hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200"
                     onClick={() => {
                       updateCartItem(loadBalancerModal.itemIndex, { assignedOperatorId: alt.id });
@@ -477,14 +459,14 @@ export default function Step3Production() {
             )}
 
             <div className="flex gap-3">
-              <Button 
-                variant="ghost" 
+              <Button
+                variant="ghost"
                 className="flex-1"
                 onClick={() => setLoadBalancerModal(null)}
               >
                 Cancelar
               </Button>
-              <Button 
+              <Button
                 className="flex-1 bg-red-600 hover:bg-red-700 text-white"
                 onClick={() => {
                   updateCartItem(loadBalancerModal.itemIndex, { assignedOperatorId: loadBalancerModal.targetOpId });

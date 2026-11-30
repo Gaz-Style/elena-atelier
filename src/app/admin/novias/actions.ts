@@ -303,6 +303,7 @@ export async function createBridalProject(formData: FormData) {
             notes: materialsNotes || '',
             deadline: eventDate?.toISOString() || null,
             estimated_hours: 10, // Horas base genéricas para Alta Costura (se ajustará luego)
+            price: totalAmount || 0,
             pos_order_id: project.id // Usamos esta columna para vincularla internamente si es necesario
         }]);
     }
@@ -375,7 +376,13 @@ export async function updateBridalProject(id: string, formData: FormData) {
                 .eq('pos_order_id', id);
         }
     }
-    if (updates.total_amount !== undefined) woUpdates.total_amount = updates.total_amount;
+    if (updates.total_amount !== undefined) {
+        woUpdates.total_amount = updates.total_amount;
+        await supabase
+            .from('production_orders')
+            .update({ price: updates.total_amount })
+            .eq('pos_order_id', id);
+    }
     if (updates.event_date !== undefined) woUpdates.event_date = updates.event_date;
     
     if (Object.keys(woUpdates).length > 0) {
