@@ -22,6 +22,7 @@ export default function ProductionPage() {
     const [perfPeriod, setPerfPeriod] = useState<PerformancePeriod>('current_month');
     const [perfLoading, setPerfLoading] = useState(false);
     const [expandedPerfOpId, setExpandedPerfOpId] = useState<string | null>(null);
+    const [reassigningPerfId, setReassigningPerfId] = useState<string | null>(null);
     const [dashboardData, setDashboardData] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
@@ -84,6 +85,36 @@ export default function ProductionPage() {
         setPerfPeriod(period);
         setExpandedPerfOpId(null);
         fetchPerformance(period);
+    }
+
+    async function handleReassignPerfJob(jobId: string, newOperatorId: string) {
+        if (!newOperatorId) return;
+        setReassigningPerfId(jobId);
+        try {
+            await assignOperatorToOrder(jobId, newOperatorId);
+            await Promise.all([fetchPerformance(perfPeriod), fetchOrders()]);
+        } finally {
+            setReassigningPerfId(null);
+        }
+    }
+
+    async function handleBulkReassignPerfOp(fromOp: any, targetOperatorId: string) {
+        if (!targetOperatorId || !fromOp?.jobs?.length) return;
+        const targetOp = operators.find((o: any) => o.id === targetOperatorId);
+        const ok = window.confirm(
+            `¿Mover las ${fromOp.jobs.length} prendas de "${fromOp.name}" a "${targetOp?.name || 'la costurera seleccionada'}"?`
+        );
+        if (!ok) return;
+        setReassigningPerfId(fromOp.id);
+        try {
+            await bulkUpdateProductionOrdersAction(
+                fromOp.jobs.map((j: any) => j.id),
+                { assigned_operator_id: targetOperatorId }
+            );
+            await Promise.all([fetchPerformance(perfPeriod), fetchOrders()]);
+        } finally {
+            setReassigningPerfId(null);
+        }
     }
 
     async function fetchDashboard() {
@@ -1022,20 +1053,65 @@ export default function ProductionPage() {
                                                                 </button>
 
                                                                 {expandedPerfOpId === op.id && (
-                                                                    <div className="mt-2 max-h-64 overflow-y-auto divide-y divide-gray-100 border border-gray-100 rounded bg-gray-50/50">
-                                                                        {op.jobs.map((job: any) => (
-                                                                            <div key={job.id} className="p-2 text-xs flex items-start justify-between gap-2">
-                                                                                <div className="min-w-0">
-                                                                                    <p className="font-medium text-gray-800 truncate">{job.description}</p>
-                                                                                    <p className="text-[11px] text-gray-500 truncate">
-                                                                                        {job.customerName} · {job.date || 'Sin fecha'} · {job.hours} hrs
-                                                                                    </p>
-                                                                                </div>
-                                                                                <span className="font-bold text-emerald-700 tabular-nums shrink-0">
-                                                                                    ${Number(job.price || 0).toLocaleString('es-CL')}
-                                                                                </span>
+                                                                    <div className="mt-2 space-y-2">
+                                                                        {operators.length > 0 && (
+                                                                            <div className="flex items-center justify-between gap-2 bg-amber-50/80 border border-amber-200/80 rounded px-2.5 py-1.5">
+                                                                                <span className="text-[11px] font-medium text-amber-900">Mover todas a:</span>
+                                                                                <select
+                                                                                    defaultValue=""
+                                                                                    disabled={reassigningPerfId === op.id}
+                                                                                    onChange={(e) => {
+                                                                                        const val = e.target.value;
+                                                                                        e.target.value = '';
+                                                                                        if (val) handleBulkReassignPerfOp(op, val);
+                                                                                    }}
+                                                                                    className="text-[11px] bg-white border border-amber-300 rounded px-2 py-1 text-gray-800 max-w-[160px]"
+                                                                                >
+                                                                                    <option value="">Elegir costurera...</option>
+                                                                                    {operators
+                                                                                        .filter((o: any) => o.id !== op.id)
+                                                                                        .map((o: any) => (
+                                                                                            <option key={o.id} value={o.id}>{o.name}</option>
+                                                                                        ))}
+                                                                                </select>
                                                                             </div>
-                                                                        ))}
+                                                                        )}
+                                                                        <div className="max-h-64 overflow-y-auto divide-y divide-gray-100 border border-gray-100 rounded bg-gray-50/50">
+                                                                            {op.jobs.map((job: any) => (
+                                                                                <div key={job.id} className="p-2 text-xs space-y-1">
+                                                                                    <div className="flex items-start justify-between gap-2">
+                                                                                        <div className="min-w-0">
+                                                                                            <p className="font-medium text-gray-800 truncate">{job.description}</p>
+                                                                                            <p className="text-[11px] text-gray-500 truncate">
+                                                                                                {job.customerName} · {job.date || 'Sin fecha'} · {job.hours} hrs
+                                                                                            </p>
+                                                                                        </div>
+                                                                                        <span className="font-bold text-emerald-700 tabular-nums shrink-0">
+                                                                                            ${Number(job.price || 0).toLocaleString('es-CL')}
+                                                                                        </span>
+                                                                                    </div>
+                                                                                    {operators.length > 0 && (
+                                                                                        <div className="flex items-center justify-end gap-1.5">
+                                                                                            <span className="text-[10px] text-gray-400">Realizó:</span>
+                                                                                            <select
+                                                                                                value={op.id === 'unassigned' ? '' : op.id}
+                                                                                                disabled={reassigningPerfId === job.id || reassigningPerfId === op.id}
+                                                                                                onChange={(e) => handleReassignPerfJob(job.id, e.target.value)}
+                                                                                                className="text-[11px] bg-white border border-gray-200 rounded px-1.5 py-0.5 text-gray-700 max-w-[150px]"
+                                                                                            >
+                                                                                                {op.id === 'unassigned' && <option value="">Sin asignar</option>}
+                                                                                                {op.status !== 'active' && op.id !== 'unassigned' && (
+                                                                                                    <option value={op.id}>{op.name} (Inactiva)</option>
+                                                                                                )}
+                                                                                                {operators.map((o: any) => (
+                                                                                                    <option key={o.id} value={o.id}>{o.name}</option>
+                                                                                                ))}
+                                                                                            </select>
+                                                                                        </div>
+                                                                                    )}
+                                                                                </div>
+                                                                            ))}
+                                                                        </div>
                                                                     </div>
                                                                 )}
                                                             </div>
