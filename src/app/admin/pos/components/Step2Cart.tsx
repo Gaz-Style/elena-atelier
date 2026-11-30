@@ -627,6 +627,19 @@ export default function Step2Cart() {
                           <p className="pl-6 text-xs text-zinc-600 whitespace-pre-line">{item.details.notes}</p>
                         )
                       )}
+
+                      {item.details?.workMode !== 'confeccion' && item.category !== 'Diseño y Confección' && (
+                        <div className="pl-6 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => handleEditCartItem(item, idx)}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            Agregar otro arreglo a esta prenda
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -1085,10 +1098,15 @@ export default function Step2Cart() {
                 <div className={`fixed ${hasCartItems ? 'bottom-14' : 'bottom-0'} left-0 right-0 z-40 lg:sticky lg:bottom-2 lg:z-30 bg-white/95 backdrop-blur-md border-t-2 lg:border-2 border-emerald-600/30 rounded-t-2xl lg:rounded-xl p-3.5 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] lg:shadow-xl space-y-2 animate-in fade-in slide-in-from-bottom-2 duration-150`}>
                   <div className="max-w-2xl mx-auto space-y-2">
                     <div className="flex items-center justify-between border-b border-zinc-100 pb-1.5">
-                      <span className="text-xs font-bold text-zinc-900 truncate pr-2">
-                        {garmentName.trim() || 'Prenda'} · {selectedServices.length}{' '}
-                        {selectedServices.length === 1 ? 'arreglo' : 'arreglos'}
-                      </span>
+                      <div className="min-w-0 pr-2">
+                        <span className="block text-xs font-bold text-zinc-900 truncate">
+                          {garmentName.trim() || 'Prenda'} · {selectedServices.length}{' '}
+                          {selectedServices.length === 1 ? 'arreglo' : 'arreglos'}
+                        </span>
+                        <span className="block text-[11px] text-emerald-700">
+                          Puedes seguir tocando más arreglos arriba antes de guardar
+                        </span>
+                      </div>
                       <span className="text-xs font-semibold text-zinc-500 tabular-nums shrink-0">
                         {garmentTotalHours}h taller
                       </span>
@@ -1153,7 +1171,9 @@ export default function Step2Cart() {
                         onClick={handleSaveGarment}
                         className="flex-1 sm:flex-none px-5 h-10 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold"
                       >
-                        {editingCartIndex !== null ? 'Actualizar Prenda' : 'Ingresar al Carro'}
+                        {editingCartIndex !== null
+                          ? `Actualizar Prenda (${selectedServices.length})`
+                          : `Guardar Prenda (${selectedServices.length})`}
                       </Button>
                     </div>
                   </div>
