@@ -54,7 +54,9 @@ export default function Step3Production() {
         return [];
       })
     ]).then(([opsRes, loadRes]) => {
-      const validOps = Array.isArray(opsRes) ? opsRes : [];
+      const validOps = Array.isArray(opsRes)
+        ? opsRes.filter((op: any) => op.status === 'active')
+        : [];
       const validLoads = Array.isArray(loadRes) ? loadRes : [];
       if (validOps.length > 0) {
         setOperators(validOps);
@@ -62,12 +64,13 @@ export default function Step3Production() {
       setOperatorsLoad(validLoads);
       setIsLoadingOps(false);
 
-      // Asignar por defecto a la costurera con más horas disponibles a las prendas sin costurera
+      // Asignar por defecto a la costurera activa con más horas disponibles
       if (validOps.length > 0) {
         const best = getBestOperator(validOps, validLoads);
+        const activeIds = new Set(validOps.map((o: any) => o.id));
         if (best) {
           cart.forEach((item, idx) => {
-            if (!item.assignedOperatorId) {
+            if (!item.assignedOperatorId || !activeIds.has(item.assignedOperatorId)) {
               updateCartItem(idx, { assignedOperatorId: best.id });
             }
           });
