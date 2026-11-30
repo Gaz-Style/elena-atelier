@@ -264,36 +264,53 @@ export async function getWorkloadForecastAction() {
 export async function getOperatorPerformanceAction() {
     const supabase = await createClient();
     
-    const { data: operators } = await supabase.from('atelier_operators').select('id, name');
-    const { data: orders } = await supabase.from('production_orders').select('assigned_operator_id, estimated_hours').in('status', ['ready', 'delivered']).not('assigned_operator_id', 'is', null);
+    const { data: operators } = await supabase
+        .from('atelier_operators')
+        .select('id, name, status')
+        .eq('status', 'active');
+    const { data: orders } = await supabase
+        .from('production_orders')
+        .select('assigned_operator_id, estimated_hours, price')
+        .in('status', ['ready', 'delivered'])
+        .not('assigned_operator_id', 'is', null);
         
-    const stats: Record<string, { id: string, total_tasks: number, total_hours: number, name: string }> = {};
+    const stats: Record<string, { id: string, total_tasks: number, total_hours: number, total_revenue: number, name: string }> = {};
     
     if (operators) {
         operators.forEach(op => {
-            stats[op.id] = { id: op.id, total_tasks: 0, total_hours: 0, name: op.name };
+            stats[op.id] = { id: op.id, total_tasks: 0, total_hours: 0, total_revenue: 0, name: op.name };
         });
     }
     
     let globalTotalTasks = 0;
     let globalTotalHours = 0;
+    let globalTotalRevenue = 0;
     
     if (orders) {
         orders.forEach(o => {
             if (o.assigned_operator_id && stats[o.assigned_operator_id]) {
+                const hrs = Number(o.estimated_hours || 0);
+                const rev = Number(o.price || 0);
                 stats[o.assigned_operator_id].total_tasks += 1;
-                stats[o.assigned_operator_id].total_hours += Number(o.estimated_hours || 0);
+                stats[o.assigned_operator_id].total_hours += hrs;
+                stats[o.assigned_operator_id].total_revenue += rev;
                 globalTotalTasks += 1;
-                globalTotalHours += Number(o.estimated_hours || 0);
+                globalTotalHours += hrs;
+                globalTotalRevenue += rev;
             }
         });
     }
     
-    const activeOpCount = operators ? operators.length : 1;
-    const avgTasks = globalTotalTasks / Math.max(1, activeOpCount);
-    const avgHours = globalTotalHours / Math.max(1, activeOpCount);
+    const activeOpCount = operators && operators.length > 0 ? operators.length : 1;
+    const avgTasks = globalTotalTasks / activeOpCount;
+    const avgHours = globalTotalHours / activeOpCount;
+    const avgRevenue = globalTotalRevenue / activeOpCount;
     
     const performanceList = Object.values(stats).map(s => {
+        const roundedHours = Math.round(s.total_hours * 10) / 10;
+        const revenuePerHour = roundedHours > 0 ? Math.round(s.total_revenue / roundedHours) : 0;
+        const avgTicket = s.total_tasks > 0 ? Math.round(s.total_revenue / s.total_tasks) : 0;
+
         let performance_index = 0;
         if (avgHours > 0) {
             performance_index = ((s.total_hours - avgHours) / avgHours) * 100;
@@ -303,20 +320,25 @@ export async function getOperatorPerformanceAction() {
         if (performance_index >= 15) {
             insight = `Alto rendimiento (${Math.round(performance_index)}% sobre la media). Ideal para tareas complejas.`;
         } else if (performance_index <= -15) {
-            insight = `Rendimiento bajo (${Math.round(Math.abs(performance_index))}% bajo la media). Sugerimos revision o apoyo.`;
+            insight = `Rendimiento bajo (${Math.round(Math.abs(performance_index))}% bajo la media). Sugerimos revisión o apoyo.`;
         }
         
         return {
             ...s,
+            total_hours: roundedHours,
+            revenue_per_hour: revenuePerHour,
+            avg_ticket: avgTicket,
             performance_index: Math.round(performance_index),
             insight
         };
-    }).sort((a, b) => b.total_hours - a.total_hours);
+    }).sort((a, b) => b.total_revenue - a.total_revenue || b.total_hours - a.total_hours);
     
     return {
         list: performanceList,
         avgTasks: Math.round(avgTasks * 10) / 10,
-        avgHours: Math.round(avgHours * 10) / 10
+        avgHours: Math.round(avgHours * 10) / 10,
+        avgRevenue: Math.round(avgRevenue),
+        totalRevenue: Math.round(globalTotalRevenue)
     };
 }
 

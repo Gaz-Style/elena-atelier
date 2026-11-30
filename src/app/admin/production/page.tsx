@@ -867,11 +867,11 @@ export default function ProductionPage() {
                                             
                                             <div>
                                                 <div className="flex justify-between items-end mb-2">
-                                                    <span className="text-sm font-bold text-gray-500">Oferta (Capacidad Instalada)</span>
-                                                    <span className="text-xl font-bold text-brand-sand">{forecastData.metrics.monthlyCapacity} hrs</span>
+                                                    <span className="text-sm font-bold text-gray-600">Oferta (Capacidad Instalada)</span>
+                                                    <span className="text-xl font-bold text-amber-700">{forecastData.metrics.monthlyCapacity} hrs</span>
                                                 </div>
                                                 <div className="w-full bg-gray-100 rounded-full h-2">
-                                                    <div className="bg-brand-sand h-2 rounded-full" style={{ width: '100%' }}></div>
+                                                    <div className="bg-amber-500 h-2 rounded-full" style={{ width: '100%' }}></div>
                                                 </div>
                                             </div>
                                             
@@ -893,18 +893,20 @@ export default function ProductionPage() {
                                                 <p className="text-sm text-gray-500 mt-1">Análisis de tareas completadas y horas aportadas versus la media del taller.</p>
                                             </div>
                                             <div className="text-right">
-                                                <p className="text-[10px] uppercase font-bold text-gray-400">Media del Taller</p>
-                                                <p className="text-lg font-bold text-brand-charcoal">{performanceData.avgHours} hrs / {performanceData.avgTasks} tareas</p>
+                                                <p className="text-[11px] uppercase font-bold text-gray-500">Producción Total / Media del Taller</p>
+                                                <p className="text-lg font-bold text-brand-charcoal">
+                                                    ${Number(performanceData.totalRevenue || 0).toLocaleString('es-CL')} · {performanceData.avgHours} hrs / {performanceData.avgTasks} tareas
+                                                </p>
                                             </div>
                                         </div>
                                         
                                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                                             {performanceData.list.map((op: any) => (
-                                                <div key={op.id} className="bg-white border border-gray-100 p-6 rounded-sm hover:shadow-md transition-shadow relative overflow-hidden">
+                                                <div key={op.id} className="bg-white border border-gray-200 p-6 rounded-sm hover:shadow-md transition-shadow relative overflow-hidden">
                                                     <div className={`absolute top-0 left-0 w-1 h-full ${
                                                         op.performance_index >= 15 ? 'bg-emerald-500' :
                                                         op.performance_index <= -15 ? 'bg-red-500' :
-                                                        'bg-brand-sand'
+                                                        'bg-amber-500'
                                                     }`} />
                                                     
                                                     <div className="flex justify-between items-start mb-4">
@@ -918,27 +920,39 @@ export default function ProductionPage() {
                                                         </span>
                                                     </div>
                                                     
-                                                    <div className="space-y-4">
+                                                    <div className="space-y-3">
+                                                        <div className="bg-emerald-50/70 border border-emerald-200/80 rounded p-3 flex items-center justify-between">
+                                                            <span className="text-xs font-semibold text-emerald-900">Producción Total</span>
+                                                            <span className="text-lg font-bold text-emerald-700 tabular-nums">
+                                                                ${Number(op.total_revenue || 0).toLocaleString('es-CL')}
+                                                            </span>
+                                                        </div>
+
                                                         <div>
                                                             <div className="flex justify-between text-sm mb-1">
-                                                                <span className="text-gray-500">Horas Producidas</span>
-                                                                <span className="font-bold">{op.total_hours} hrs</span>
+                                                                <span className="text-gray-600">Horas Producidas</span>
+                                                                <span className="font-bold">{Number(op.total_hours || 0).toFixed(1)} hrs</span>
                                                             </div>
                                                             <div className="w-full bg-gray-100 h-1.5 rounded-full overflow-hidden">
                                                                 <div className={`h-full rounded-full ${
                                                                     op.performance_index >= 15 ? 'bg-emerald-500' :
                                                                     op.performance_index <= -15 ? 'bg-red-500' :
-                                                                    'bg-brand-sand'
+                                                                    'bg-amber-500'
                                                                 }`} style={{ width: `${Math.min(100, (op.total_hours / Math.max(1, performanceData.avgHours)) * 50)}%` }} />
                                                             </div>
                                                         </div>
                                                         
-                                                        <div className="flex justify-between text-sm border-t border-gray-50 pt-2">
-                                                            <span className="text-gray-500">Tareas Terminadas</span>
+                                                        <div className="flex justify-between text-sm border-t border-gray-100 pt-2">
+                                                            <span className="text-gray-600">Prendas Terminadas</span>
                                                             <span className="font-bold">{op.total_tasks}</span>
                                                         </div>
+
+                                                        <div className="flex justify-between text-sm border-t border-gray-100 pt-2">
+                                                            <span className="text-gray-600">Valor Promedio / Hora</span>
+                                                            <span className="font-bold tabular-nums">${Number(op.revenue_per_hour || 0).toLocaleString('es-CL')}/hr</span>
+                                                        </div>
                                                         
-                                                        <p className="text-xs text-gray-500 bg-gray-50 p-2 rounded italic">
+                                                        <p className="text-xs text-gray-600 bg-gray-50 p-2 rounded italic">
                                                             {op.insight}
                                                         </p>
                                                     </div>
