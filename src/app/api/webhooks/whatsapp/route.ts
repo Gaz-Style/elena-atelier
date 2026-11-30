@@ -186,20 +186,20 @@ export async function POST(req: Request) {
                         }
 
                         try {
-                            // Auto-limpiar tareas atascadas (>3 min) para este chat antes de verificar debounce
-                            const threeMinAgo = new Date(Date.now() - 3 * 60 * 1000).toISOString();
+                            // Auto-limpiar tareas atascadas (>60s) para este chat antes de verificar concurrencia
+                            const sixtySecAgo = new Date(Date.now() - 60 * 1000).toISOString();
                             await supabase
                                 .from('ai_agent_tasks')
-                                .update({ status: 'failed', error_log: 'Auto-limpieza: tarea excedió 3min timeout', processed_at: new Date().toISOString() })
+                                .update({ status: 'failed', error_log: 'Auto-limpieza: tarea excedió 60s timeout', processed_at: new Date().toISOString() })
                                 .eq('agent_role', 'whatsapp_closer')
                                 .in('status', ['pending', 'processing'])
                                 .filter('payload->>chat_id', 'eq', chatData.id)
-                                .lt('created_at', threeMinAgo);
+                                .lt('created_at', sixtySecAgo);
 
-                            // Verificar si hay tareas recientes activas para evitar ráfagas duplicadas
+                            // Verificar si hay tareas recientes activas (<60s)
                             const { data: existingTasks } = await supabase
                                 .from('ai_agent_tasks')
-                                .select('id')
+                                .select('id, status, created_at')
                                 .eq('agent_role', 'whatsapp_closer')
                                 .in('status', ['pending', 'processing'])
                                 .filter('payload->>chat_id', 'eq', chatData.id);
@@ -207,6 +207,7 @@ export async function POST(req: Request) {
                             let shouldEnqueue = true;
 
                             if (existingTasks && existingTasks.length > 0) {
+                                const hasPending = existingTasks.some((t: any) => t.status === 'pending');
                                 if (messageType === 'image' || messageType === 'audio') {
                                     // IMAGEN/AUDIO: Esperar a que la tarea activa termine (máx 8 segundos) y luego encolar
                                     console.log(`[Webhook] Multimedia (img/audio) recibida con tarea activa. Esperando hasta 8s...`);
@@ -222,12 +223,27 @@ export async function POST(req: Request) {
                                             .filter('payload->>chat_id', 'eq', chatData.id);
                                         if (!checkTasks || checkTasks.length === 0) break;
                                     }
-                                    // Siempre encolar la imagen después de esperar
                                     shouldEnqueue = true;
-                                } else {
-                                    // Texto duplicado: ignorar
-                                    console.log(`[Webhook] Tarea activa para chat ${chatData.id}. Texto duplicado omitido.`);
+                                } else if (hasPending) {
+                                    // Solo omitir si ya hay una tarea 'pending' aún sin procesar (misma ráfaga de mensajes)
+                                    console.log(`[Webhook] Tarea pending activa para chat ${chatData.id}. Texto agrupado omitido.`);
                                     shouldEnqueue = false;
+                                } else {
+                                    // Si solo hay tareas 'processing', esperar breve (hasta 6s) y encolar el nuevo texto para nunca perder respuestas del cliente
+                                    console.log(`[Webhook] Tarea en 'processing' para chat ${chatData.id}. Esperando breve para encolar nuevo texto...`);
+                                    let waited = 0;
+                                    while (waited < 6000) {
+                                        await new Promise(r => setTimeout(r, 1500));
+                                        waited += 1500;
+                                        const { data: checkTasks } = await supabase
+                                            .from('ai_agent_tasks')
+                                            .select('id')
+                                            .eq('agent_role', 'whatsapp_closer')
+                                            .in('status', ['pending', 'processing'])
+                                            .filter('payload->>chat_id', 'eq', chatData.id);
+                                        if (!checkTasks || checkTasks.length === 0) break;
+                                    }
+                                    shouldEnqueue = true;
                                 }
                             }
 
