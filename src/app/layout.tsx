@@ -2,11 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Playfair_Display, Inter, Geist } from "next/font/google";
 import LayoutWrapper from "@/components/LayoutWrapper";
 import WhatsAppButton from "@/components/WhatsAppButton";
-import FacebookPixel from "@/components/FacebookPixel";
-import TikTokPixel from "@/components/TikTokPixel";
-import GoogleAnalytics from "@/components/GoogleAnalytics";
-import GoogleTagManager from "@/components/GoogleTagManager";
-import GlobalWhatsAppTracker from "@/components/GlobalWhatsAppTracker";
+import PublicTrackers from "@/components/PublicTrackers";
 import { ElenaAtelierSchema } from "@/lib/seo";
 import "./globals.css";
 import { cn } from "@/lib/utils";
@@ -27,7 +23,6 @@ export const viewport: Viewport = {
   themeColor: '#282f32',
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
 };
 
 export const metadata: Metadata = {
@@ -52,7 +47,7 @@ export const metadata: Metadata = {
     "upcycling nupcial chile",
     "elena la costurera tabancura"
   ],
-  authors: [{ name: "Elena Rojas Bustamante" }],
+  authors: [{ name: "Equipo de Elena La Costurera" }],
   openGraph: {
     title: "ELENA La Costurera | Atelier de Alta Costura en Vitacura, Santiago",
     description: "Atelier de Alta Costura y arreglos de ropa fina en Av. Tabancura 1091, Vitacura. Especialistas en vestidos de novia, gala, graduación y sastrería a medida.",
@@ -77,9 +72,6 @@ export const metadata: Metadata = {
   },
 };
 
-import MicrosoftClarity from "@/components/MicrosoftClarity";
-import { UtmTracker } from "@/components/UtmTracker";
-
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -90,13 +82,7 @@ export default function RootLayout({
       <body
         className={`${inter.variable} ${playfair.variable} antialiased font-sans text-white bg-brand-charcoal flex flex-col min-h-screen`}
       >
-        <FacebookPixel />
-        <TikTokPixel />
-        <GoogleAnalytics />
-        <GoogleTagManager />
-        <GlobalWhatsAppTracker />
-        <MicrosoftClarity />
-        <UtmTracker />
+        <PublicTrackers />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(ElenaAtelierSchema) }}

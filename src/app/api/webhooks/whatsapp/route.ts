@@ -144,10 +144,35 @@ export async function POST(req: Request) {
                         continue;
                     }
 
-                    // Update last_interaction timestamp on chat session
+                    // Detectar origen de marketing automáticamente (Meta Ads referral o mensaje web pre-cargado)
+                    const detectMarketingOrigin = (msg: any, txt: string): string => {
+                        if (msg?.referral) {
+                            const src = msg.referral.source_type || 'ad';
+                            const headline = msg.referral.headline || msg.referral.source_id || 'ctwa';
+                            return `meta_${src}:${String(headline).slice(0, 60)}`;
+                        }
+                        const t = (txt || '').toLowerCase();
+                        if (/foto r[aá]pida|cotizar con foto|env[ií]o una foto.*arreglo/.test(t)) return 'web_costuras_foto';
+                        if (/sastrer[ií]a|en mi oficina/.test(t)) return 'web_sastreria';
+                        if (/novia|nupcial/.test(t)) return 'web_novias';
+                        if (/graduaci[oó]n|colegio/.test(t)) return 'web_graduacion';
+                        if (/gala|fiesta/.test(t)) return 'web_gala';
+                        if (/tarjeta.*vip|c[oó]digo:/.test(t)) return 'qr_vip';
+                        if (/agendar una cita en el taller|hacerte una consulta/.test(t)) return 'web_directo';
+                        return 'organico_whatsapp';
+                    };
+
+                    const chatUpdatePayload: Record<string, any> = {
+                        last_interaction: new Date().toISOString()
+                    };
+                    if (!chatData.origen_marketing || message?.referral) {
+                        chatUpdatePayload.origen_marketing = detectMarketingOrigin(message, content);
+                    }
+
+                    // Update last_interaction timestamp (y origen_marketing si falta)
                     await supabase
                         .from('crm_whatsapp_chats')
-                        .update({ last_interaction: new Date().toISOString() })
+                        .update(chatUpdatePayload)
                         .eq('id', chatData.id);
 
                     // 4. Trigger AI Processing Task if session is 'bot'

@@ -12,9 +12,13 @@ export const pageview = () => {
   }
 };
 
-export const trackEvent = (name: string, options = {}) => {
+export const trackEvent = (name: string, options = {}, eventId?: string) => {
   if (typeof window !== 'undefined' && (window as any).fbq) {
-    (window as any).fbq('track', name, options);
+    if (eventId) {
+      (window as any).fbq('track', name, options, { eventID: eventId });
+    } else {
+      (window as any).fbq('track', name, options);
+    }
   }
 };
 

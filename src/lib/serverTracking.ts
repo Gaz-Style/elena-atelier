@@ -20,6 +20,7 @@ interface TrackingCustomData {
   content_category?: string;
   value?: number;
   currency?: string;
+  event_id?: string;
   [key: string]: any;
 }
 
@@ -34,6 +35,7 @@ export async function sendServerEvent(
   const tiktokAccessToken = process.env.TIKTOK_ACCESS_TOKEN || process.env.TOKEN_DE_ACCESO_DE_TIKTOK;
 
   const eventTime = Math.floor(Date.now() / 1000);
+  const eventId = customData.event_id || crypto.randomUUID();
   const hashedEmail = hashSHA256(userData.email);
   const hashedPhone = hashSHA256(userData.phone);
   const clientIp = userData.ip || '127.0.0.1';
@@ -49,6 +51,7 @@ export async function sendServerEvent(
         {
           event_name: eventName,
           event_time: eventTime,
+          event_id: eventId,
           user_data: {
             em: hashedEmail ? [hashedEmail] : undefined,
             ph: hashedPhone ? [hashedPhone] : undefined,

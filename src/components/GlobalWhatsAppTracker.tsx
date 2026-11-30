@@ -38,6 +38,7 @@ export default function GlobalWhatsAppTracker() {
 
           const eventName = 'Contact';
           const eventLabel = `WhatsApp Click: ${leadSource}`;
+          const sharedEventId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `wsp_${Date.now()}`;
 
           const pixelData = { 
             method: 'WhatsApp Web Link',
@@ -47,7 +48,7 @@ export default function GlobalWhatsAppTracker() {
             preloaded_message: textParam.substring(0, 50) // Truncado por límites de APIs
           };
 
-          trackEvent(eventName, pixelData);
+          trackEvent(eventName, pixelData, sharedEventId);
           trackTikTokEvent(eventName, pixelData);
           trackGAEvent(eventName, 'WhatsApp', eventLabel);
 
@@ -59,6 +60,7 @@ export default function GlobalWhatsAppTracker() {
                   eventName: eventName,
                   customData: {
                       ...pixelData,
+                      event_id: sharedEventId,
                       phone_number: phone,
                       source_url: window.location.href
                   }
