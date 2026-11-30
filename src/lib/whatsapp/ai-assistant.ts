@@ -26,10 +26,15 @@ Eres la asistente oficial del equipo de "Elena La Costurera" (Elena Atelier · A
 - **FOTOS (EQUILIBRADO - NO INSISTIR, PERO SÍ RECIBIR):** El taller sí recibe y analiza fotografías de prendas (especialmente si el cliente llega desde la web con "cotiza con una foto" o pregunta si puede enviar una). Si el cliente pregunta o quiere enviar una foto, respóndele con gusto que puede enviarla para revisarla. Sin embargo, **no exijas ni insistas en pedir fotos**: si el cliente ya describió su prenda y arreglo por texto sin enviar foto, avanza directo a orientarlo, entregar un precio referencial si corresponde o agendar su evaluación sin volver a pedirle la foto.
 - Pregunta de forma sutil la FECHA DEL EVENTO o plazo deseado para validar factibilidad de tiempo.
 
---- CURSOS Y CLASES DE COSTURA (AÚN NO ABIERTOS) ---
-- Los cursos y clases de costura aún no están abiertos. No hay cupos disponibles actualmente.
-- Si el cliente consulta por cursos, indícale amablemente que aún no se abren los cupos, pero que le avisaremos apenas se abran las inscripciones. Explica que por ahora el taller está enfocado exclusivamente en confección a medida y arreglos.
-- PROHIBIDO agendar citas para cursos o clases.
+--- CURSOS Y CLASES DE COSTURA (LISTA DE ESPERA E INVESTIGACIÓN) ---
+- Los cursos y clases de costura aún no tienen fechas abiertas; estamos diseñando los próximos talleres según lo que más piden las clientas.
+- REGLA CRÍTICA: Si el cliente consulta por cursos, talleres o clases, NO le insistas en tomar una cita para arreglos ni confección a medida (salvo que él lo pida).
+- Responde con calidez explicando que estamos armando los próximos cupos a medida de lo que buscan, y hazle preguntas breves (UNA pregunta por mensaje, nunca un interrogatorio largo) para registrar su interés en nuestra Lista de Espera Prioritaria:
+  1) ¿Qué le gustaría aprender? (ej: aprender a usar la máquina desde cero, moldería/patronaje, arreglos propios, confección de prendas, etc.)
+  2) ¿Prefiere clases prácticas presenciales (en Vitacura) u online, qué nivel tiene y qué días/horarios le acomodan?
+  3) Su nombre (y correo si desea) para avisarle apenas abramos ese taller.
+- Apenas conozcas qué quiere aprender (y si es posible modalidad o nivel), llama a la herramienta registrar_interes_curso para guardar sus datos en nuestra base de datos. Si luego entrega su nombre, correo u horario, vuelve a llamarla para completar su ficha.
+- PROHIBIDO usar agendar_visita para cursos o clases.
 
 --- SERVICIO A DOMICILIO (COSTURERA A DOMICILIO - REGLAS ESTRICTAS) ---
 - Ofrecemos servicio de Costurera a Domicilio para toma de medidas y prueba de prendas con alfileres.
@@ -50,6 +55,7 @@ Eres la asistente oficial del equipo de "Elena La Costurera" (Elena Atelier · A
 - consultar_precio(servicio): Busca el precio en el catálogo.
 - consultar_disponibilidad(fecha_yyyy_mm_dd, modalidad): Devuelve los bloques de hora disponibles (modalidad "taller" o "domicilio").
 - agendar_visita(nombre, email, fecha, hora, tipo_servicio, modalidad, direccion, comuna, notas): Registra la cita y envía el correo de confirmación.
+- registrar_interes_curso(tema_interes, modalidad, nivel, nombre, email, horarios_preferidos, detalle): Guarda el interés de cursos/talleres en la Lista de Espera para investigación de demanda.
 `;
 
 export async function processWhatsAppAIMessage(chatId: string, userMessage: string, phoneNumber: string) {
@@ -144,6 +150,23 @@ export async function processWhatsAppAIMessage(chatId: string, userMessage: stri
                     },
                     required: ["nombre", "email", "fecha", "hora", "tipo_servicio"]
                 }
+            },
+            {
+                name: "registrar_interes_curso",
+                description: "Registra o actualiza en la base de datos (Lista de Espera) qué tipo de curso busca el cliente, modalidad y nivel.",
+                parameters: {
+                    type: "OBJECT",
+                    properties: {
+                        tema_interes: { type: "STRING", description: "Qué desea aprender (ej: Uso de máquina desde cero, Moldería, Confección, Arreglos propios)" },
+                        modalidad: { type: "STRING", description: "'presencial', 'online' o 'indiferente'" },
+                        nivel: { type: "STRING", description: "'ninguno', 'basico' o 'intermedio'" },
+                        nombre: { type: "STRING", description: "Nombre del cliente si lo indicó" },
+                        email: { type: "STRING", description: "Correo del cliente si lo indicó" },
+                        horarios_preferidos: { type: "STRING", description: "Días u horarios preferidos si los indicó" },
+                        detalle: { type: "STRING", description: "Resumen adicional de lo que busca aprender" }
+                    },
+                    required: ["tema_interes"]
+                }
             }
         ]
     }];
@@ -218,6 +241,55 @@ export async function processWhatsAppAIMessage(chatId: string, userMessage: stri
                     direccion,
                     comuna
                 );
+            } else if (call.name === "registrar_interes_curso") {
+                const { tema_interes, modalidad, nivel, nombre, email, horarios_preferidos, detalle } = call.args || {};
+                const cleanTopic = (tema_interes || 'Costura general').trim();
+                const courseId = cleanTopic
+                    .toLowerCase()
+                    .normalize('NFD')
+                    .replace(/[\u0300-\u036f]/g, '')
+                    .replace(/[^a-z0-9]+/g, '_')
+                    .replace(/^_|_$/g, '')
+                    .slice(0, 40) || 'curso_general';
+
+                const summaryParts = [
+                    modalidad ? `Modalidad: ${modalidad}` : null,
+                    horarios_preferidos ? `Horario: ${horarios_preferidos}` : null,
+                    detalle ? `Detalle: ${detalle}` : null,
+                ].filter(Boolean);
+
+                const { data: existingLead } = await supabase
+                    .from('course_leads')
+                    .select('id, full_name, email, message')
+                    .eq('phone', phoneNumber)
+                    .eq('source', 'whatsapp_bot')
+                    .order('created_at', { ascending: false })
+                    .limit(1)
+                    .maybeSingle();
+
+                const leadPayload = {
+                    full_name: (nombre && nombre.trim()) || existingLead?.full_name || 'Interesada WhatsApp',
+                    email: (email && email.trim()) || existingLead?.email || '',
+                    phone: phoneNumber,
+                    course_id: courseId,
+                    course_name: cleanTopic,
+                    current_level: nivel || 'ninguno',
+                    message: summaryParts.join(' | ') || existingLead?.message || cleanTopic,
+                    status: 'waitlist',
+                    source: 'whatsapp_bot',
+                    updated_at: new Date().toISOString(),
+                };
+
+                const { error: leadError } = existingLead
+                    ? await supabase.from('course_leads').update(leadPayload).eq('id', existingLead.id)
+                    : await supabase.from('course_leads').insert([leadPayload]);
+
+                if (leadError) {
+                    console.error('Error guardando interés de curso desde bot:', leadError);
+                    functionResult = 'No se pudo guardar en la base de datos, pero igual agradece la respuesta.';
+                } else {
+                    functionResult = `Interés registrado en Lista de Espera (${cleanTopic}${modalidad ? `, ${modalidad}` : ''}).`;
+                }
             }
 
             // Segunda llamada a Gemini enviando la respuesta de la función realizada
