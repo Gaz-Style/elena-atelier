@@ -47,13 +47,20 @@ export default function AgendaPage() {
         const fullPhone = cleanDigits ? `+56 9 ${cleanDigits}` : '';
         const fechaHoraCombined = `${selectedDateStr}T${selectedTimeStr.length === 5 ? selectedTimeStr : selectedTimeStr.slice(0, 5)}:00`;
 
+        let clientUtms: { utm_source?: string; utm_medium?: string; utm_campaign?: string; utm_term?: string } | undefined;
+        try {
+            const rawSession = sessionStorage.getItem('ea_utm');
+            if (rawSession) clientUtms = JSON.parse(rawSession);
+        } catch {}
+
         const res = await guardarCitaCliente({
             nombre: firstName.trim(),
             apellido: lastName.trim(),
             celular: fullPhone,
             correo: email,
             fecha_hora: fechaHoraCombined,
-            motivo: servicioRequerido ? `${servicioRequerido}${descripcionDetalle ? `: ${descripcionDetalle}` : ''}` : (descripcionDetalle || 'Cita General')
+            motivo: servicioRequerido ? `${servicioRequerido}${descripcionDetalle ? `: ${descripcionDetalle}` : ''}` : (descripcionDetalle || 'Cita General'),
+            utms: clientUtms,
         });
 
         setIsSubmitting(false);

@@ -11,6 +11,7 @@ export async function guardarCitaCliente(data: {
     correo: string;
     fecha_hora: string;
     motivo?: string;
+    utms?: { utm_source?: string; utm_medium?: string; utm_campaign?: string; utm_term?: string };
 }) {
     try {
         const firstName = data.nombre.trim();
@@ -18,10 +19,11 @@ export async function guardarCitaCliente(data: {
 
         const cookieStore = await cookies();
         const utmDataCookie = cookieStore.get('utm_data');
-        let utms = undefined;
+        let utms = data.utms;
         if (utmDataCookie) {
             try {
-                utms = JSON.parse(decodeURIComponent(utmDataCookie.value));
+                const parsed = JSON.parse(decodeURIComponent(utmDataCookie.value));
+                if (parsed?.utm_source) utms = parsed;
             } catch(e) {}
         }
 
