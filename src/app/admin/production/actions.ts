@@ -261,7 +261,18 @@ export async function getWorkloadForecastAction() {
     };
 }
 
-export async function getOperatorPerformanceAction() {
+export type PerformancePeriod = 'current_month' | 'prev_month' | 'last_3_months' | 'all';
+
+function getSantiagoDateStr(dateInput: string | Date): string {
+    return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Santiago',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).format(typeof dateInput === 'string' ? new Date(dateInput) : dateInput);
+}
+
+export async function getOperatorPerformanceAction(period: PerformancePeriod = 'current_month') {
     const supabase = await createClient();
     
     const { data: operators } = await supabase
@@ -270,15 +281,42 @@ export async function getOperatorPerformanceAction() {
         .eq('status', 'active');
     const { data: orders } = await supabase
         .from('production_orders')
-        .select('assigned_operator_id, estimated_hours, price')
+        .select('id, description, pos_order_id, assigned_operator_id, estimated_hours, price, created_at, final_delivery_date, customers(full_name)')
         .in('status', ['ready', 'delivered'])
         .not('assigned_operator_id', 'is', null);
+
+    const todayStr = getSantiagoDateStr(new Date());
+    const [curYearStr, curMonthStr] = todayStr.split('-');
+    const curYear = Number(curYearStr);
+    const curMonth = Number(curMonthStr);
+    const currentMonthKey = `${curYearStr}-${curMonthStr}`;
+
+    const prevDate = new Date(Date.UTC(curYear, curMonth - 2, 1));
+    const prevMonthKey = `${prevDate.getUTCFullYear()}-${String(prevDate.getUTCMonth() + 1).padStart(2, '0')}`;
+
+    const threeMonthsDate = new Date(Date.UTC(curYear, curMonth - 3, 1));
+    const threeMonthsStartStr = `${threeMonthsDate.getUTCFullYear()}-${String(threeMonthsDate.getUTCMonth() + 1).padStart(2, '0')}-01`;
         
-    const stats: Record<string, { id: string, total_tasks: number, total_hours: number, total_revenue: number, name: string }> = {};
+    const stats: Record<string, {
+        id: string;
+        total_tasks: number;
+        total_hours: number;
+        total_revenue: number;
+        name: string;
+        jobs: Array<{
+            id: string;
+            description: string;
+            customerName: string;
+            price: number;
+            hours: number;
+            date: string;
+            posOrderId: string | null;
+        }>;
+    }> = {};
     
     if (operators) {
         operators.forEach(op => {
-            stats[op.id] = { id: op.id, total_tasks: 0, total_hours: 0, total_revenue: 0, name: op.name };
+            stats[op.id] = { id: op.id, total_tasks: 0, total_hours: 0, total_revenue: 0, name: op.name, jobs: [] };
         });
     }
     
@@ -287,17 +325,36 @@ export async function getOperatorPerformanceAction() {
     let globalTotalRevenue = 0;
     
     if (orders) {
-        orders.forEach(o => {
-            if (o.assigned_operator_id && stats[o.assigned_operator_id]) {
-                const hrs = Number(o.estimated_hours || 0);
-                const rev = Number(o.price || 0);
-                stats[o.assigned_operator_id].total_tasks += 1;
-                stats[o.assigned_operator_id].total_hours += hrs;
-                stats[o.assigned_operator_id].total_revenue += rev;
-                globalTotalTasks += 1;
-                globalTotalHours += hrs;
-                globalTotalRevenue += rev;
-            }
+        orders.forEach((o: any) => {
+            if (!o.assigned_operator_id || !stats[o.assigned_operator_id]) return;
+
+            const rawDate = o.final_delivery_date || o.created_at;
+            const orderDateStr = rawDate ? getSantiagoDateStr(rawDate) : '';
+
+            if (period === 'current_month' && !orderDateStr.startsWith(currentMonthKey)) return;
+            if (period === 'prev_month' && !orderDateStr.startsWith(prevMonthKey)) return;
+            if (period === 'last_3_months' && orderDateStr < threeMonthsStartStr) return;
+
+            const hrs = Number(o.estimated_hours || 0);
+            const rev = Number(o.price || 0);
+            const customerObj = Array.isArray(o.customers) ? o.customers[0] : o.customers;
+
+            stats[o.assigned_operator_id].total_tasks += 1;
+            stats[o.assigned_operator_id].total_hours += hrs;
+            stats[o.assigned_operator_id].total_revenue += rev;
+            stats[o.assigned_operator_id].jobs.push({
+                id: o.id,
+                description: o.description || 'Prenda sin descripción',
+                customerName: customerObj?.full_name || 'Cliente',
+                price: Math.round(rev),
+                hours: Math.round(hrs * 10) / 10,
+                date: orderDateStr,
+                posOrderId: o.pos_order_id || null,
+            });
+
+            globalTotalTasks += 1;
+            globalTotalHours += hrs;
+            globalTotalRevenue += rev;
         });
     }
     
@@ -317,14 +374,19 @@ export async function getOperatorPerformanceAction() {
         }
         
         let insight = "Rendimiento dentro del promedio del taller.";
-        if (performance_index >= 15) {
+        if (s.total_tasks === 0) {
+            insight = "Sin prendas terminadas registradas en este período.";
+        } else if (performance_index >= 15) {
             insight = `Alto rendimiento (${Math.round(performance_index)}% sobre la media). Ideal para tareas complejas.`;
         } else if (performance_index <= -15) {
             insight = `Rendimiento bajo (${Math.round(Math.abs(performance_index))}% bajo la media). Sugerimos revisión o apoyo.`;
         }
+
+        const sortedJobs = [...s.jobs].sort((a, b) => b.date.localeCompare(a.date));
         
         return {
             ...s,
+            jobs: sortedJobs,
             total_hours: roundedHours,
             revenue_per_hour: revenuePerHour,
             avg_ticket: avgTicket,
@@ -334,6 +396,7 @@ export async function getOperatorPerformanceAction() {
     }).sort((a, b) => b.total_revenue - a.total_revenue || b.total_hours - a.total_hours);
     
     return {
+        period,
         list: performanceList,
         avgTasks: Math.round(avgTasks * 10) / 10,
         avgHours: Math.round(avgHours * 10) / 10,

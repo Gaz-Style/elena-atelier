@@ -4,10 +4,10 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { 
     ArrowLeft, Clock, CheckCircle2, AlertCircle, Scissors, Search, 
-    Loader2, Plus, X, User, Calendar, ChevronLeft, ChevronRight, 
+    Loader2, Plus, X, User, Calendar, ChevronLeft, ChevronRight, ChevronDown, ChevronUp,
     History, BarChart2, CheckCircle, Flame, DollarSign, Award, PieChart, ShieldCheck, Filter, Settings
 } from 'lucide-react';
-import { getProductionOrders, updateOrderStatus, getWorkloadForecastAction, getOperatorPerformanceAction, assignOperatorToOrder, updateEstimatedHours, bulkUpdateProductionOrdersAction } from './actions';
+import { getProductionOrders, updateOrderStatus, getWorkloadForecastAction, getOperatorPerformanceAction, assignOperatorToOrder, updateEstimatedHours, bulkUpdateProductionOrdersAction, type PerformancePeriod } from './actions';
 import { getDashboardData } from '../actions';
 import { getOperatorsAction } from '../pos/actions';
 import { supabase } from '@/lib/supabase';
@@ -19,6 +19,9 @@ export default function ProductionPage() {
     const [operators, setOperators] = useState<any[]>([]);
     const [forecastData, setForecastData] = useState<any>(null);
     const [performanceData, setPerformanceData] = useState<any>(null);
+    const [perfPeriod, setPerfPeriod] = useState<PerformancePeriod>('current_month');
+    const [perfLoading, setPerfLoading] = useState(false);
+    const [expandedPerfOpId, setExpandedPerfOpId] = useState<string | null>(null);
     const [dashboardData, setDashboardData] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
@@ -67,9 +70,20 @@ export default function ProductionPage() {
         setForecastData(data);
     }
 
-    async function fetchPerformance() {
-        const data = await getOperatorPerformanceAction();
-        setPerformanceData(data);
+    async function fetchPerformance(period: PerformancePeriod = perfPeriod) {
+        setPerfLoading(true);
+        try {
+            const data = await getOperatorPerformanceAction(period);
+            setPerformanceData(data);
+        } finally {
+            setPerfLoading(false);
+        }
+    }
+
+    function handlePerfPeriodChange(period: PerformancePeriod) {
+        setPerfPeriod(period);
+        setExpandedPerfOpId(null);
+        fetchPerformance(period);
     }
 
     async function fetchDashboard() {
@@ -887,14 +901,37 @@ export default function ProductionPage() {
                                 {/* NUEVO: Rendimiento Histórico */}
                                 {performanceData && (
                                     <div className="pt-8 border-t border-gray-100">
-                                        <div className="flex justify-between items-end mb-6">
+                                        <div className="flex flex-col lg:flex-row lg:justify-between lg:items-end gap-4 mb-6">
                                             <div>
-                                                <h3 className="text-xl font-serif text-brand-charcoal">Rendimiento Histórico del Equipo</h3>
-                                                <p className="text-sm text-gray-500 mt-1">Análisis de tareas completadas y horas aportadas versus la media del taller.</p>
+                                                <h3 className="text-xl font-serif text-brand-charcoal">Rendimiento del Equipo</h3>
+                                                <p className="text-sm text-gray-500 mt-1">Producción, horas y prendas terminadas por costurera según el período seleccionado.</p>
+                                                <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                                                    {([
+                                                        { id: 'current_month', label: 'Este Mes' },
+                                                        { id: 'prev_month', label: 'Mes Anterior' },
+                                                        { id: 'last_3_months', label: 'Últimos 3 Meses' },
+                                                        { id: 'all', label: 'Histórico Total' },
+                                                    ] as const).map((opt) => (
+                                                        <button
+                                                            key={opt.id}
+                                                            type="button"
+                                                            onClick={() => handlePerfPeriodChange(opt.id)}
+                                                            disabled={perfLoading}
+                                                            className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors border ${
+                                                                perfPeriod === opt.id
+                                                                    ? 'bg-brand-charcoal text-white border-brand-charcoal'
+                                                                    : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
+                                                            } ${perfLoading ? 'opacity-60 cursor-wait' : ''}`}
+                                                        >
+                                                            {opt.label}
+                                                        </button>
+                                                    ))}
+                                                    {perfLoading && <Loader2 className="w-4 h-4 animate-spin text-gray-400 ml-1" />}
+                                                </div>
                                             </div>
-                                            <div className="text-right">
+                                            <div className="text-left lg:text-right">
                                                 <p className="text-[11px] uppercase font-bold text-gray-500">Producción Total / Media del Taller</p>
-                                                <p className="text-lg font-bold text-brand-charcoal">
+                                                <p className="text-lg font-bold text-brand-charcoal tabular-nums">
                                                     ${Number(performanceData.totalRevenue || 0).toLocaleString('es-CL')} · {performanceData.avgHours} hrs / {performanceData.avgTasks} tareas
                                                 </p>
                                             </div>
@@ -955,6 +992,41 @@ export default function ProductionPage() {
                                                         <p className="text-xs text-gray-600 bg-gray-50 p-2 rounded italic">
                                                             {op.insight}
                                                         </p>
+
+                                                        {op.jobs && op.jobs.length > 0 && (
+                                                            <div className="border-t border-gray-100 pt-2">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setExpandedPerfOpId(expandedPerfOpId === op.id ? null : op.id)}
+                                                                    className="w-full flex items-center justify-between text-xs font-semibold text-brand-charcoal hover:text-emerald-700 py-1 transition-colors"
+                                                                >
+                                                                    <span>Ver prendas ({op.jobs.length})</span>
+                                                                    {expandedPerfOpId === op.id ? (
+                                                                        <ChevronUp className="w-4 h-4" />
+                                                                    ) : (
+                                                                        <ChevronDown className="w-4 h-4" />
+                                                                    )}
+                                                                </button>
+
+                                                                {expandedPerfOpId === op.id && (
+                                                                    <div className="mt-2 max-h-64 overflow-y-auto divide-y divide-gray-100 border border-gray-100 rounded bg-gray-50/50">
+                                                                        {op.jobs.map((job: any) => (
+                                                                            <div key={job.id} className="p-2 text-xs flex items-start justify-between gap-2">
+                                                                                <div className="min-w-0">
+                                                                                    <p className="font-medium text-gray-800 truncate">{job.description}</p>
+                                                                                    <p className="text-[11px] text-gray-500 truncate">
+                                                                                        {job.customerName} · {job.date || 'Sin fecha'} · {job.hours} hrs
+                                                                                    </p>
+                                                                                </div>
+                                                                                <span className="font-bold text-emerald-700 tabular-nums shrink-0">
+                                                                                    ${Number(job.price || 0).toLocaleString('es-CL')}
+                                                                                </span>
+                                                                            </div>
+                                                                        ))}
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        )}
                                                     </div>
                                                 </div>
                                             ))}
