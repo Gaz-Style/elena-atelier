@@ -1,6 +1,6 @@
 'use server';
 
-import { getAdminClient } from '@/lib/supabase/admin';
+import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
 
 export interface CourseLeadRecord {
@@ -19,7 +19,7 @@ export interface CourseLeadRecord {
 }
 
 export async function getCourseLeadsAction() {
-  const supabase = getAdminClient();
+  const supabase = await createClient();
   const { data, error } = await supabase
     .from('course_leads')
     .select('id, full_name, email, phone, course_id, course_name, current_level, message, status, source, created_at, updated_at')
@@ -35,7 +35,7 @@ export async function getCourseLeadsAction() {
 }
 
 export async function updateCourseLeadStatusAction(id: string, status: string) {
-  const supabase = getAdminClient();
+  const supabase = await createClient();
   const { error } = await supabase
     .from('course_leads')
     .update({ status, updated_at: new Date().toISOString() })
@@ -56,7 +56,7 @@ export async function createManualCourseLeadAction(input: {
   current_level?: string;
   message?: string;
 }) {
-  const supabase = getAdminClient();
+  const supabase = await createClient();
   const topic = input.course_name.trim() || 'Costura general';
   const courseId =
     topic
@@ -89,7 +89,7 @@ export async function createManualCourseLeadAction(input: {
 }
 
 export async function deleteCourseLeadAction(id: string) {
-  const supabase = getAdminClient();
+  const supabase = await createClient();
   const { error } = await supabase.from('course_leads').delete().eq('id', id);
   if (error) {
     return { success: false, error: error.message };
