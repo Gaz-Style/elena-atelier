@@ -23,7 +23,8 @@ import {
     LogOut,
     Mail,
     MessageSquare,
-    Monitor
+    Monitor,
+    GraduationCap
 } from 'lucide-react';
 import { logoutAction } from '@/app/admin/login/actions';
 import { clsx, type ClassValue } from 'clsx';
@@ -58,6 +59,7 @@ export const sidebarSections = [
         items: [
             { name: 'Live Chat (WhatsApp)', href: '/admin/livechat', icon: MessageSquare },
             { name: 'CRM & Base Clientes', href: '/admin/crm', icon: Users },
+            { name: 'Interesados Cursos', href: '/admin/cursos', icon: GraduationCap },
             { name: 'Central de Correos', href: '/admin/crm/correo-central', icon: Mail },
             { name: 'Agenda & Citas', href: '/admin/agenda', icon: Calendar },
         ]
