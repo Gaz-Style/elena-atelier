@@ -277,13 +277,11 @@ export async function getOperatorPerformanceAction(period: PerformancePeriod = '
     
     const { data: operators } = await supabase
         .from('atelier_operators')
-        .select('id, name, status')
-        .eq('status', 'active');
+        .select('id, name, status');
     const { data: orders } = await supabase
         .from('production_orders')
-        .select('id, description, pos_order_id, assigned_operator_id, estimated_hours, price, created_at, final_delivery_date, customers(full_name)')
-        .in('status', ['ready', 'delivered'])
-        .not('assigned_operator_id', 'is', null);
+        .select('id, description, pos_order_id, assigned_operator_id, estimated_hours, price, status, created_at, final_delivery_date, customers(full_name)')
+        .neq('status', 'cancelled');
 
     const todayStr = getSantiagoDateStr(new Date());
     const [curYearStr, curMonthStr] = todayStr.split('-');
@@ -303,6 +301,7 @@ export async function getOperatorPerformanceAction(period: PerformancePeriod = '
         total_hours: number;
         total_revenue: number;
         name: string;
+        status: string;
         jobs: Array<{
             id: string;
             description: string;
@@ -316,33 +315,44 @@ export async function getOperatorPerformanceAction(period: PerformancePeriod = '
     
     if (operators) {
         operators.forEach(op => {
-            stats[op.id] = { id: op.id, total_tasks: 0, total_hours: 0, total_revenue: 0, name: op.name, jobs: [] };
+            stats[op.id] = { id: op.id, total_tasks: 0, total_hours: 0, total_revenue: 0, name: op.name, status: op.status || 'active', jobs: [] };
         });
     }
+    stats['unassigned'] = { id: 'unassigned', total_tasks: 0, total_hours: 0, total_revenue: 0, name: 'Sin asignar', status: 'inactive', jobs: [] };
     
     let globalTotalTasks = 0;
     let globalTotalHours = 0;
     let globalTotalRevenue = 0;
+    let inProgressRevenue = 0;
+    let inProgressTasks = 0;
     
     if (orders) {
         orders.forEach((o: any) => {
-            if (!o.assigned_operator_id || !stats[o.assigned_operator_id]) return;
-
-            const rawDate = o.final_delivery_date || o.created_at;
+            const rawDate = (o.status === 'ready' || o.status === 'delivered')
+                ? (o.final_delivery_date || o.created_at)
+                : o.created_at;
             const orderDateStr = rawDate ? getSantiagoDateStr(rawDate) : '';
 
             if (period === 'current_month' && !orderDateStr.startsWith(currentMonthKey)) return;
             if (period === 'prev_month' && !orderDateStr.startsWith(prevMonthKey)) return;
             if (period === 'last_3_months' && orderDateStr < threeMonthsStartStr) return;
 
-            const hrs = Number(o.estimated_hours || 0);
             const rev = Number(o.price || 0);
+
+            if (o.status !== 'ready' && o.status !== 'delivered') {
+                inProgressRevenue += rev;
+                inProgressTasks += 1;
+                return;
+            }
+
+            const opKey = (o.assigned_operator_id && stats[o.assigned_operator_id]) ? o.assigned_operator_id : 'unassigned';
+            const hrs = Number(o.estimated_hours || 0);
             const customerObj = Array.isArray(o.customers) ? o.customers[0] : o.customers;
 
-            stats[o.assigned_operator_id].total_tasks += 1;
-            stats[o.assigned_operator_id].total_hours += hrs;
-            stats[o.assigned_operator_id].total_revenue += rev;
-            stats[o.assigned_operator_id].jobs.push({
+            stats[opKey].total_tasks += 1;
+            stats[opKey].total_hours += hrs;
+            stats[opKey].total_revenue += rev;
+            stats[opKey].jobs.push({
                 id: o.id,
                 description: o.description || 'Prenda sin descripción',
                 customerName: customerObj?.full_name || 'Cliente',
@@ -358,12 +368,15 @@ export async function getOperatorPerformanceAction(period: PerformancePeriod = '
         });
     }
     
-    const activeOpCount = operators && operators.length > 0 ? operators.length : 1;
+    const activeOps = operators ? operators.filter(o => o.status === 'active') : [];
+    const activeOpCount = activeOps.length > 0 ? activeOps.length : 1;
     const avgTasks = globalTotalTasks / activeOpCount;
     const avgHours = globalTotalHours / activeOpCount;
     const avgRevenue = globalTotalRevenue / activeOpCount;
     
-    const performanceList = Object.values(stats).map(s => {
+    const performanceList = Object.values(stats)
+        .filter(s => s.status === 'active' || s.total_tasks > 0)
+        .map(s => {
         const roundedHours = Math.round(s.total_hours * 10) / 10;
         const revenuePerHour = roundedHours > 0 ? Math.round(s.total_revenue / roundedHours) : 0;
         const avgTicket = s.total_tasks > 0 ? Math.round(s.total_revenue / s.total_tasks) : 0;
@@ -401,7 +414,9 @@ export async function getOperatorPerformanceAction(period: PerformancePeriod = '
         avgTasks: Math.round(avgTasks * 10) / 10,
         avgHours: Math.round(avgHours * 10) / 10,
         avgRevenue: Math.round(avgRevenue),
-        totalRevenue: Math.round(globalTotalRevenue)
+        totalRevenue: Math.round(globalTotalRevenue),
+        inProgressRevenue: Math.round(inProgressRevenue),
+        inProgressTasks
     };
 }
 

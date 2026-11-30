@@ -930,9 +930,15 @@ export default function ProductionPage() {
                                                 </div>
                                             </div>
                                             <div className="text-left lg:text-right">
-                                                <p className="text-[11px] uppercase font-bold text-gray-500">Producción Total / Media del Taller</p>
+                                                <p className="text-[11px] uppercase font-bold text-gray-500">Producción Terminada / En Proceso</p>
                                                 <p className="text-lg font-bold text-brand-charcoal tabular-nums">
-                                                    ${Number(performanceData.totalRevenue || 0).toLocaleString('es-CL')} · {performanceData.avgHours} hrs / {performanceData.avgTasks} tareas
+                                                    ${Number(performanceData.totalRevenue || 0).toLocaleString('es-CL')}
+                                                    <span className="text-sm font-medium text-amber-700 ml-2">
+                                                        + ${Number(performanceData.inProgressRevenue || 0).toLocaleString('es-CL')} en taller ({performanceData.inProgressTasks || 0})
+                                                    </span>
+                                                </p>
+                                                <p className="text-xs text-gray-500 tabular-nums">
+                                                    Total período: ${(Number(performanceData.totalRevenue || 0) + Number(performanceData.inProgressRevenue || 0)).toLocaleString('es-CL')} · Media: {performanceData.avgHours} hrs / {performanceData.avgTasks} tareas
                                                 </p>
                                             </div>
                                         </div>
@@ -947,7 +953,14 @@ export default function ProductionPage() {
                                                     }`} />
                                                     
                                                     <div className="flex justify-between items-start mb-4">
-                                                        <h4 className="font-bold text-brand-charcoal">{op.name}</h4>
+                                                        <div className="flex items-center gap-2 min-w-0">
+                                                            <h4 className="font-bold text-brand-charcoal truncate">{op.name}</h4>
+                                                            {op.status !== 'active' && (
+                                                                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 shrink-0">
+                                                                    Inactiva
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                         <span className={`text-xs font-bold px-2 py-1 rounded-full ${
                                                             op.performance_index > 0 ? 'bg-emerald-50 text-emerald-700' :
                                                             op.performance_index < 0 ? 'bg-red-50 text-red-700' :
