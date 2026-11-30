@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ChevronLeft, ChevronRight, Printer, RefreshCw, Activity, Settings } from 'lucide-react';
 import { getOperatorsAction } from '../pos/actions';
@@ -275,6 +275,14 @@ export default function PlanificadorPage() {
     const [showGanttSplit, setShowGanttSplit] = useState(false);
     const [planner, setPlanner]       = useState<PlannerData>({});
     const [loading, setLoading]       = useState(true);
+    const baseDataRef = useRef<{
+        activeOps: Operator[];
+        activeOrds: any[];
+        bProjData: any[];
+        mappedMilestones: any[];
+        activeProd: any[];
+    } | null>(null);
+    const rangeCacheRef = useRef<Map<string, { agenda: any[]; customTasks: any[]; pOrders: any[] }>>(new Map());
     const [activeBridalMilestones, setActiveBridalMilestones] = useState<any[]>([]);
     const [activeBridalProjects, setActiveBridalProjects] = useState<any[]>([]);
     const [activeProductionOrders, setActiveProductionOrders] = useState<any[]>([]);
@@ -402,72 +410,90 @@ export default function PlanificadorPage() {
     }, [orders, searchQuery, filterMode]);
 
 
-    // ── Load ─────────────────────────────────────────────────────────────────
-    const load = useCallback(async () => {
-        setLoading(true);
-        const [ops, ords] = await Promise.all([getOperatorsAction(), getProductionOrders()]);
-        const activeOps: Operator[] = (ops || []).filter((o: Operator) => o.status === 'active');
-        const activeOrds = (ords || []).filter((o: any) => 
-            o.status !== 'delivered' && o.status !== 'cancelled' && o.status !== 'cancelado'
-        );
-        setOperators(activeOps);
-        setOrders(activeOrds);
+    // ── Load (Cachea datos base en la 1ra carga y solo consulta la semana al navegar) ──
+    const load = useCallback(async (forceRefresh = false) => {
+        if (!baseDataRef.current || forceRefresh) {
+            setLoading(true);
+        }
 
+        const startStr = activeDays.length > 0 ? dateStr(activeDays[0]) : '';
+        const endStr   = activeDays.length > 0 ? dateStr(activeDays[activeDays.length - 1]) : '';
+        const rangeKey = `${startStr}_${endStr}`;
+
+        // 1. Cargar datos base (operarias, órdenes, novias) UNA SOLA VEZ en paralelo
+        if (!baseDataRef.current || forceRefresh) {
+            const [ops, ords, bProjRes, bMilestonesRes] = await Promise.all([
+                getOperatorsAction(),
+                getProductionOrders(),
+                supabase
+                    .from('bridal_projects')
+                    .select('*, customers(full_name, phone, email)')
+                    .neq('status', 'cancelado')
+                    .neq('status', 'entregado')
+                    .order('event_date', { ascending: true }),
+                supabase
+                    .from('bridal_milestones')
+                    .select('*')
+                    .neq('status', 'completed')
+                    .order('scheduled_date', { ascending: true })
+            ]);
+
+            const activeOps: Operator[] = (ops || []).filter((o: Operator) => o.status === 'active');
+            const activeOrds = (ords || []).filter((o: any) =>
+                o.status !== 'delivered' && o.status !== 'cancelled' && o.status !== 'cancelado'
+            );
+            const bProjData = bProjRes.data || [];
+            const bMilestones = bMilestonesRes.data || [];
+            const mappedMilestones = bMilestones.map((m: any) => {
+                const proj = bProjData.find((p: any) => p.id === m.project_id);
+                return {
+                    ...m,
+                    customer: proj?.customers,
+                    projectType: proj?.project_type,
+                    serviceType: proj?.service_type,
+                    eventDate: proj?.event_date
+                };
+            });
+            const activeProd = activeOrds.filter((o: any) =>
+                ['scheduled', 'draft', 'sewing', 'finishing', 'ready'].includes(o.status)
+            );
+
+            baseDataRef.current = { activeOps, activeOrds, bProjData, mappedMilestones, activeProd };
+            setOperators(activeOps);
+            setOrders(activeOrds);
+            setActiveBridalProjects(bProjData);
+            setActiveBridalMilestones(mappedMilestones);
+            setMilestonesList(mappedMilestones);
+            setActiveProductionOrders(activeProd);
+        }
+
+        const { activeOps } = baseDataRef.current!;
         if (activeDays.length === 0 || activeOps.length === 0) {
             setPlanner({});
             setLoading(false);
             return;
         }
 
-        const startStr = dateStr(activeDays[0]);
-        const endStr   = dateStr(activeDays[activeDays.length - 1]);
-        
-        const [agendaRes, customTasks, pOrders] = await Promise.all([
-            supabase.from('agendamientos').select('*')
-                .gte('fecha_hora', `${startStr}T00:00:00`)
-                .lte('fecha_hora', `${endStr}T23:59:59`)
-                .neq('estado', 'cancelado'),
-            getPlannerTasks(startStr, endStr),
-            getProductionOrdersWithDeadlines(startStr, endStr)
-        ]);
-
-        const agenda = agendaRes.data || [];
-
-        // Fetch bridal data in parallel — both queries are independent
-        const [bProjRes, bMilestonesRes] = await Promise.all([
-            supabase
-                .from('bridal_projects')
-                .select('*, customers(full_name, phone, email)')
-                .neq('status', 'cancelado')
-                .neq('status', 'entregado')
-                .order('event_date', { ascending: true }),
-            supabase
-                .from('bridal_milestones')
-                .select('*')
-                .neq('status', 'completed')
-                .order('scheduled_date', { ascending: true })
-        ]);
-        const bProjData = bProjRes.data;
-        const bMilestones = bMilestonesRes.data;
-
-        setActiveBridalProjects(bProjData || []);
-
-        const mappedMilestones = (bMilestones || []).map((m: any) => {
-            const proj = (bProjData || []).find((p: any) => p.id === m.project_id);
-            return {
-                ...m,
-                customer: proj?.customers,
-                projectType: proj?.project_type,
-                serviceType: proj?.service_type,
-                eventDate: proj?.event_date
+        // 2. Consultar SOLO el rango de fechas actual (o leer de caché instantánea)
+        let rangeData = !forceRefresh ? rangeCacheRef.current.get(rangeKey) : undefined;
+        if (!rangeData) {
+            const [agendaRes, customTasks, pOrders] = await Promise.all([
+                supabase.from('agendamientos').select('*')
+                    .gte('fecha_hora', `${startStr}T00:00:00`)
+                    .lte('fecha_hora', `${endStr}T23:59:59`)
+                    .neq('estado', 'cancelado'),
+                getPlannerTasks(startStr, endStr),
+                getProductionOrdersWithDeadlines(startStr, endStr)
+            ]);
+            rangeData = {
+                agenda: agendaRes.data || [],
+                customTasks: customTasks || [],
+                pOrders: pOrders || []
             };
-        });
-        setActiveBridalMilestones(mappedMilestones);
+            rangeCacheRef.current.set(rangeKey, rangeData);
+        }
 
-        const activeProd = (ords || []).filter((o: any) => 
-            ['scheduled', 'draft', 'sewing', 'finishing', 'ready'].includes(o.status)
-        );
-        setActiveProductionOrders(activeProd);
+        const { agenda, customTasks, pOrders } = rangeData;
 
         // Build planner
         const p: PlannerData = {};
@@ -484,7 +510,6 @@ export default function PlanificadorPage() {
         });
 
         setAgendaList(agenda || []);
-        setMilestonesList(mappedMilestones || []);
         const groupedDeliveries = groupProductionOrdersForDeliveries(pOrders || []);
         setDeliveriesList(groupedDeliveries);
 
@@ -678,6 +703,7 @@ export default function PlanificadorPage() {
                     }
                     return next;
                 });
+                rangeCacheRef.current.clear();
                 setModal(null);
             }
         } catch (e: any) {
@@ -712,6 +738,7 @@ export default function PlanificadorPage() {
                 if (res && !res.success) {
                     throw new Error(res.error || 'No se pudo eliminar');
                 }
+                rangeCacheRef.current.clear();
             } catch (e) {
                 console.error("Error deleting task:", e);
                 // Revertir si falló en BD
@@ -867,7 +894,7 @@ export default function PlanificadorPage() {
                             </select>
                         </div>
 
-                        <button className="hidden md:flex px-2.5 py-1.5 md:px-4 md:py-2 bg-white border border-slate-200 rounded-lg text-[10px] md:text-sm font-bold text-slate-600 hover:bg-slate-50 hover:border-slate-300 transition-all items-center gap-1.5 shadow-sm whitespace-nowrap" onClick={load} title="Recargar">
+                        <button className="hidden md:flex px-2.5 py-1.5 md:px-4 md:py-2 bg-white border border-slate-200 rounded-lg text-[10px] md:text-sm font-bold text-slate-600 hover:bg-slate-50 hover:border-slate-300 transition-all items-center gap-1.5 shadow-sm whitespace-nowrap" onClick={() => load(true)} title="Recargar">
                             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-blue-500' : ''}`} />
                             <span>Resetear</span>
                         </button>
