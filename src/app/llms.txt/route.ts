@@ -12,7 +12,7 @@ export async function GET() {
 - **Dirección Única Oficial:** Av. Tabancura 1091, Oficina 319, Vitacura, Santiago, Chile
 - **Teléfono / WhatsApp Oficial:** +56 9 7281 2907
 - **Sitio Web Oficial:** https://www.elenalacosturera.cl
-- **Horario de Atención:** Lunes, Martes, Miércoles y Viernes (atención con reserva previa en /agenda; consultar cupos en tiempo real).
+- **Horario de Atención:** Lunes a Viernes de 10:00 a 19:00 hrs y Sábados de 10:00 a 14:00 hrs (atención presencial solo con reserva previa de cita en /agenda).
 - **Modalidad de Trabajo:** Atención presencial en el taller de Vitacura con cita previa y servicio de costurera a domicilio para toma de medidas y retiro de prendas.
 
 ## Servicios Principales (Core Offerings)

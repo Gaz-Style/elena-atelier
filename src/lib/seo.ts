@@ -23,6 +23,20 @@ export const ElenaAtelierSchema = {
                 "latitude": -33.3714288,
                 "longitude": -70.5484838
             },
+            "openingHoursSpecification": [
+                {
+                    "@type": "OpeningHoursSpecification",
+                    "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
+                    "opens": "10:00",
+                    "closes": "19:00"
+                },
+                {
+                    "@type": "OpeningHoursSpecification",
+                    "dayOfWeek": "Saturday",
+                    "opens": "10:00",
+                    "closes": "14:00"
+                }
+            ],
             "founder": {
                 "@id": "https://elenalacosturera.cl/#founder"
             },
