@@ -287,6 +287,8 @@ export default function PlanificadorPage() {
     const [activeBridalProjects, setActiveBridalProjects] = useState<any[]>([]);
     const [activeProductionOrders, setActiveProductionOrders] = useState<any[]>([]);
     const [previewMode, setPreviewMode] = useState(true);
+    const [draggedPlannerTask, setDraggedPlannerTask] = useState<{ task: Task; fromOpId: string; fromDay: string } | null>(null);
+    const [dragOverSlot, setDragOverSlot] = useState<{ opId: string; day: string; hour: number } | null>(null);
     const [viewMode, setViewMode]     = useState<'day'|'week'|'month'|'year'>('week');
     const [anchor, setAnchor]         = useState(new Date());
     const [workshopStart, setWorkshopStart] = useState('09:00');
@@ -614,6 +616,103 @@ export default function PlanificadorPage() {
         setMOpId(opId); setMDay(day); setMOrderId(task.orderId || '');
         setDropdownOpen(false); setSearchQuery(''); setFilterMode('all');
         setModal({ opId, day, task });
+    }
+
+    async function handleDropPlannerTask(targetOpId: string, targetDay: string, targetHour: number) {
+        const currentDrag = draggedPlannerTask;
+        setDraggedPlannerTask(null);
+        setDragOverSlot(null);
+        if (!currentDrag) return;
+
+        const { task, fromOpId, fromDay } = currentDrag;
+        if (fromOpId === targetOpId && fromDay === targetDay && (task.startHour || 9) === targetHour) {
+            return;
+        }
+
+        const duration = task.durationHours || 1;
+        const movedTask: Task = {
+            ...task,
+            startHour: targetHour,
+            sortValue: targetHour * 60,
+        };
+
+        // Actualización optimista inmediata
+        const previousPlanner = planner;
+        setPlanner(prev => {
+            const next: PlannerData = { ...prev };
+            if (next[fromOpId]?.[fromDay]) {
+                next[fromOpId] = {
+                    ...next[fromOpId],
+                    [fromDay]: {
+                        ...next[fromOpId][fromDay],
+                        tasks: next[fromOpId][fromDay].tasks.filter(t => t.id !== task.id)
+                    }
+                };
+            }
+            if (next[targetOpId]?.[targetDay]) {
+                const filtered = next[targetOpId][targetDay].tasks.filter(t => t.id !== task.id);
+                const merged = adjustOverlappingProductionTasks([...filtered, movedTask]);
+                merged.sort((a, b) => {
+                    const valA = a.sortValue ?? 9999;
+                    const valB = b.sortValue ?? 9999;
+                    if (valA !== valB) return valA - valB;
+                    const priority: Record<TaskType, number> = { costura: 1, bloqueo: 2, entrega: 3, cita: 4 };
+                    return (priority[a.type] ?? 5) - (priority[b.type] ?? 5) || a.label.localeCompare(b.label);
+                });
+                next[targetOpId] = {
+                    ...next[targetOpId],
+                    [targetDay]: {
+                        ...next[targetOpId][targetDay],
+                        blocked: false,
+                        tasks: merged
+                    }
+                };
+            }
+            return next;
+        });
+
+        try {
+            const res = await savePlannerTask({
+                id: task.id && task.id.includes('-') ? task.id : undefined,
+                type: task.type,
+                date: targetDay,
+                startHour: targetHour,
+                durationHours: duration,
+                operatorId: targetOpId,
+                orderId: task.orderId || undefined,
+                label: task.label,
+                time: task.time || `${duration}h`,
+            });
+
+            if (!res.success || !res.data) {
+                setPlanner(previousPlanner);
+                alert(res.error || 'No se pudo mover el bloque en el planificador.');
+                return;
+            }
+
+            rangeCacheRef.current.clear();
+            const savedId = res.data.id;
+            if (savedId && savedId !== task.id) {
+                setPlanner(prev => {
+                    const next: PlannerData = { ...prev };
+                    if (next[targetOpId]?.[targetDay]) {
+                        next[targetOpId] = {
+                            ...next[targetOpId],
+                            [targetDay]: {
+                                ...next[targetOpId][targetDay],
+                                tasks: next[targetOpId][targetDay].tasks.map(t =>
+                                    t.id === task.id ? { ...t, id: savedId } : t
+                                )
+                            }
+                        };
+                    }
+                    return next;
+                });
+            }
+        } catch (err) {
+            console.error('Error moving planner task:', err);
+            setPlanner(previousPlanner);
+        }
     }
     async function saveTask() {
         if (!modal || !mLabel.trim()) return;
@@ -1044,14 +1143,61 @@ export default function PlanificadorPage() {
                                                     return (
                                                         <td key={op.id} className="p-3 align-top border-r border-slate-100 hover:bg-slate-50/50 transition-colors min-h-[120px] relative">
                                                             
-                                                            <div className="relative w-full" style={{ height: `${dayHoursArray.length * 40}px` }}>
+                                                            <div
+                                                                className="relative w-full"
+                                                                style={{ height: `${dayHoursArray.length * 40}px` }}
+                                                                onDragOver={(e) => {
+                                                                    if (!draggedPlannerTask || dayHoursArray.length === 0) return;
+                                                                    e.preventDefault();
+                                                                    e.dataTransfer.dropEffect = 'move';
+                                                                    const rect = e.currentTarget.getBoundingClientRect();
+                                                                    const slotIdx = Math.min(
+                                                                        dayHoursArray.length - 1,
+                                                                        Math.max(0, Math.floor((e.clientY - rect.top) / 40))
+                                                                    );
+                                                                    const targetHour = dayHoursArray[slotIdx];
+                                                                    if (
+                                                                        !dragOverSlot ||
+                                                                        dragOverSlot.opId !== op.id ||
+                                                                        dragOverSlot.day !== ds ||
+                                                                        dragOverSlot.hour !== targetHour
+                                                                    ) {
+                                                                        setDragOverSlot({ opId: op.id, day: ds, hour: targetHour });
+                                                                    }
+                                                                }}
+                                                                onDragLeave={(e) => {
+                                                                    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                                                                        setDragOverSlot(null);
+                                                                    }
+                                                                }}
+                                                                onDrop={(e) => {
+                                                                    if (!draggedPlannerTask || dayHoursArray.length === 0) return;
+                                                                    e.preventDefault();
+                                                                    const rect = e.currentTarget.getBoundingClientRect();
+                                                                    const slotIdx = Math.min(
+                                                                        dayHoursArray.length - 1,
+                                                                        Math.max(0, Math.floor((e.clientY - rect.top) / 40))
+                                                                    );
+                                                                    handleDropPlannerTask(op.id, ds, dayHoursArray[slotIdx]);
+                                                                }}
+                                                            >
                                                                 {/* Grid Lines */}
                                                                 {dayHoursArray.map((hour, i) => {
                                                                     const isOvertime = hour > 18;
+                                                                    const isDropTarget =
+                                                                        dragOverSlot?.opId === op.id &&
+                                                                        dragOverSlot?.day === ds &&
+                                                                        dragOverSlot?.hour === hour;
                                                                     return (
                                                                         <div 
                                                                             key={hour} 
-                                                                            className={`absolute w-full border-t border-slate-100/70 ${isOvertime ? 'bg-rose-50/30' : ''}`}
+                                                                            className={`absolute w-full border-t border-slate-100/70 transition-colors ${
+                                                                                isDropTarget
+                                                                                    ? 'bg-amber-100/80 ring-1 ring-inset ring-amber-400 z-[5]'
+                                                                                    : isOvertime
+                                                                                    ? 'bg-rose-50/30'
+                                                                                    : ''
+                                                                            }`}
                                                                             style={{ top: `${i * 40}px`, height: '40px', left: 0, right: 0 }}
                                                                         />
                                                                     );
@@ -1101,7 +1247,19 @@ export default function PlanificadorPage() {
                                                                                 return (
                                                                                     <div
                                                                                         key={task.id}
-                                                                                        className={`absolute rounded-lg border shadow-sm flex overflow-hidden bg-opacity-90 ${!previewMode ? 'cursor-pointer hover:shadow-md hover:z-20 transition-all group/task' : ''} ${isShort ? 'flex-row items-center px-2 py-1 gap-1.5' : 'flex-col p-2.5'}`}
+                                                                                        draggable
+                                                                                        onDragStart={(e) => {
+                                                                                            e.dataTransfer.effectAllowed = 'move';
+                                                                                            e.dataTransfer.setData('text/plain', task.id);
+                                                                                            setDraggedPlannerTask({ task, fromOpId: op.id, fromDay: ds });
+                                                                                        }}
+                                                                                        onDragEnd={() => {
+                                                                                            setDraggedPlannerTask(null);
+                                                                                            setDragOverSlot(null);
+                                                                                        }}
+                                                                                        className={`absolute rounded-lg border shadow-sm flex overflow-hidden bg-opacity-90 cursor-grab active:cursor-grabbing ${
+                                                                                            draggedPlannerTask?.task.id === task.id ? 'opacity-40' : ''
+                                                                                        } ${!previewMode ? 'hover:shadow-md hover:z-20 transition-all group/task' : 'hover:shadow-md transition-shadow'} ${isShort ? 'flex-row items-center px-2 py-1 gap-1.5' : 'flex-col p-2.5'}`}
                                                                                         style={{ 
                                                                                             top: `${top + 1}px`,
                                                                                             height: `${height - 2}px`,
