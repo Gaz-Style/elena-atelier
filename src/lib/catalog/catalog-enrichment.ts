@@ -160,6 +160,16 @@ const RANGE_RULES: RangeRule[] = [
       { label: 'Corsé estructurado / pedrería', price: 35000, extra_minutes: 60 },
     ],
   },
+  {
+    match: /recogido de cola|bustle/i,
+    price_max: 36000,
+    price_type: 'range',
+    variants: [
+      { label: 'Bustle simple (1 punto / botón oculto)', price: 8000, extra_minutes: 0 },
+      { label: 'Bustle multipunto (3 a 5 puntos)', price: 22000, extra_minutes: 30 },
+      { label: 'Cola amplia / múltiples capas o tul', price: 36000, extra_minutes: 60 },
+    ],
+  },
 ];
 
 export function enrichCatalogItem(raw: any): UnifiedCatalogItem {
