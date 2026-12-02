@@ -442,10 +442,18 @@ export default function LiveChatPage() {
                                     const showDateSeparator = !prevMsg || 
                                         new Date(msg.created_at).toDateString() !== new Date(prevMsg.created_at).toDateString();
 
-                                    // Detect image messages: type='image' and media_url is a Meta numeric ID
+                                    // Detect image & audio messages
                                     const isImageMsg = msg.message_type === 'image' && msg.media_url && /^\d+$/.test(msg.media_url);
-                                    // Clean Gemini analysis caption - filter out errors and partial/broken responses
+                                    const isAudioMsg = msg.message_type === 'audio';
+                                    // Clean Gemini analysis / audio transcription caption
                                     const rawContent = msg.content || '';
+                                    const audioTranscript = isAudioMsg
+                                        ? rawContent
+                                            .replace(/^\[EL USUARIO ENVIÓ UN AUDIO\.\s*Transcripción:\s*/i, '')
+                                            .replace(/^\[EL USUARIO ENVIÓ UN(A)? (FOTO|AUDIO)\. Error del sistema[^\]]*\]/i, '')
+                                            .replace(/\]$/, '')
+                                            .trim()
+                                        : '';
                                     let imageCaption = rawContent
                                         .replace(/^\[EL USUARIO ENVIÓ UNA FOTO\. Análisis visual: /i, '')
                                         .replace(/^\[EL USUARIO ENVIÓ UNA FOTO\. Análisis de la imagen: /i, '')
@@ -518,10 +526,41 @@ export default function LiveChatPage() {
                                                                 {new Date(msg.created_at).toLocaleTimeString('es-CL', {hour: '2-digit', minute:'2-digit'})}
                                                             </div>
                                                         </div>
+                                                    ) : isAudioMsg ? (
+                                                        /* ── AUDIO + TRANSCRIPCIÓN ── */
+                                                        <div className="space-y-1.5 pb-4 min-w-[210px]">
+                                                            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800">
+                                                                <span>🎤 Audio de WhatsApp</span>
+                                                            </div>
+                                                            {msg.media_url && /^\d+$/.test(msg.media_url) && (
+                                                                <audio
+                                                                    controls
+                                                                    preload="none"
+                                                                    src={`/api/admin/media/${msg.media_url}`}
+                                                                    className="w-full max-w-[260px] h-9"
+                                                                />
+                                                            )}
+                                                            {audioTranscript ? (
+                                                                <p className="text-[13px] text-[#111111] leading-[18px] whitespace-pre-wrap break-words bg-black/[0.04] rounded-md px-2 py-1.5">
+                                                                    <span className="font-semibold text-[11px] text-gray-600 block mb-0.5">Transcripción:</span>
+                                                                    {audioTranscript}
+                                                                </p>
+                                                            ) : (
+                                                                <p className="text-[12px] text-gray-500 italic">
+                                                                    Audio sin transcripción de texto disponible.
+                                                                </p>
+                                                            )}
+                                                            <div className={`absolute bottom-1 right-2 text-[11px] flex items-center gap-1 ${
+                                                                isCustomer ? 'text-gray-500' : 'text-[#667781]'
+                                                            }`}>
+                                                                {new Date(msg.created_at).toLocaleTimeString('es-CL', {hour: '2-digit', minute:'2-digit'})}
+                                                                {!isCustomer && <span className="text-[#53bdeb]">✓✓</span>}
+                                                            </div>
+                                                        </div>
                                                     ) : (
                                                         /* ── TEXTO ── */
                                                         <>
-                                                            <p className="text-[14.2px] text-[#111111] leading-[19px] whitespace-pre-wrap pb-2 break-all overflow-hidden">
+                                                            <p className="text-[14.2px] text-[#111111] leading-[19px] whitespace-pre-wrap pb-2 break-words overflow-hidden">
                                                                 {msg.content}
                                                                 <span className="inline-block w-[65px] h-[1px]"></span>
                                                             </p>
