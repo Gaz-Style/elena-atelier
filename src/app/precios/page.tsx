@@ -2,22 +2,23 @@ import { Metadata } from 'next';
 import CatalogoClient from '@/app/costuras/catalogo-completo/CatalogoClient';
 
 export const metadata: Metadata = {
-    title: "Lista de Precios de Arreglos de Ropa en Chile 2026 | Elena Atelier",
-    description: "Lista oficial de precios y tarifas para arreglos de ropa, bastas de jeans, entalles, composturas y sastrería fina en Santiago de Chile. Tarifas desde $8.000 con retiro a domicilio o en taller Vitacura.",
+    title: "Lista de Precios de Costuras, Arreglos y Sastrería en Chile 2026 | Elena Atelier",
+    description: "Lista oficial de precios de costuras, arreglos de ropa y sastrería fina en Chile 2026. Tarifas transparentes desde $8.000 con retiro a domicilio en Vitacura, Las Condes y Lo Barnechea.",
     keywords: [
         "lista de precios de arreglos de ropa en chile",
+        "lista de precios de costuras en chile 2026",
         "precios arreglos de ropa santiago",
         "precios costurera vitacura",
         "cuanto cuesta una basta de pantalon chile",
         "precio arreglo de cierres chile",
         "entalle vestidos fiesta precio",
         "costurera a domicilio las condes precios",
-        "sastreria precios chile"
+        "sastrería precios"
     ],
     openGraph: {
-        title: "Lista de Precios de Arreglos de Ropa en Chile 2026 | Elena Atelier",
+        title: "Lista de Precios de Costuras, Arreglos y Sastrería en Chile 2026 | Elena Atelier",
         description: "Tarifas transparentes con 141+ arreglos de alta sastrería y composturas en Santiago. Retiro a domicilio en Vitacura, Las Condes y Lo Barnechea.",
-        images: ['/og-image.jpg'],
+        images: ['/hero_seamstress_taller.png'],
         url: 'https://www.elenalacosturera.cl/precios',
         locale: 'es_CL',
         type: 'website',
@@ -35,7 +36,7 @@ const jsonLdPrecios = {
         "@type": "LocalBusiness",
         "name": "Elena Atelier - Alta Costura & Sastrería",
         "image": "https://www.elenalacosturera.cl/hero_seamstress_taller.png",
-        "telephone": "+56972812907",
+        "telephone": "+56937667709",
         "address": {
             "@type": "PostalAddress",
             "streetAddress": "Av. Tabancura 1091, Oficina 319",

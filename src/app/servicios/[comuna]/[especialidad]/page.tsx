@@ -30,7 +30,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         openGraph: {
             title,
             description,
-            images: ['/og-image.jpg'],
+            images: ['/hero_seamstress_taller.png'],
         },
     };
 }

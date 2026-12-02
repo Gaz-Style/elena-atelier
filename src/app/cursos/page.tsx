@@ -4,9 +4,14 @@ import Link from 'next/link';
 import { Check, Clock, Users, Award, ChevronRight, Sparkles, Star } from 'lucide-react';
 
 export const metadata = {
-    title: 'Cursos de Costura en Vitacura | Elena Atelier',
-    description: 'Aprende alta costura y sastrería a medida en el atelier más exclusivo de Santiago. Cursos presenciales en Vitacura: desde principiantes hasta patronaje avanzado y costura a máquina.',
-    keywords: 'cursos costura vitacura, cursos sastrería santiago, aprender coser santiago, alta costura chile',
+    title: 'Curso de Costura y Confección en Vitacura | Clases Presenciales | Elena Atelier',
+    description: 'Curso de costura y confección presencial en Vitacura, Santiago. Clases de costura en grupos reducidos desde cero hasta patronaje y alta costura con materiales incluidos.',
+    keywords: 'curso de costura y confección, clases costura, cursos costura vitacura, cursos sastrería santiago, academia de costura, aprender coser santiago',
+    openGraph: {
+        title: 'Curso de Costura y Confección en Vitacura | Elena Atelier',
+        description: 'Aprende costura y confección en grupos reducidos en Av. Tabancura 1091, Vitacura. Desde iniciación hasta alta costura.',
+        images: ['/curso-confeccion.png'],
+    },
 };
 
 const COURSES = [

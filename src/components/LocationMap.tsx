@@ -47,8 +47,8 @@ export default function LocationMap({ comuna }: Props) {
                   <MapPin className="w-4 h-4 text-[#C17F5F] shrink-0 mt-0.5" />
                   <div>
                     <div className="font-bold text-white mb-0.5">Dirección</div>
-                    <div>Mall Casa Costanera - Av. Nueva Costanera 3900, Piso PB</div>
-                    <div className="text-white/50 text-[11px] sm:text-xs">7630000 Vitacura, Región Metropolitana</div>
+                    <div>Av. Tabancura 1091, Oficina 319</div>
+                    <div className="text-white/50 text-[11px] sm:text-xs">7650020 Vitacura, Región Metropolitana</div>
                   </div>
                 </div>
 
@@ -56,7 +56,7 @@ export default function LocationMap({ comuna }: Props) {
                   <Clock className="w-4 h-4 text-[#C17F5F] shrink-0 mt-0.5" />
                   <div>
                     <div className="font-bold text-white mb-0.5">Horario de Atención</div>
-                    <div>Lun - Vie: 10:00 - 21:00 hrs</div>
+                    <div>Lun - Vie: 10:00 - 19:00 hrs</div>
                     <div>Sáb: 10:00 - 14:00 hrs</div>
                   </div>
                 </div>
@@ -65,7 +65,7 @@ export default function LocationMap({ comuna }: Props) {
                   <Phone className="w-4 h-4 text-[#C17F5F] shrink-0 mt-0.5" />
                   <div>
                     <div className="font-bold text-white mb-0.5">Contacto Directo</div>
-                    <div>+56 9 7281 2907</div>
+                    <div>+56 9 3766 7709</div>
                   </div>
                 </div>
               </div>

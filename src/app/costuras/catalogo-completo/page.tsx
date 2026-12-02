@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     openGraph: {
         title: "Catálogo Completo de Arreglos de Ropa & Sastrería | Elena Atelier",
         description: "Inventario técnico oficial con 141+ arreglos de alta sastrería a domicilio en Vitacura, Las Condes, Lo Barnechea y La Dehesa.",
-        images: ['/og-image.jpg'],
+        images: ['/hero_seamstress_taller.png'],
     },
 };
 
@@ -31,7 +31,7 @@ const jsonLdData = {
         "@type": "LocalBusiness",
         "name": "Elena Atelier",
         "image": "https://www.elenalacosturera.cl/hero_seamstress_taller.png",
-        "telephone": "+56972812907",
+        "telephone": "+56937667709",
         "address": {
             "@type": "PostalAddress",
             "addressLocality": "Vitacura",
