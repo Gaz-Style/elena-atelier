@@ -152,11 +152,7 @@ export default function LiveChatPage() {
     }, [selectedChat?.id]);
 
     useEffect(() => {
-        if (selectedChat?.id && selectedChat?.session_status !== 'bot') {
-            startAutoRevert(selectedChat.id);
-        } else {
-            clearAutoRevert();
-        }
+        clearAutoRevert();
         return () => {
             clearAutoRevert();
         };
@@ -213,8 +209,6 @@ export default function LiveChatPage() {
         if (selectedChat.session_status === 'bot') {
             setSelectedChat({ ...selectedChat, session_status: 'human_handoff' });
             loadChats();
-        } else {
-            startAutoRevert(selectedChat.id);
         }
     };
 
