@@ -11,6 +11,7 @@ const COURSES = [
     { id: 'arreglos', name: 'Arreglos & Sastrería', price: 65000, originalPrice: 80000, level: 'Intermedio' },
     { id: 'patronaje', name: 'Patronaje & Diseño', price: 120000, originalPrice: null, level: 'Avanzado' },
     { id: 'pack', name: 'Pack Formación Completa', price: 699999, originalPrice: 1146000, level: 'Todos los niveles' },
+    { id: 'asesoria', name: 'Asesoría Personalizada (1 hora)', price: 55000, originalPrice: null, level: 'Todos los niveles' },
 ];
 
 const LEVELS = [

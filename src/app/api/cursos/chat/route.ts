@@ -15,6 +15,7 @@ const COURSES_INFO = {
     arreglos: { name: 'Arreglos & Sastrería', price: 65000, originalPrice: 80000, level: 'Intermedio', duration: '2 sesiones de 2 horas', includes: 'Materiales incluidos' },
     patronaje: { name: 'Patronaje & Diseño', price: 120000, originalPrice: null, level: 'Avanzado', duration: '4 sesiones de 2 horas', includes: 'Materiales incluidos' },
     pack: { name: 'Pack Formación Completa', price: 699999, originalPrice: 1146000, level: 'Todos los niveles', duration: '12 meses de acceso', includes: 'Todos los cursos + materiales' },
+    asesoria: { name: 'Asesoría Personalizada (1 hora)', price: 55000, originalPrice: null, level: 'Todos los niveles', duration: '1 hora cronológica (1 a 1)', includes: 'Uso de máquinas e insumos básicos (no incluye telas, debe traer su propio proyecto)' },
 };
 
 export async function POST(request: Request) {

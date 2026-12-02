@@ -131,6 +131,28 @@ const COURSES = [
         schedules: ['Horarios a elegir según disponibilidad'],
         featured: true,
     },
+    {
+        id: 'asesoria',
+        title: 'Asesoría Personalizada',
+        subtitle: 'Sesión 1 a 1 para tu propio proyecto',
+        level: 'Todos los niveles',
+        levelColor: 'text-sky-400 bg-sky-400/10 border-sky-400/20',
+        price: 55000,
+        promoPrice: null,
+        duration: '1 hora cronológica',
+        groupSize: 'Sesión individual 1 a 1',
+        image: '/hero_seamstress_taller.png',
+        badge: 'Agenda Abierta',
+        description: 'Trae tu propio proyecto o duda puntual (moldes, calce, máquina o terminaciones) y trabaja mano a mano con una especialista.',
+        includes: [
+            'Atención exclusiva 1 a 1 con modista',
+            'Uso de máquinas del atelier e insumos básicos',
+            'Guía en calce, moldes o terminaciones',
+            'No incluye telas (trae tu proyecto)',
+        ],
+        ideal: 'Ideal si estás atascada en una prenda, quieres ajustar un molde propio o resolver una duda técnica puntual.',
+        schedules: ['Horarios a coordinar según disponibilidad'],
+    },
 ];
 
 function formatCLP(amount: number) {
@@ -183,7 +205,7 @@ export default function CursosPage() {
                     {[
                         { label: 'Años impartiendo cursos', value: '4+' },
                         { label: 'Alumnas formadas', value: '500+' },
-                        { label: 'Cursos disponibles', value: '5' },
+                        { label: 'Cursos disponibles', value: '6' },
                         { label: 'Materiales incluidos', value: '100%' },
                     ].map(item => (
                         <div key={item.label} className="space-y-1">
