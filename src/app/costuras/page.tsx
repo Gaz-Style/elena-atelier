@@ -7,7 +7,7 @@ export const metadata: Metadata = {
     openGraph: {
         title: "Arreglos de Ropa y Sastrería a Domicilio | Precios 2026 | ELENA",
         description: "Catálogo completo con más de 150 arreglos y precios transparentes. Expertos en sastrería premium. Retiro a domicilio sector oriente.",
-        images: ['/og-image.jpg'],
+        images: ['/hero_seamstress_taller.png'],
     },
     alternates: {
         canonical: "https://www.elenalacosturera.cl/costuras"
@@ -22,7 +22,7 @@ export default function CosturasPage() {
         "image": "https://www.elenalacosturera.cl/hero_seamstress_taller.png",
         "@id": "https://www.elenalacosturera.cl/costuras#business",
         "url": "https://www.elenalacosturera.cl/costuras",
-        "telephone": "+56972812907",
+        "telephone": "+56937667709",
         "priceRange": "$$",
         "address": {
             "@type": "PostalAddress",
@@ -42,7 +42,7 @@ export default function CosturasPage() {
                 "@type": "OpeningHoursSpecification",
                 "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
                 "opens": "10:00",
-                "closes": "21:00"
+                "closes": "19:00"
             },
             {
                 "@type": "OpeningHoursSpecification",

@@ -89,31 +89,62 @@ export default function CosturasClient() {
             <div className="absolute top-[-10%] right-[-10%] w-[600px] h-[600px] rounded-full bg-[#C17F5F] mix-blend-screen filter blur-[160px] opacity-[0.04] pointer-events-none"></div>
             
             {/* HERO SECTION */}
-            <header className="relative min-h-[70vh] flex items-center justify-center pt-28 pb-4 px-6 overflow-hidden">
+            <header className="relative min-h-[60vh] sm:min-h-[68vh] flex items-center justify-center pt-24 pb-10 px-6 overflow-hidden">
                 <div className="absolute inset-0 z-0">
                     <Image src="/hero_seamstress_taller.png" alt="Taller de sastrería" fill priority className="object-cover object-[65%_center] sm:object-center scale-105 filter brightness-[0.45] contrast-[1.10]" />
                     <div className="absolute inset-0 bg-gradient-to-t from-[#0d0d0d] via-[#0d0d0d]/40 to-black/30 md:via-[#0d0d0d]/60" />
                 </div>
                 <div className="max-w-4xl mx-auto text-center relative z-10">
-                    <p className="inline-flex items-center gap-2 text-xs text-[#C17F5F] uppercase tracking-widest font-bold mb-8">
-                        <Truck className="w-3.5 h-3.5" /> Retiro y entrega a domicilio
+                    <p className="inline-flex items-center gap-2 text-xs text-[#C17F5F] uppercase tracking-widest font-bold mb-4 sm:mb-6">
+                        <MapPin className="w-3.5 h-3.5" /> Taller en Vitacura y Servicio a Domicilio
                     </p>
-                    <h1 className="font-serif text-4xl sm:text-5xl md:text-6xl text-white tracking-tight leading-tight font-extrabold max-w-3xl mx-auto mb-5">
-                        Sastrería y Arreglos a Domicilio
+                    <h1 className="font-serif text-3xl sm:text-5xl md:text-6xl text-white tracking-tight leading-tight font-extrabold max-w-3xl mx-auto mb-4">
+                        Arreglos de Ropa y Sastrería Fina
                     </h1>
-                    <p className="text-white/80 text-base md:text-lg max-w-2xl mx-auto leading-relaxed font-light mb-8">
-                        Recupera el calce perfecto de tus prendas sin salir de casa. Expertos en intervenciones técnicas manteniendo los acabados de fábrica.
+                    <p className="text-white/85 text-sm sm:text-base md:text-lg max-w-2xl mx-auto leading-relaxed font-light mb-6">
+                        Atención presencial con estacionamiento en Av. Tabancura 1091 (Of. 319) o retiro a domicilio en el sector oriente. Acabados de fábrica.
                     </p>
-                    <div className="flex flex-col sm:flex-row items-center justify-center gap-4 max-w-lg mx-auto">
-                        <TrackedLink href={getWhatsAppPhotoUrl()} target="_blank" eventAction="click_whatsapp" eventCategory="Lead" eventLabel="Hero_Consultar_Foto" className="w-full sm:w-1/2 bg-[#C17F5F] hover:bg-[#b05c4b] text-white px-6 py-4 text-xs font-bold uppercase tracking-widest transition-all rounded-sm flex items-center justify-center gap-2 shadow-lg shadow-[#C17F5F]/20 hover:scale-[1.02]">
+                    <div className="flex flex-col sm:flex-row items-center justify-center gap-3 max-w-lg mx-auto">
+                        <TrackedLink href={getWhatsAppPhotoUrl()} target="_blank" eventAction="click_whatsapp" eventCategory="Lead" eventLabel="Hero_Consultar_Foto" className="w-full sm:w-1/2 bg-[#C17F5F] hover:bg-[#b05c4b] text-white px-6 py-3.5 text-xs font-bold uppercase tracking-widest transition-all rounded-sm flex items-center justify-center gap-2 shadow-lg shadow-[#C17F5F]/20 hover:scale-[1.02]">
                             <Camera className="w-4 h-4" /> Consultar con Foto
                         </TrackedLink>
-                        <TrackedLink href={getWhatsAppUrl()} target="_blank" eventAction="click_whatsapp" eventCategory="Lead" eventLabel="Hero_Agendar_Cita" className="w-full sm:w-1/2 border border-[#C17F5F]/50 bg-black/40 hover:bg-[#C17F5F]/20 text-[#E29D7A] hover:text-white px-6 py-4 text-xs font-bold uppercase tracking-widest transition-all rounded-sm flex items-center justify-center gap-2 backdrop-blur-md hover:scale-[1.02] group">
+                        <TrackedLink href="/agenda?utm_source=web_costuras" eventAction="click_agenda" eventCategory="Lead" eventLabel="Hero_Agendar_Cita" className="w-full sm:w-1/2 border border-[#C17F5F]/60 bg-black/50 hover:bg-[#C17F5F]/20 text-[#E29D7A] hover:text-white px-6 py-3.5 text-xs font-bold uppercase tracking-widest transition-all rounded-sm flex items-center justify-center gap-2 backdrop-blur-md hover:scale-[1.02] group">
                             <CheckCircle2 className="w-4 h-4 text-[#C17F5F] group-hover:text-white transition-colors" /> Agendar Cita
                         </TrackedLink>
                     </div>
+                    <div className="pt-4 flex flex-wrap items-center justify-center gap-4 sm:gap-6 text-xs text-white/70 font-light">
+                        <span className="flex items-center gap-1.5">
+                            <MapPin className="w-3.5 h-3.5 text-[#C17F5F]" /> Av. Tabancura 1091, Of. 319
+                        </span>
+                        <span className="flex items-center gap-1.5">
+                            <Clock className="w-3.5 h-3.5 text-[#C17F5F]" /> Plazos rápidos según prenda
+                        </span>
+                        <span className="flex items-center gap-1.5">
+                            <UserCheck className="w-3.5 h-3.5 text-[#C17F5F]" /> Opción Costurera a Domicilio
+                        </span>
+                    </div>
                 </div>
             </header>
+
+            {/* FRANJA INMEDIATA DE PRECIOS ANCLA + CATÁLOGO */}
+            <section className="relative z-10 border-y border-[#C17F5F]/25 bg-[#141414]/95">
+                <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex flex-col lg:flex-row items-center justify-between gap-4">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 w-full lg:w-auto flex-1">
+                        {serviciosPrenda.map((srv) => (
+                            <div key={srv.titulo} className="bg-black/40 border border-white/10 rounded-sm px-3 py-2.5 text-center sm:text-left">
+                                <span className="block text-[10px] uppercase tracking-wider text-white/60 truncate">{srv.badge}</span>
+                                <span className="block text-sm font-bold text-[#E29D7A] mt-0.5">{srv.precio}</span>
+                            </div>
+                        ))}
+                    </div>
+                    <Link
+                        href="/costuras/catalogo-completo"
+                        className="w-full lg:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-sm bg-white/10 hover:bg-[#C17F5F] text-white text-xs font-bold uppercase tracking-widest transition-colors shrink-0 border border-white/15"
+                    >
+                        Ver Catálogo Completo <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                </div>
+            </section>
 
             <AnimatedTestimonials />
 
