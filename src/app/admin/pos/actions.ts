@@ -441,6 +441,15 @@ export async function sendOrderConfirmationEmailAction(payload: {
             cardBgUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAGUlEQVR4nO3BMQEAAADCoPVPbQ0PoAAAAAAAAAAA8F8bGgABxZqVdgAAAABJRU5ErkJggg==';
         }
 
+        const itemsSubtotal = finalItems.reduce((sum, it) => sum + Number(it.price || 0), 0);
+        const computedDiscount =
+            discountAmount && discountAmount > 0
+                ? discountAmount
+                : itemsSubtotal > originalTotal
+                ? itemsSubtotal - originalTotal
+                : 0;
+        const displaySubtotal = computedDiscount > 0 ? originalTotal + computedDiscount : originalTotal;
+
         const garmentsSectionHtml = `
             <div style="margin-bottom: 24px; text-align: left;">
               <table border="0" cellpadding="0" cellspacing="0" style="width: 100%; border-collapse: collapse; margin-bottom: 16px;">
@@ -460,6 +469,20 @@ export async function sendOrderConfirmationEmailAction(payload: {
                 `}).join('')}
               </table>
               <table border="0" cellpadding="0" cellspacing="0" style="width: 100%; border-collapse: collapse; margin-bottom: 16px;">
+                ${computedDiscount > 0 ? `
+                <tr>
+                  <td style="padding: 4px 0; text-align: left; font-size: 8px; font-weight: 600; color: #8A857D; letter-spacing: 2px; text-transform: uppercase; font-family: 'Inter', sans-serif;">Subtotal Prendas</td>
+                  <td style="padding: 4px 0; text-align: right; font-family: 'Playfair Display', Georgia, serif; font-size: 14px; font-weight: 300; color: #E5E0D8;">
+                    ${formatCurrency(displaySubtotal)}
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 4px 0; text-align: left; font-size: 8px; font-weight: 600; color: #E57373; letter-spacing: 2px; text-transform: uppercase; font-family: 'Inter', sans-serif;">Descuento Aplicado</td>
+                  <td style="padding: 4px 0; text-align: right; font-family: 'Playfair Display', Georgia, serif; font-size: 14px; font-weight: bold; color: #E57373;">
+                    -${formatCurrency(computedDiscount)}
+                  </td>
+                </tr>
+                ` : ''}
                 <tr>
                   <td style="padding: 4px 0; text-align: left; font-size: 8px; font-weight: 600; color: #8A857D; letter-spacing: 2px; text-transform: uppercase; font-family: 'Inter', sans-serif;">Total Orden</td>
                   <td style="padding: 4px 0; text-align: right; font-family: 'Playfair Display', Georgia, serif; font-size: 18px; font-weight: 300; color: #C17F5F;">
