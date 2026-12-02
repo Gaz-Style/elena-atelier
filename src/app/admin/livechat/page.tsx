@@ -151,8 +151,16 @@ export default function LiveChatPage() {
         return () => clearInterval(interval);
     }, [selectedChat?.id]);
 
+    const isPermanentHumanChat = (chat: any) =>
+        chat?.id === '02b1bfb9-9e2c-4afd-9002-85496cc70166' ||
+        String(chat?.phone_number || '').includes('982190108');
+
     useEffect(() => {
-        clearAutoRevert();
+        if (selectedChat?.id && selectedChat?.session_status !== 'bot' && !isPermanentHumanChat(selectedChat)) {
+            startAutoRevert(selectedChat.id);
+        } else {
+            clearAutoRevert();
+        }
         return () => {
             clearAutoRevert();
         };
@@ -209,6 +217,8 @@ export default function LiveChatPage() {
         if (selectedChat.session_status === 'bot') {
             setSelectedChat({ ...selectedChat, session_status: 'human_handoff' });
             loadChats();
+        } else if (!isPermanentHumanChat(selectedChat)) {
+            startAutoRevert(selectedChat.id);
         }
     };
 
