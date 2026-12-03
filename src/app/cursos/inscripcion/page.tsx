@@ -6,12 +6,87 @@ import Link from 'next/link';
 import { ArrowRight, ArrowLeft, Loader2, Send, CheckCircle2, User, Sparkles, Phone, ShieldCheck, MessageCircle, X } from 'lucide-react';
 
 const COURSES = [
-    { id: 'iniciacion', name: 'Iniciación a la Costura', price: 52500, originalPrice: 70000, level: 'Principiante', available: true },
-    { id: 'confeccion', name: 'Costura & Confección', price: 75000, originalPrice: 90000, level: 'Intermedio', available: true },
-    { id: 'asesoria', name: 'Asesoría Personalizada (1 hora)', price: 55000, originalPrice: null, level: 'Todos los niveles', available: true },
-    { id: 'arreglos', name: 'Arreglos & Sastrería', price: 65000, originalPrice: 80000, level: 'Intermedio', available: false },
-    { id: 'patronaje', name: 'Patronaje & Diseño', price: 120000, originalPrice: null, level: 'Avanzado', available: false },
-    { id: 'pack', name: 'Pack Formación Completa', price: 699999, originalPrice: 1146000, level: 'Todos los niveles', available: false },
+    {
+        id: 'iniciacion',
+        name: 'Iniciación a la Costura',
+        price: 52500,
+        originalPrice: 70000,
+        level: 'Principiante',
+        available: true,
+        duration: '2 sesiones · 4 horas totales',
+        sessions: [
+            'Clase 1 (2 h): Conoce tu máquina recta, llenado de carrete, enhebrado y ejercicios de motricidad.',
+            'Clase 2 (2 h): Proyecto práctico final — confección de tu estuche forrado con cierre.',
+        ],
+        includes: 'Materiales incluidos, Guía PDF del Atelier y uso de máquinas del taller (también puedes traer tu propia máquina).',
+        requirement: 'No requiere conocimientos previos. Es obligatorio cursar la Clase 1 antes de asistir a la Clase 2.',
+    },
+    {
+        id: 'confeccion',
+        name: 'Costura & Confección',
+        price: 75000,
+        originalPrice: 90000,
+        level: 'Intermedio',
+        available: true,
+        duration: '3 sesiones · 6 horas totales',
+        sessions: [
+            'Sesión 1 (2 h): Técnicas de corte profesional y lectura de patronaje básico a escala real.',
+            'Sesión 2 (2 h): Costura a máquina recta y overlock, bolsillos e instalación de cierres.',
+            'Sesión 3 (2 h): Armado de mangas, terminaciones limpias y ajuste final de tu prenda.',
+        ],
+        includes: 'Materiales incluidos, Guía PDF de apoyo y uso de máquinas del taller (también puedes traer la tuya).',
+        requirement: 'Ideal si ya conoces lo básico de máquina recta y quieres confeccionar tu primera prenda completa.',
+    },
+    {
+        id: 'asesoria',
+        name: 'Asesoría Personalizada (1 hora)',
+        price: 55000,
+        originalPrice: null,
+        level: 'Todos los niveles',
+        available: true,
+        duration: '1 hora cronológica · Sesión individual 1 a 1',
+        sessions: [
+            'Sesión personalizada 100% enfocada en tu propio proyecto o duda puntual (moldes, calce, máquina o terminaciones).',
+        ],
+        includes: 'Uso de máquinas del atelier e insumos básicos (hilos, agujas, tiza). No incluye telas.',
+        requirement: 'Debes traer tu propio proyecto y telas. Horario a coordinar según disponibilidad del taller.',
+    },
+    {
+        id: 'arreglos',
+        name: 'Arreglos & Sastrería',
+        price: 65000,
+        originalPrice: 80000,
+        level: 'Intermedio',
+        available: false,
+        duration: '2 sesiones · 4 horas totales',
+        sessions: [],
+        includes: 'Próximamente · Regístrate en Lista de Espera para enterarte primero cuando abramos fecha.',
+        requirement: null,
+    },
+    {
+        id: 'patronaje',
+        name: 'Patronaje & Diseño',
+        price: 120000,
+        originalPrice: null,
+        level: 'Avanzado',
+        available: false,
+        duration: '4 sesiones · 8 horas totales',
+        sessions: [],
+        includes: 'Próximamente · Regístrate en Lista de Espera para enterarte primero cuando abramos fecha.',
+        requirement: null,
+    },
+    {
+        id: 'pack',
+        name: 'Pack Formación Completa',
+        price: 699999,
+        originalPrice: 1146000,
+        level: 'Todos los niveles',
+        available: false,
+        duration: '12 meses de acceso continuo',
+        sessions: [],
+        includes: 'Próximamente · Regístrate en Lista de Espera para enterarte primero cuando abramos el programa anual.',
+        requirement: null,
+    },
 ];
 
 const LEVELS = [
@@ -303,9 +378,59 @@ function InscripcionContent() {
                     <div className="space-y-8">
                         <div className="text-center space-y-2">
                             <p className="text-[10px] uppercase tracking-[0.4em] text-brand-sand font-bold">Paso 1 de 2</p>
-                            <h1 className="font-serif text-4xl text-white">Cuéntanos sobre ti</h1>
-                            <p className="text-white/50 text-sm">Completa tus datos para reservar tu lugar en el curso.</p>
+                            <h1 className="font-serif text-4xl text-white">
+                                {selectedCourse ? selectedCourse.name : 'Cuéntanos sobre ti'}
+                            </h1>
+                            <p className="text-white/50 text-sm">
+                                {selectedCourse
+                                    ? 'Revisa el programa del curso y completa tus datos para continuar.'
+                                    : 'Completa tus datos para reservar tu lugar en el curso.'}
+                            </p>
                         </div>
+
+                        {selectedCourse && (
+                            <div className="border border-brand-sand/25 bg-white/5 rounded-sm p-6 space-y-4">
+                                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+                                    <div>
+                                        <span className="text-[9px] uppercase tracking-widest text-brand-sand font-bold block">
+                                            Programa del Curso · {selectedCourse.level}
+                                        </span>
+                                        <p className="text-xs text-white/60 mt-0.5">{selectedCourse.duration}</p>
+                                    </div>
+                                    <div className="text-right">
+                                        {selectedCourse.originalPrice && (
+                                            <span className="text-xs text-white/30 line-through mr-2">
+                                                {formatCLP(selectedCourse.originalPrice)}
+                                            </span>
+                                        )}
+                                        <span className="font-serif text-2xl text-brand-sand font-bold">
+                                            {formatCLP(selectedCourse.price)}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                {selectedCourse.sessions.length > 0 && (
+                                    <div className="space-y-1.5">
+                                        <p className="text-[10px] uppercase tracking-widest font-bold text-white/50">Qué aprenderás</p>
+                                        <ul className="space-y-1.5 text-xs text-white/80">
+                                            {selectedCourse.sessions.map((s, idx) => (
+                                                <li key={idx} className="flex items-start gap-2">
+                                                    <CheckCircle2 className="w-3.5 h-3.5 text-brand-sand shrink-0 mt-0.5" />
+                                                    <span>{s}</span>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
+
+                                <div className="space-y-1 text-xs text-white/70 border-t border-white/10 pt-3">
+                                    <p><strong className="text-white/90">Incluye:</strong> {selectedCourse.includes}</p>
+                                    {selectedCourse.requirement && (
+                                        <p><strong className="text-white/90">Importante:</strong> {selectedCourse.requirement}</p>
+                                    )}
+                                </div>
+                            </div>
+                        )}
 
                         <form onSubmit={handleFormSubmit} className="space-y-5">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
