@@ -42,6 +42,8 @@ export const sidebarSections = [
             { name: 'Caja Diaria', href: '/admin/caja', icon: Wallet },
             { name: 'Planilla Ventas', href: '/admin/sales', icon: DollarSign },
             { name: 'Alta Costura', href: '/admin/novias', icon: Scissors },
+            { name: 'Live Chat (WhatsApp)', href: '/admin/livechat', icon: MessageSquare },
+            { name: 'Agenda & Citas', href: '/admin/agenda', icon: Calendar },
         ]
     },
     {
@@ -57,11 +59,9 @@ export const sidebarSections = [
     {
         title: 'CLIENTES',
         items: [
-            { name: 'Live Chat (WhatsApp)', href: '/admin/livechat', icon: MessageSquare },
             { name: 'CRM & Base Clientes', href: '/admin/crm', icon: Users },
             { name: 'Interesados Cursos', href: '/admin/cursos', icon: GraduationCap },
             { name: 'Central de Correos', href: '/admin/crm/correo-central', icon: Mail },
-            { name: 'Agenda & Citas', href: '/admin/agenda', icon: Calendar },
         ]
     },
     {
