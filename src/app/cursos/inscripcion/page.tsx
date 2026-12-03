@@ -111,6 +111,7 @@ function InscripcionContent() {
     const [submitting, setSubmitting] = useState(false);
     const [paying, setPaying] = useState(false);
     const [acceptedTerms, setAcceptedTerms] = useState(false);
+    const [showTransfer, setShowTransfer] = useState(false);
 
     // Chat state
     const [showChat, setShowChat] = useState(false);
@@ -701,12 +702,55 @@ function InscripcionContent() {
                                     </button>
 
                                     <button
-                                        onClick={handleWhatsAppPayment}
+                                        onClick={() => setShowTransfer(!showTransfer)}
                                         className="w-full py-3 bg-white/5 border border-white/10 hover:border-brand-sand/40 text-white/70 hover:text-white font-bold text-xs uppercase tracking-widest rounded-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
                                     >
-                                        <Phone className="w-3.5 h-3.5" />
-                                        ¿Prefieres pagar por transferencia o WhatsApp?
+                                        {showTransfer ? 'Ocultar Datos de Transferencia' : 'Pagar por Transferencia Electrónica'}
                                     </button>
+
+                                    {showTransfer && (
+                                        <div className="border border-white/10 bg-black/30 rounded-sm p-5 space-y-3 text-xs">
+                                            <p className="text-[10px] uppercase tracking-widest font-bold text-brand-sand">
+                                                Datos para Transferencia Bancaria
+                                            </p>
+                                            <div className="space-y-2 text-white/70">
+                                                <div className="flex justify-between border-b border-white/5 pb-1.5">
+                                                    <span className="text-white/40">Destinatario</span>
+                                                    <span className="text-white font-medium">ATELIER HORTENSIA SPA</span>
+                                                </div>
+                                                <div className="flex justify-between border-b border-white/5 pb-1.5">
+                                                    <span className="text-white/40">RUT</span>
+                                                    <span className="text-white font-medium">78.158.853-9</span>
+                                                </div>
+                                                <div className="flex justify-between border-b border-white/5 pb-1.5">
+                                                    <span className="text-white/40">Banco</span>
+                                                    <span className="text-white font-medium">Banco Bci / Mach</span>
+                                                </div>
+                                                <div className="flex justify-between border-b border-white/5 pb-1.5">
+                                                    <span className="text-white/40">Tipo de cuenta</span>
+                                                    <span className="text-white font-medium">Cuenta corriente</span>
+                                                </div>
+                                                <div className="flex justify-between border-b border-white/5 pb-1.5">
+                                                    <span className="text-white/40">Nº de cuenta</span>
+                                                    <span className="text-white font-medium">77180795</span>
+                                                </div>
+                                                <div className="flex justify-between">
+                                                    <span className="text-white/40">Correo</span>
+                                                    <span className="text-white font-medium">pagos@elenalacosturera.cl</span>
+                                                </div>
+                                            </div>
+                                            <p className="text-[11px] text-brand-sand/80 pt-1">
+                                                Envía el comprobante a pagos@elenalacosturera.cl o por WhatsApp para confirmar tu cupo.
+                                            </p>
+                                            <button
+                                                onClick={handleWhatsAppPayment}
+                                                className="w-full py-2.5 bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold text-[11px] uppercase tracking-widest rounded-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
+                                            >
+                                                <Phone className="w-3.5 h-3.5" />
+                                                Enviar Comprobante por WhatsApp
+                                            </button>
+                                        </div>
+                                    )}
 
                                     <div className="flex items-center justify-center gap-2 text-[10px] text-white/30">
                                         <ShieldCheck className="w-3 h-3" />
