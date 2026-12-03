@@ -29,7 +29,7 @@ export default function ChristmasCoursesPopup() {
             return;
         }
         try {
-            if (sessionStorage.getItem('elena_xmas_popup_v11')) return;
+            if (sessionStorage.getItem('elena_xmas_popup_v12')) return;
         } catch {
             // ignore storage access issues
         }
@@ -40,7 +40,7 @@ export default function ChristmasCoursesPopup() {
     const handleClose = () => {
         setOpen(false);
         try {
-            sessionStorage.setItem('elena_xmas_popup_v11', '1');
+            sessionStorage.setItem('elena_xmas_popup_v12', '1');
         } catch {
             // ignore
         }
@@ -70,11 +70,11 @@ export default function ChristmasCoursesPopup() {
                     {/* Top photo of Elena + Christmas tree fading into warm cream */}
                     <div className="relative h-52 w-full overflow-hidden">
                         <img
-                            src="/popup-navidad-cursos.jpg"
+                            src="/popup-elena-foto.jpg"
                             alt="Elena La Costurera - Especial Navidad"
-                            className="w-full h-full object-cover object-[22%_18%] scale-110"
+                            className="w-full h-full object-cover object-[50%_15%]"
                         />
-                        <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#faf5ec] via-[#faf5ec]/70 to-transparent" />
+                        <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#faf5ec] via-[#faf5ec]/70 to-transparent" />
                     </div>
 
                     {/* Inner thin gold architectural frame over content */}
