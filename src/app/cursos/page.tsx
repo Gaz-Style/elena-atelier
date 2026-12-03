@@ -36,7 +36,7 @@ const COURSES = [
             'Materiales incluidos',
         ],
         ideal: 'Si nunca has cosido, buscas un hobby creativo o quieres iniciarte como emprendedora.',
-        schedules: ['AM: 10:30 – 12:30 h', 'PM: 15:00 – 17:00 h', 'Horario intensivo disponible'],
+        schedules: ['Horarios a coordinar según disponibilidad'],
         available: true,
     },
     {
@@ -60,7 +60,7 @@ const COURSES = [
             'Patronaje básico escala real',
         ],
         ideal: 'Si ya sabes lo básico y quieres pasar a confeccionar prendas completas.',
-        schedules: ['AM: 10:30 – 12:30 h', 'PM: 15:00 – 17:00 h'],
+        schedules: ['Horarios a coordinar según disponibilidad'],
         available: true,
     },
     {
@@ -85,7 +85,7 @@ const COURSES = [
             'Uso de vaporizador profesional',
         ],
         ideal: 'Para quien quiere ahorrar en modista haciendo sus propios arreglos en casa.',
-        schedules: ['AM: 10:30 – 12:30 h', 'PM: 15:00 – 17:00 h'],
+        schedules: ['Horarios a coordinar según disponibilidad'],
     },
     {
         id: 'patronaje',
@@ -109,7 +109,7 @@ const COURSES = [
             'Correcciones sobre el maniquí',
         ],
         ideal: 'Para costureras con experiencia que quieren trabajar con medidas propias y crear diseños originales.',
-        schedules: ['AM: 10:30 – 12:30 h', 'PM: 15:00 – 17:00 h'],
+        schedules: ['Horarios a coordinar según disponibilidad'],
     },
     {
         id: 'pack',
@@ -133,7 +133,7 @@ const COURSES = [
             'Hasta 3 cuotas precio contado',
         ],
         ideal: 'Para quien quiere una formación seria de principio a fin, con método, práctica constante y un ahorro real.',
-        schedules: ['Horarios a elegir según disponibilidad'],
+        schedules: ['Horarios a coordinar según disponibilidad'],
     },
     {
         id: 'asesoria',
