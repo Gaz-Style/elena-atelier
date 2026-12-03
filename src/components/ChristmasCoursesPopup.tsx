@@ -29,7 +29,7 @@ export default function ChristmasCoursesPopup() {
             return;
         }
         try {
-            if (sessionStorage.getItem('elena_xmas_popup_v9')) return;
+            if (sessionStorage.getItem('elena_xmas_popup_v10')) return;
         } catch {
             // ignore storage access issues
         }
@@ -40,7 +40,7 @@ export default function ChristmasCoursesPopup() {
     const handleClose = () => {
         setOpen(false);
         try {
-            sessionStorage.setItem('elena_xmas_popup_v9', '1');
+            sessionStorage.setItem('elena_xmas_popup_v10', '1');
         } catch {
             // ignore
         }
@@ -72,7 +72,7 @@ export default function ChristmasCoursesPopup() {
                         alt="Elena La Costurera - Esta Navidad Cursos de Costura 30% OFF"
                         className="w-full h-auto block select-none"
                     />
-                    <div className="absolute left-[28%] right-[11%] top-[81.5%] bottom-[8.5%] flex items-center justify-center">
+                    <div className="absolute left-[18%] right-[14%] top-[81.5%] bottom-[8.5%] flex items-center justify-center">
                         <Link
                             href="/cursos#cursos"
                             onClick={handleClose}
