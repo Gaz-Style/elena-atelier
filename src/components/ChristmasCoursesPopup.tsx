@@ -68,12 +68,17 @@ export default function ChristmasCoursesPopup() {
                 <Link
                     href="/cursos#cursos"
                     onClick={handleClose}
-                    className="block group cursor-pointer"
+                    className="relative block group cursor-pointer"
                 >
                     <img
                         src="/popup-navidad-cursos.jpg"
                         alt="Elena La Costurera - Esta Navidad Cursos de Costura 30% OFF"
-                        className="w-full h-auto block group-hover:scale-[1.01] transition-transform duration-500"
+                        className="w-full h-auto block"
+                    />
+                    {/* Interactive tactile highlight over "RESERVA TU CUPO" */}
+                    <span
+                        aria-hidden="true"
+                        className="absolute left-[59.3%] top-[77.5%] w-[25.5%] h-[9.2%] rounded-full border border-[#f5e1a4]/60 shadow-[0_0_20px_rgba(212,175,55,0.35)] bg-white/0 group-hover:bg-white/15 group-hover:scale-[1.06] group-hover:border-[#f5e1a4] group-hover:shadow-[0_0_30px_rgba(245,225,164,0.7)] active:scale-95 transition-all duration-300"
                     />
                 </Link>
             </div>
