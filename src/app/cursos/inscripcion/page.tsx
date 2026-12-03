@@ -10,8 +10,8 @@ const COURSES = [
     {
         id: 'iniciacion',
         name: 'Iniciación a la Costura',
-        price: 70000,
-        originalPrice: null as number | null,
+        price: 52500,
+        originalPrice: 70000 as number | null,
         duoPrice: 98000,
         duoOriginalPrice: 140000,
         level: 'Principiante',
@@ -27,8 +27,8 @@ const COURSES = [
     {
         id: 'confeccion',
         name: 'Costura & Confección',
-        price: 75000,
-        originalPrice: 90000,
+        price: 78750,
+        originalPrice: 105000,
         level: 'Intermedio',
         available: true,
         duration: '3 sesiones · 6 horas totales',
@@ -419,9 +419,12 @@ function InscripcionContent() {
                                             >
                                                 <div className="flex items-center justify-between">
                                                     <span className="font-bold text-sm text-white">1 persona</span>
-                                                    <span className="font-serif text-lg font-bold text-white">{formatCLP(70000)}</span>
+                                                    <div className="text-right">
+                                                        <span className="font-serif text-lg font-bold text-white">{formatCLP(52500)}</span>
+                                                        <span className="text-[11px] text-white/40 line-through ml-1.5">{formatCLP(70000)}</span>
+                                                    </div>
                                                 </div>
-                                                <p className="text-[11px] text-white/50 mt-0.5">Cupo individual</p>
+                                                <p className="text-[11px] text-emerald-400 mt-0.5">25% OFF · Cupo individual</p>
                                             </button>
 
                                             <button
