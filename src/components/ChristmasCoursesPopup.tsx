@@ -64,7 +64,7 @@ export default function ChristmasCoursesPopup() {
             return;
         }
         try {
-            if (sessionStorage.getItem('elena_xmas_popup_v4')) return;
+            if (sessionStorage.getItem('elena_xmas_popup_v5')) return;
         } catch {
             // ignore storage access issues
         }
@@ -75,7 +75,7 @@ export default function ChristmasCoursesPopup() {
     const handleClose = () => {
         setOpen(false);
         try {
-            sessionStorage.setItem('elena_xmas_popup_v4', '1');
+            sessionStorage.setItem('elena_xmas_popup_v5', '1');
         } catch {
             // ignore
         }
@@ -117,14 +117,16 @@ export default function ChristmasCoursesPopup() {
                         <X className="w-4 h-4" />
                     </button>
 
-                    {/* Brand Crest */}
-                    <div className="mb-3 flex flex-col items-center">
-                        <span className="font-serif text-xs tracking-[0.45em] uppercase text-[#f3d98b] font-semibold">
-                            ELENA
-                        </span>
-                        <span className="text-[8px] uppercase tracking-[0.35em] text-white/60 mt-0.5">
-                            La Costurera · Vitacura
-                        </span>
+                    {/* Official Brand Wordmark (White, dominant over tagline) */}
+                    <div className="mb-5 flex flex-col items-center">
+                        <div className="flex flex-col items-stretch w-max mx-auto">
+                            <div className="flex justify-between font-serif text-2xl sm:text-3xl font-black uppercase text-white leading-none tracking-[0.25em]">
+                                <span>E</span><span>L</span><span>E</span><span>N</span><span>A</span>
+                            </div>
+                            <div className="font-sans text-[8px] sm:text-[9px] font-bold uppercase text-white/80 mt-1 text-center tracking-[0.38em]">
+                                La Costurera
+                            </div>
+                        </div>
                     </div>
 
                     {/* Headline */}
