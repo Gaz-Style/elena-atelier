@@ -230,7 +230,7 @@ export default function CursosPage() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-8">
-                    {COURSES.map(course => (
+                    {[...COURSES].sort((a, b) => Number(b.available) - Number(a.available)).map(course => (
                         <article
                             key={course.id}
                             className={`relative flex flex-col rounded-sm overflow-hidden border transition-all duration-300 group ${
