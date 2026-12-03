@@ -12,8 +12,6 @@ const COURSES = [
         name: 'Iniciación a la Costura',
         price: 52500,
         originalPrice: 70000 as number | null,
-        duoPrice: 98000,
-        duoOriginalPrice: 140000,
         level: 'Principiante',
         available: true,
         duration: '2 sesiones · 4 horas totales',
@@ -113,7 +111,6 @@ function InscripcionContent() {
     const [leadId, setLeadId] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [acceptedTerms, setAcceptedTerms] = useState(false);
-    const [participants, setParticipants] = useState<1 | 2>(1);
 
     // Chat state
     const [showChat, setShowChat] = useState(false);
@@ -133,14 +130,6 @@ function InscripcionContent() {
     });
 
     const selectedCourse = COURSES.find(c => c.id === form.course_id);
-    const isDuo = selectedCourse?.id === 'iniciacion' && participants === 2;
-    const activePrice = selectedCourse ? (isDuo ? 98000 : selectedCourse.price) : 0;
-    const activeOriginalPrice = selectedCourse ? (isDuo ? 140000 : selectedCourse.originalPrice) : null;
-    const activeCourseName = selectedCourse
-        ? (selectedCourse.id === 'iniciacion'
-            ? `${selectedCourse.name} (${participants} ${participants === 1 ? 'persona' : 'personas'})`
-            : selectedCourse.name)
-        : '';
     const formatCLP = (n: number) => new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(n);
 
     useEffect(() => {
@@ -157,7 +146,7 @@ function InscripcionContent() {
             const res = await fetch('/api/cursos/lead', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ ...form, course_name: activeCourseName }),
+                body: JSON.stringify({ ...form, course_name: selectedCourse?.name }),
             });
             const data = await res.json();
             if (data.success) {
@@ -370,13 +359,13 @@ function InscripcionContent() {
                                         <p className="text-xs text-white/60 mt-0.5">{selectedCourse.duration}</p>
                                     </div>
                                     <div className="text-right">
-                                        {activeOriginalPrice && (
+                                        {selectedCourse.originalPrice && (
                                             <span className="text-xs text-white/30 line-through mr-2">
-                                                {formatCLP(activeOriginalPrice)}
+                                                {formatCLP(selectedCourse.originalPrice)}
                                             </span>
                                         )}
                                         <span className="font-serif text-2xl text-brand-sand font-bold">
-                                            {formatCLP(activePrice)}
+                                            {formatCLP(selectedCourse.price)}
                                         </span>
                                     </div>
                                 </div>
@@ -401,56 +390,6 @@ function InscripcionContent() {
                                         <p><strong className="text-white/90">Importante:</strong> {selectedCourse.requirement}</p>
                                     )}
                                 </div>
-
-                                {selectedCourse.id === 'iniciacion' && (
-                                    <div className="border-t border-white/10 pt-4 space-y-2.5">
-                                        <p className="text-[10px] uppercase tracking-widest font-bold text-brand-sand">
-                                            Elige tu modalidad
-                                        </p>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                            <button
-                                                type="button"
-                                                onClick={() => setParticipants(1)}
-                                                className={`p-3.5 rounded-sm border text-left transition-all cursor-pointer ${
-                                                    participants === 1
-                                                        ? 'border-brand-sand bg-brand-sand/10'
-                                                        : 'border-white/10 bg-black/20 hover:border-white/25'
-                                                }`}
-                                            >
-                                                <div className="flex items-center justify-between">
-                                                    <span className="font-bold text-sm text-white">1 persona</span>
-                                                    <div className="text-right">
-                                                        <span className="font-serif text-lg font-bold text-white">{formatCLP(52500)}</span>
-                                                        <span className="text-[11px] text-white/40 line-through ml-1.5">{formatCLP(70000)}</span>
-                                                    </div>
-                                                </div>
-                                                <p className="text-[11px] text-emerald-400 mt-0.5">25% OFF · Cupo individual</p>
-                                            </button>
-
-                                            <button
-                                                type="button"
-                                                onClick={() => setParticipants(2)}
-                                                className={`relative p-3.5 rounded-sm border text-left transition-all cursor-pointer ${
-                                                    participants === 2
-                                                        ? 'border-brand-sand bg-brand-sand/10'
-                                                        : 'border-white/10 bg-black/20 hover:border-white/25'
-                                                }`}
-                                            >
-                                                <span className="absolute -top-2.5 right-3 px-2 py-0.5 bg-brand-terracotta text-white text-[9px] font-bold uppercase tracking-wider rounded-sm">
-                                                    Más Popular · 30% OFF
-                                                </span>
-                                                <div className="flex items-center justify-between">
-                                                    <span className="font-bold text-sm text-white">2 personas</span>
-                                                    <div className="text-right">
-                                                        <span className="font-serif text-lg font-bold text-brand-sand">{formatCLP(98000)}</span>
-                                                        <span className="text-[11px] text-white/40 line-through ml-1.5">{formatCLP(140000)}</span>
-                                                    </div>
-                                                </div>
-                                                <p className="text-[11px] text-emerald-400 mt-0.5">$49.000 por persona</p>
-                                            </button>
-                                        </div>
-                                    </div>
-                                )}
                             </div>
                         )}
 
@@ -608,7 +547,7 @@ function InscripcionContent() {
                             <div className="flex justify-between items-start border-b border-white/10 pb-6">
                                 <div className="space-y-1">
                                     <span className="text-[9px] uppercase tracking-[0.3em] text-brand-sand font-bold block">Digital Luxury Pass</span>
-                                    <h2 className="font-serif text-2xl text-white">{activeCourseName}</h2>
+                                    <h2 className="font-serif text-2xl text-white">{selectedCourse?.name}</h2>
                                     <p className="text-[10px] font-mono text-white/40">ID: {(leadId || 'PENDING').substring(0, 8).toUpperCase()}</p>
                                 </div>
                                 <div className="px-3 py-1 bg-brand-sand/15 border border-brand-sand/30 rounded-sm text-[9px] uppercase tracking-widest text-brand-sand font-bold">
@@ -636,13 +575,13 @@ function InscripcionContent() {
                             <div className="border-t border-white/10 pt-6 space-y-4">
                                 <div className="flex justify-between items-center text-sm">
                                     <span className="text-white/50">Valor del Curso</span>
-                                    <span className="text-white">{selectedCourse ? formatCLP(activeOriginalPrice || activePrice) : ''}</span>
+                                    <span className="text-white">{selectedCourse ? formatCLP(selectedCourse.originalPrice || selectedCourse.price) : ''}</span>
                                 </div>
-                                {activeOriginalPrice && (
+                                {selectedCourse?.originalPrice && (
                                     <div className="flex justify-between items-center text-sm">
-                                        <span className="text-white/50">Descuento Promocional{isDuo ? ' (30% 2 personas)' : ''}</span>
+                                        <span className="text-white/50">Descuento Promocional</span>
                                         <span className="text-green-400 font-bold">
-                                            -{formatCLP(activeOriginalPrice - activePrice)}
+                                            -{formatCLP(selectedCourse.originalPrice - selectedCourse.price)}
                                         </span>
                                     </div>
                                 )}
@@ -657,7 +596,7 @@ function InscripcionContent() {
                                 <div className="flex justify-between items-center border-t border-white/10 pt-4">
                                     <span className="font-serif text-lg text-white">Total a Pagar</span>
                                     <span className="font-serif text-3xl text-brand-sand font-bold">
-                                        {selectedCourse ? formatCLP(activePrice) : ''}
+                                        {selectedCourse ? formatCLP(selectedCourse.price) : ''}
                                     </span>
                                 </div>
                             </div>
@@ -708,7 +647,7 @@ function InscripcionContent() {
                                     {acceptedTerms ? (
                                         <PaymentClient
                                             orderId={`CUR_${(leadId || 'CURSO').replace(/[^a-zA-Z0-9]/g, '').slice(0, 12)}`}
-                                            total={activePrice}
+                                            total={selectedCourse.price}
                                         />
                                     ) : (
                                         <div className="border border-white/10 bg-white/5 rounded-sm p-6 text-center text-xs text-white/50">

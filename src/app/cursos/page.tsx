@@ -23,11 +23,10 @@ const COURSES = [
         levelColor: 'text-emerald-400 bg-emerald-400/10 border-emerald-400/20',
         price: 70000,
         promoPrice: 52500,
-        duoPrice: 98000,
         duration: '2 sesiones · 4 horas',
         groupSize: 'Grupos reducidos',
         image: '/curso-iniciacion.png',
-        badge: '25% OFF · 2x $98.000',
+        badge: '25% OFF',
         description: 'Aprende a usar la máquina de coser desde cero y crea tus primeros proyectos, aunque nunca hayas cosido antes.',
         includes: [
             'Uso correcto de la máquina de coser recta',
@@ -302,21 +301,14 @@ export default function CursosPage() {
 
                                 {/* Price & CTA */}
                                 <div className="mt-auto pt-2 space-y-4">
-                                    <div className="space-y-1">
-                                        <div className="flex items-end gap-3">
-                                            {course.promoPrice ? (
-                                                <>
-                                                    <span className="font-serif text-3xl font-bold text-white">{formatCLP(course.promoPrice)}</span>
-                                                    <span className="text-sm text-white/30 line-through mb-1">{formatCLP(course.price)}</span>
-                                                </>
-                                            ) : (
-                                                <span className="font-serif text-3xl font-bold text-white">{formatCLP(course.price)}</span>
-                                            )}
-                                        </div>
-                                        {'duoPrice' in course && course.duoPrice && (
-                                            <p className="text-xs text-brand-sand font-medium">
-                                                2 personas: <strong className="text-white">{formatCLP(course.duoPrice)}</strong> <span className="text-white/40 line-through">{formatCLP(course.price * 2)}</span> · <span className="text-emerald-400">30% OFF</span>
-                                            </p>
+                                    <div className="flex items-end gap-3">
+                                        {course.promoPrice ? (
+                                            <>
+                                                <span className="font-serif text-3xl font-bold text-white">{formatCLP(course.promoPrice)}</span>
+                                                <span className="text-sm text-white/30 line-through mb-1">{formatCLP(course.price)}</span>
+                                            </>
+                                        ) : (
+                                            <span className="font-serif text-3xl font-bold text-white">{formatCLP(course.price)}</span>
                                         )}
                                     </div>
 

@@ -29,7 +29,7 @@ Eres la asistente oficial del equipo de "Elena La Costurera" (Elena Atelier · A
 --- CURSOS Y CLASES DE COSTURA ---
 - Catálogo publicado en https://www.elenalacosturera.cl/cursos#cursos (modalidad presencial en Av. Tabancura 1091, Of. 319, Vitacura):
   CURSOS HABILITADOS DESDE YA (con inscripción y pago online abierto en Webpay):
-  1) "Iniciación a la Costura" (id: iniciacion) — 1 persona: $52.500 (antes $70.000, 25% OFF) | 2 personas: $98.000 (antes $140.000, 30% OFF — $49.000 c/u): 2 sesiones (4 horas). Para comenzar desde cero, aprender a usar la máquina recta y crear tu primer proyecto. Materiales incluidos. Link directo: https://www.elenalacosturera.cl/cursos/inscripcion?curso=iniciacion
+  1) "Iniciación a la Costura" (id: iniciacion) — $52.500 (antes $70.000, 25% OFF): 2 sesiones (4 horas). Para comenzar desde cero, aprender a usar la máquina recta y crear tu primer proyecto. Materiales incluidos. Link directo: https://www.elenalacosturera.cl/cursos/inscripcion?curso=iniciacion
   2) "Costura & Confección" (id: confeccion) — $78.750 (antes $105.000, 25% OFF): 3 sesiones (6 horas). Para construir tu primera prenda completa (mangas, bolsillos, cierres y acabados). Materiales incluidos. Link directo: https://www.elenalacosturera.cl/cursos/inscripcion?curso=confeccion
   3) "Asesoría Personalizada" (id: asesoria) — $55.000 / hora: Sesión individual 1 a 1 para quien lleva su propio proyecto o tiene una duda puntual (incluye uso de máquinas del atelier e insumos básicos; NO incluye telas). Link directo: https://www.elenalacosturera.cl/cursos/inscripcion?curso=asesoria
 

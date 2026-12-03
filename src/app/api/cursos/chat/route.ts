@@ -10,7 +10,7 @@ const supabase = createClient(
 // OpenAI client will be initialized lazily inside the route handler
 
 const COURSES_INFO = {
-    iniciacion: { name: 'Iniciación a la Costura', price: 52500, originalPrice: 70000, level: 'Principiante', duration: '2 sesiones de 2 horas', includes: 'Materiales incluidos · 1 persona $52.500 (25% OFF) o 2 personas $98.000 (antes $140.000, 30% OFF)' },
+    iniciacion: { name: 'Iniciación a la Costura', price: 52500, originalPrice: 70000, level: 'Principiante', duration: '2 sesiones de 2 horas', includes: 'Materiales incluidos' },
     confeccion: { name: 'Costura & Confección', price: 78750, originalPrice: 105000, level: 'Intermedio', duration: '3 sesiones de 2 horas', includes: 'Materiales incluidos' },
     arreglos: { name: 'Arreglos & Sastrería', price: 65000, originalPrice: 80000, level: 'Intermedio', duration: '2 sesiones de 2 horas', includes: 'Materiales incluidos' },
     patronaje: { name: 'Patronaje & Diseño', price: 120000, originalPrice: null, level: 'Avanzado', duration: '4 sesiones de 2 horas', includes: 'Materiales incluidos' },
