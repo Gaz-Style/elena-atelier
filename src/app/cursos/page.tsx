@@ -222,6 +222,65 @@ export default function CursosPage() {
                 </div>
             </div>
 
+            {/* ELENA CHRISTMAS EDITORIAL BANNER */}
+            <section className="max-w-7xl mx-auto px-6 md:px-12 pt-14">
+                <div className="relative overflow-hidden rounded-sm border border-[#d4af37]/40 bg-gradient-to-r from-[#3a0b13] via-[#20060b] to-[#11221b] shadow-2xl grid grid-cols-1 lg:grid-cols-12 items-stretch">
+                    {/* Photo side */}
+                    <div className="relative lg:col-span-5 min-h-[320px] sm:min-h-[380px] overflow-hidden">
+                        <img
+                            src="/elena-navidad.jpg"
+                            alt="Elena La Costurera - Especial Navidad en Vitacura"
+                            className="w-full h-full object-cover object-top"
+                        />
+                        <div className="hidden lg:block absolute inset-y-0 right-0 w-24 bg-gradient-to-r from-transparent to-[#20060b]" />
+                        <div className="lg:hidden absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#20060b] to-transparent" />
+                    </div>
+
+                    {/* Editorial copy side */}
+                    <div className="lg:col-span-7 p-8 sm:p-10 md:p-12 flex flex-col justify-center space-y-5 relative z-10">
+                        <div className="flex flex-col items-stretch w-max">
+                            <div className="flex justify-between w-full font-serif text-xl sm:text-2xl font-black uppercase text-white leading-none">
+                                <span>E</span><span>L</span><span>E</span><span>N</span><span>A</span>
+                            </div>
+                            <div
+                                className="font-sans text-[0.6rem] font-bold uppercase text-white/75 mt-1 text-center"
+                                style={{ letterSpacing: '0.35em', marginRight: '-0.35em' }}
+                            >
+                                La Costurera
+                            </div>
+                        </div>
+
+                        <div className="space-y-2">
+                            <p className="font-serif italic text-3xl sm:text-4xl text-[#f5e1a4] leading-none">
+                                Esta Navidad
+                            </p>
+                            <h2 className="font-serif text-2xl sm:text-3xl text-white leading-snug">
+                                Regala o regálate una experiencia de atelier con{' '}
+                                <span className="text-emerald-400 font-bold">30% OFF</span>
+                            </h2>
+                        </div>
+
+                        <p className="text-white/75 text-sm leading-relaxed max-w-xl">
+                            Aprende costura desde cero junto a nuestro equipo en Vitacura.{' '}
+                            <strong className="text-white">Iniciación a la Costura ($49.000)</strong> y{' '}
+                            <strong className="text-white">Costura &amp; Confección ($73.500)</strong> con máquinas y materiales incluidos, horarios a coordinar contigo y vigencia de 6 meses para regalo.
+                        </p>
+
+                        <div className="flex flex-wrap items-center gap-4 pt-1">
+                            <a
+                                href="#cursos"
+                                className="inline-flex items-center gap-2 px-8 py-4 rounded-full bg-brand-sand text-brand-charcoal font-bold text-xs uppercase tracking-[0.2em] hover:bg-white transition-all shadow-lg"
+                            >
+                                Ver Cursos con 30% OFF <ChevronRight className="w-4 h-4" />
+                            </a>
+                            <span className="text-[11px] text-white/50">
+                                Válido por todo diciembre · No incluye Asesoría Personalizada
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
             {/* COURSES GRID */}
             <section id="cursos" className="max-w-7xl mx-auto px-6 md:px-12 py-24">
                 <div className="text-center mb-16">
