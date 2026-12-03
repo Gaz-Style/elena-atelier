@@ -29,7 +29,7 @@ export default function ChristmasCoursesPopup() {
             return;
         }
         try {
-            if (sessionStorage.getItem('elena_xmas_popup_v14')) return;
+            if (sessionStorage.getItem('elena_xmas_popup_v15')) return;
         } catch {
             // ignore storage access issues
         }
@@ -40,7 +40,7 @@ export default function ChristmasCoursesPopup() {
     const handleClose = () => {
         setOpen(false);
         try {
-            sessionStorage.setItem('elena_xmas_popup_v14', '1');
+            sessionStorage.setItem('elena_xmas_popup_v15', '1');
         } catch {
             // ignore
         }
@@ -65,18 +65,23 @@ export default function ChristmasCoursesPopup() {
                     <X className="w-4 h-4" />
                 </button>
 
-                {/* Mobile exact image popup (clickable to /cursos#cursos) */}
-                <Link
-                    href="/cursos#cursos"
-                    onClick={handleClose}
-                    className="relative block md:hidden cursor-pointer active:scale-[0.99] transition-transform"
-                >
+                {/* Mobile crisp PDF-rendered popup + real interactive CTA button */}
+                <div className="relative md:hidden">
                     <img
                         src="/popup-navidad-cursos-mobile.jpg"
                         alt="Elena La Costurera - Esta Navidad Cursos de Costura 30% OFF"
                         className="w-full h-auto block select-none"
                     />
-                </Link>
+                    <div className="absolute left-[18%] right-[12%] top-[80.5%] bottom-[8.5%] flex items-center justify-center">
+                        <Link
+                            href="/cursos#cursos"
+                            onClick={handleClose}
+                            className="w-full h-full max-w-[260px] max-h-[50px] rounded-full bg-gradient-to-b from-[#7b1424] to-[#5a0d19] hover:from-[#92182b] hover:to-[#6d101f] text-white border border-[#d4af37]/85 shadow-[0_6px_20px_rgba(90,13,25,0.38)] active:scale-95 transition-all duration-200 flex items-center justify-center font-sans font-semibold text-xs uppercase tracking-[0.18em] cursor-pointer"
+                        >
+                            <span>Reserva tu cupo</span>
+                        </Link>
+                    </div>
+                </div>
 
                 {/* Desktop horizontal editorial popup */}
                 <div className="relative hidden md:block">
