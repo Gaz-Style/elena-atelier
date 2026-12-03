@@ -367,6 +367,11 @@ function InscripcionContent() {
                                         <span className="font-serif text-2xl text-brand-sand font-bold">
                                             {formatCLP(selectedCourse.price)}
                                         </span>
+                                        {selectedCourse.originalPrice && (
+                                            <span className="text-xs font-bold text-emerald-400 ml-2">
+                                                · {Math.round(((selectedCourse.originalPrice - selectedCourse.price) / selectedCourse.originalPrice) * 100)}% OFF
+                                            </span>
+                                        )}
                                     </div>
                                 </div>
 

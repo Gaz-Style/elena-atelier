@@ -301,11 +301,14 @@ export default function CursosPage() {
 
                                 {/* Price & CTA */}
                                 <div className="mt-auto pt-2 space-y-4">
-                                    <div className="flex items-end gap-3">
+                                    <div className="flex items-end flex-wrap gap-2.5">
                                         {course.promoPrice ? (
                                             <>
                                                 <span className="font-serif text-3xl font-bold text-white">{formatCLP(course.promoPrice)}</span>
                                                 <span className="text-sm text-white/30 line-through mb-1">{formatCLP(course.price)}</span>
+                                                <span className="text-xs font-bold text-emerald-400 mb-1.5">
+                                                    · {Math.round(((course.price - course.promoPrice) / course.price) * 100)}% OFF
+                                                </span>
                                             </>
                                         ) : (
                                             <span className="font-serif text-3xl font-bold text-white">{formatCLP(course.price)}</span>
