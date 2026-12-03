@@ -10,7 +10,7 @@ const COURSES = [
     {
         id: 'iniciacion',
         name: 'Iniciación a la Costura',
-        price: 52500,
+        price: 49000,
         originalPrice: 70000 as number | null,
         level: 'Principiante',
         available: true,
@@ -25,7 +25,7 @@ const COURSES = [
     {
         id: 'confeccion',
         name: 'Costura & Confección',
-        price: 78750,
+        price: 73500,
         originalPrice: 105000,
         level: 'Intermedio',
         available: true,
