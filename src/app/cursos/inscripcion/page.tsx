@@ -6,12 +6,12 @@ import Link from 'next/link';
 import { ArrowRight, ArrowLeft, Loader2, Send, CheckCircle2, User, Sparkles, Phone, ShieldCheck, MessageCircle, X } from 'lucide-react';
 
 const COURSES = [
-    { id: 'iniciacion', name: 'Iniciación a la Costura', price: 52500, originalPrice: 70000, level: 'Principiante' },
-    { id: 'confeccion', name: 'Costura & Confección', price: 75000, originalPrice: 90000, level: 'Intermedio' },
-    { id: 'arreglos', name: 'Arreglos & Sastrería', price: 65000, originalPrice: 80000, level: 'Intermedio' },
-    { id: 'patronaje', name: 'Patronaje & Diseño', price: 120000, originalPrice: null, level: 'Avanzado' },
-    { id: 'pack', name: 'Pack Formación Completa', price: 699999, originalPrice: 1146000, level: 'Todos los niveles' },
-    { id: 'asesoria', name: 'Asesoría Personalizada (1 hora)', price: 55000, originalPrice: null, level: 'Todos los niveles' },
+    { id: 'iniciacion', name: 'Iniciación a la Costura', price: 52500, originalPrice: 70000, level: 'Principiante', available: true },
+    { id: 'confeccion', name: 'Costura & Confección', price: 75000, originalPrice: 90000, level: 'Intermedio', available: true },
+    { id: 'asesoria', name: 'Asesoría Personalizada (1 hora)', price: 55000, originalPrice: null, level: 'Todos los niveles', available: true },
+    { id: 'arreglos', name: 'Arreglos & Sastrería', price: 65000, originalPrice: 80000, level: 'Intermedio', available: false },
+    { id: 'patronaje', name: 'Patronaje & Diseño', price: 120000, originalPrice: null, level: 'Avanzado', available: false },
+    { id: 'pack', name: 'Pack Formación Completa', price: 699999, originalPrice: 1146000, level: 'Todos los niveles', available: false },
 ];
 
 const LEVELS = [
@@ -26,10 +26,15 @@ type Message = { role: 'user' | 'assistant'; content: string };
 function InscripcionContent() {
     const searchParams = useSearchParams();
     const defaultCourse = searchParams.get('curso') || '';
+    const paymentStatus = searchParams.get('payment');
+    const paidAmount = Number(searchParams.get('amount') || 0);
+    const paidBuyOrder = searchParams.get('buy_order') || '';
+    const paidAuthCode = searchParams.get('auth_code') || '';
 
     const [step, setStep] = useState(1);
     const [leadId, setLeadId] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
+    const [paying, setPaying] = useState(false);
 
     // Chat state
     const [showChat, setShowChat] = useState(false);
@@ -165,11 +170,43 @@ function InscripcionContent() {
         }
     };
 
-    const handlePayment = () => {
+    const handlePayment = async () => {
+        if (!leadId || !selectedCourse?.available) return;
+        setPaying(true);
+        try {
+            const res = await fetch('/api/cursos/webpay', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ leadId, courseId: form.course_id }),
+            });
+            const data = await res.json();
+            if (!data.success || !data.url || !data.token) {
+                alert(data.error || 'No se pudo iniciar el pago con Webpay. Intenta nuevamente.');
+                setPaying(false);
+                return;
+            }
+            const tbkForm = document.createElement('form');
+            tbkForm.method = 'POST';
+            tbkForm.action = data.url;
+            const tokenInput = document.createElement('input');
+            tokenInput.type = 'hidden';
+            tokenInput.name = 'token_ws';
+            tokenInput.value = data.token;
+            tbkForm.appendChild(tokenInput);
+            document.body.appendChild(tbkForm);
+            tbkForm.submit();
+        } catch (err) {
+            console.error(err);
+            alert('Error de conexión al iniciar Webpay.');
+            setPaying(false);
+        }
+    };
+
+    const handleWhatsAppPayment = () => {
         const text = encodeURIComponent(
-            `¡Hola Elena! Soy ${form.full_name}.\n\nQuiero confirmar mi inscripción y realizar el pago del curso "${selectedCourse?.name}" por ${selectedCourse ? formatCLP(selectedCourse.price) : ''}.\n\nMi email: ${form.email}\nTeléfono: ${form.phone}\nNivel: ${LEVELS.find(l => l.value === form.current_level)?.label}\n\n¡Gracias!`
+            `¡Hola Elena! Soy ${form.full_name}.\n\nQuiero confirmar mi inscripción y coordinar el pago del curso "${selectedCourse?.name}" por ${selectedCourse ? formatCLP(selectedCourse.price) : ''}.\n\nMi email: ${form.email}\nTeléfono: ${form.phone}\nNivel: ${LEVELS.find(l => l.value === form.current_level)?.label}\n\n¡Gracias!`
         );
-        window.open(`https://wa.me/${process.env.NEXT_PUBLIC_ELENA_WHATSAPP || '56912345678'}?text=${text}`, '_blank');
+        window.open(`https://wa.me/${process.env.NEXT_PUBLIC_ELENA_WHATSAPP || '56972812907'}?text=${text}`, '_blank');
     };
 
     return (
@@ -202,6 +239,61 @@ function InscripcionContent() {
             </header>
 
             <main className="max-w-2xl mx-auto px-6 py-12">
+
+                {/* ═══════════════════════════════════════════ */}
+                {/* PAYMENT APPROVED SCREEN                    */}
+                {/* ═══════════════════════════════════════════ */}
+                {paymentStatus === 'approved' ? (
+                    <div className="border border-emerald-400/30 bg-emerald-950/20 rounded-sm p-8 text-center space-y-6">
+                        <div className="w-16 h-16 rounded-full bg-emerald-400/15 border border-emerald-400/30 flex items-center justify-center mx-auto">
+                            <CheckCircle2 className="w-8 h-8 text-emerald-400" />
+                        </div>
+                        <div className="space-y-2">
+                            <p className="text-[10px] uppercase tracking-[0.4em] text-emerald-400 font-bold">Pago Confirmado · Webpay</p>
+                            <h1 className="font-serif text-3xl text-white">¡Tu matrícula está confirmada!</h1>
+                            <p className="text-white/60 text-sm">
+                                Hemos recibido tu pago correctamente. Nuestro equipo te contactará para coordinar tu horario en nuestro atelier de Vitacura.
+                            </p>
+                        </div>
+                        <div className="border-y border-white/10 py-4 space-y-2 text-sm max-w-sm mx-auto">
+                            {paidAmount > 0 && (
+                                <div className="flex justify-between">
+                                    <span className="text-white/50">Monto pagado</span>
+                                    <span className="text-brand-sand font-bold">{formatCLP(paidAmount)}</span>
+                                </div>
+                            )}
+                            {paidBuyOrder && (
+                                <div className="flex justify-between">
+                                    <span className="text-white/50">Orden</span>
+                                    <span className="font-mono text-xs text-white/80">{paidBuyOrder}</span>
+                                </div>
+                            )}
+                            {paidAuthCode && (
+                                <div className="flex justify-between">
+                                    <span className="text-white/50">Código autorización</span>
+                                    <span className="font-mono text-xs text-white/80">{paidAuthCode}</span>
+                                </div>
+                            )}
+                        </div>
+                        <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
+                            <Link
+                                href="/cursos"
+                                className="px-6 py-3 bg-brand-sand text-brand-charcoal font-bold text-xs uppercase tracking-widest rounded-sm hover:bg-white transition-colors"
+                            >
+                                Volver a Cursos
+                            </Link>
+                            <a
+                                href="https://wa.me/56972812907"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-6 py-3 bg-white/10 border border-white/20 text-white font-bold text-xs uppercase tracking-widest rounded-sm hover:bg-white/20 transition-colors"
+                            >
+                                Coordinar Horario por WhatsApp
+                            </a>
+                        </div>
+                    </div>
+                ) : (
+                <>
 
                 {/* ═══════════════════════════════════════════ */}
                 {/* STEP 1: Lead Capture Form                  */}
@@ -264,7 +356,7 @@ function InscripcionContent() {
                                         <option value="" className="bg-brand-charcoal text-white/40">-- Selecciona un curso --</option>
                                         {COURSES.map(c => (
                                             <option key={c.id} value={c.id} className="bg-brand-charcoal text-white">
-                                                {c.name} — {formatCLP(c.price)}
+                                                {c.name} — {formatCLP(c.price)}{!c.available ? ' (Próximamente · Lista de espera)' : ''}
                                             </option>
                                         ))}
                                     </select>
@@ -322,7 +414,7 @@ function InscripcionContent() {
                                         <Loader2 className="w-5 h-5 animate-spin" />
                                     ) : (
                                         <>
-                                            Continuar al Pago
+                                            {selectedCourse && !selectedCourse.available ? 'Unirme a Lista de Espera' : 'Continuar al Pago'}
                                             <ArrowRight className="w-4 h-4 shrink-0" />
                                         </>
                                     )}
@@ -344,8 +436,17 @@ function InscripcionContent() {
                         {/* Header */}
                         <div className="text-center space-y-2">
                             <p className="text-[10px] uppercase tracking-[0.4em] text-brand-sand font-bold">Paso 2 de 2</p>
-                            <h1 className="font-serif text-3xl text-white">¡Tu Pase de Acceso, {form.full_name.split(' ')[0]}!</h1>
-                            <p className="text-white/50 text-sm">Confirma el pago para activar tu matrícula y reservar tu lugar.</p>
+                            {selectedCourse && !selectedCourse.available ? (
+                                <>
+                                    <h1 className="font-serif text-3xl text-white">¡Quedaste en Lista de Espera, {form.full_name.split(' ')[0]}!</h1>
+                                    <p className="text-white/50 text-sm">Este curso aún no tiene fechas abiertas. Te avisaremos prioritariamente apenas abramos nuevos cupos.</p>
+                                </>
+                            ) : (
+                                <>
+                                    <h1 className="font-serif text-3xl text-white">¡Tu Pase de Acceso, {form.full_name.split(' ')[0]}!</h1>
+                                    <p className="text-white/50 text-sm">Confirma el pago con Webpay para activar tu matrícula y reservar tu lugar.</p>
+                                </>
+                            )}
                         </div>
 
                         {/* Luxury Digital Pass */}
@@ -363,7 +464,7 @@ function InscripcionContent() {
                                     <p className="text-[10px] font-mono text-white/40">ID: {(leadId || 'PENDING').substring(0, 8).toUpperCase()}</p>
                                 </div>
                                 <div className="px-3 py-1 bg-brand-sand/15 border border-brand-sand/30 rounded-sm text-[9px] uppercase tracking-widest text-brand-sand font-bold">
-                                    Pendiente de Pago
+                                    {selectedCourse && !selectedCourse.available ? 'Lista de Espera' : 'Pendiente de Pago'}
                                 </div>
                             </div>
 
@@ -418,20 +519,47 @@ function InscripcionContent() {
 
                         {/* CTA Actions */}
                         <div className="space-y-4 pt-2">
-                            <button
-                                onClick={handlePayment}
-                                className="w-full py-4.5 bg-brand-sand text-brand-charcoal font-black text-xs uppercase tracking-widest rounded-sm hover:bg-white hover:scale-[1.01] active:scale-[0.99] transition-all flex items-center justify-center gap-3 shadow-lg shadow-brand-sand/15 cursor-pointer border border-brand-sand"
-                                style={{ height: '56px' }}
-                            >
-                                <ShieldCheck className="w-5 h-5" />
-                                Confirmar y Pagar
-                                <ArrowRight className="w-4 h-4 shrink-0" />
-                            </button>
+                            {selectedCourse?.available ? (
+                                <>
+                                    <button
+                                        onClick={handlePayment}
+                                        disabled={paying}
+                                        className="w-full py-4.5 bg-brand-sand text-brand-charcoal font-black text-xs uppercase tracking-widest rounded-sm hover:bg-white hover:scale-[1.01] active:scale-[0.99] transition-all flex items-center justify-center gap-3 shadow-lg shadow-brand-sand/15 cursor-pointer border border-brand-sand disabled:opacity-50"
+                                        style={{ height: '56px' }}
+                                    >
+                                        {paying ? (
+                                            <Loader2 className="w-5 h-5 animate-spin" />
+                                        ) : (
+                                            <>
+                                                <ShieldCheck className="w-5 h-5" />
+                                                Confirmar y Pagar con Webpay
+                                                <ArrowRight className="w-4 h-4 shrink-0" />
+                                            </>
+                                        )}
+                                    </button>
 
-                            <div className="flex items-center justify-center gap-2 text-[10px] text-white/30">
-                                <ShieldCheck className="w-3 h-3" />
-                                Pago seguro · Te contactaremos para coordinar el método de pago
-                            </div>
+                                    <button
+                                        onClick={handleWhatsAppPayment}
+                                        className="w-full py-3 bg-white/5 border border-white/10 hover:border-brand-sand/40 text-white/70 hover:text-white font-bold text-xs uppercase tracking-widest rounded-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
+                                    >
+                                        <Phone className="w-3.5 h-3.5" />
+                                        ¿Prefieres pagar por transferencia o WhatsApp?
+                                    </button>
+
+                                    <div className="flex items-center justify-center gap-2 text-[10px] text-white/30">
+                                        <ShieldCheck className="w-3 h-3" />
+                                        Pago seguro procesado por Transbank Webpay Plus
+                                    </div>
+                                </>
+                            ) : (
+                                <Link
+                                    href="/cursos"
+                                    className="w-full py-4 bg-brand-sand text-brand-charcoal font-black text-xs uppercase tracking-widest rounded-sm hover:bg-white transition-all flex items-center justify-center gap-2"
+                                >
+                                    Ver Cursos Disponibles Ahora
+                                    <ArrowRight className="w-4 h-4 shrink-0" />
+                                </Link>
+                            )}
 
                             {/* Optional: Chat with AI */}
                             <button
@@ -533,6 +661,8 @@ function InscripcionContent() {
                             </div>
                         )}
                     </div>
+                )}
+                </>
                 )}
             </main>
         </div>

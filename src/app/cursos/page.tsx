@@ -37,6 +37,7 @@ const COURSES = [
         ],
         ideal: 'Si nunca has cosido, buscas un hobby creativo o quieres iniciarte como emprendedora.',
         schedules: ['AM: 10:30 – 12:30 h', 'PM: 15:00 – 17:00 h', 'Horario intensivo disponible'],
+        available: true,
     },
     {
         id: 'confeccion',
@@ -49,7 +50,7 @@ const COURSES = [
         duration: '3 sesiones · 6 horas',
         groupSize: 'Grupos reducidos',
         image: '/curso-confeccion.png',
-        badge: null,
+        badge: 'Disponible',
         description: 'Domina las técnicas de confección para crear prendas con acabados impecables: mangas, cremalleras, bolsillos.',
         includes: [
             'Técnicas de corte profesional',
@@ -60,6 +61,7 @@ const COURSES = [
         ],
         ideal: 'Si ya sabes lo básico y quieres pasar a confeccionar prendas completas.',
         schedules: ['AM: 10:30 – 12:30 h', 'PM: 15:00 – 17:00 h'],
+        available: true,
     },
     {
         id: 'arreglos',
@@ -72,7 +74,8 @@ const COURSES = [
         duration: '2 sesiones · 4 horas',
         groupSize: 'Grupos reducidos',
         image: '/curso-arreglos.png',
-        badge: null,
+        badge: 'Próximamente',
+        available: false,
         description: 'Aprende a realizar los arreglos más comunes: bastillas, entradas y salidas de ropa, ajustes de tiro y más.',
         includes: [
             'Bastillas a máquina e invisibles',
@@ -95,7 +98,8 @@ const COURSES = [
         duration: '4 sesiones · 8 horas',
         groupSize: 'Grupos muy reducidos',
         image: '/curso-patronaje.png',
-        badge: 'Exclusivo',
+        badge: 'Próximamente',
+        available: false,
         description: 'Aprende el lenguaje técnico de la costura de alta gama. Traza, escala y adapta patrones a cualquier medida.',
         includes: [
             'Sistema métrico de patronaje',
@@ -118,7 +122,8 @@ const COURSES = [
         duration: '12 meses de acceso continuo',
         groupSize: 'Todos los cursos incluidos',
         image: '/curso-pack.png',
-        badge: 'Ahorra 40%',
+        badge: 'Próximamente',
+        available: false,
         description: 'Accede a todos los cursos actuales y los que abriremos durante el año. La inversión más inteligente si quieres una formación completa.',
         includes: [
             'Acceso a todos los cursos del catálogo 2026',
@@ -129,7 +134,6 @@ const COURSES = [
         ],
         ideal: 'Para quien quiere una formación seria de principio a fin, con método, práctica constante y un ahorro real.',
         schedules: ['Horarios a elegir según disponibilidad'],
-        featured: true,
     },
     {
         id: 'asesoria',
@@ -152,6 +156,8 @@ const COURSES = [
         ],
         ideal: 'Ideal si estás atascada en una prenda, quieres ajustar un molde propio o resolver una duda técnica puntual.',
         schedules: ['Horarios a coordinar según disponibilidad'],
+        available: true,
+        featured: true,
     },
 ];
 
@@ -227,15 +233,21 @@ export default function CursosPage() {
                     {COURSES.map(course => (
                         <article
                             key={course.id}
-                            className={`relative flex flex-col rounded-sm overflow-hidden border transition-all duration-300 hover:-translate-y-1 group ${
-                                course.featured
-                                    ? 'border-brand-sand/40 shadow-[0_0_60px_rgba(245,242,235,0.08)]'
-                                    : 'border-white/10 hover:border-white/20'
+                            className={`relative flex flex-col rounded-sm overflow-hidden border transition-all duration-300 group ${
+                                !course.available
+                                    ? 'border-white/5 opacity-75'
+                                    : course.featured
+                                        ? 'border-brand-sand/40 shadow-[0_0_60px_rgba(245,242,235,0.08)] hover:-translate-y-1'
+                                        : 'border-white/10 hover:border-white/20 hover:-translate-y-1'
                             } bg-white/5 backdrop-blur-sm`}
                         >
                             {/* Badge */}
                             {course.badge && (
-                                <div className="absolute top-4 right-4 z-20 px-3 py-1 bg-brand-terracotta text-white text-[9px] font-bold uppercase tracking-widest rounded-full">
+                                <div className={`absolute top-4 right-4 z-20 px-3 py-1 text-[9px] font-bold uppercase tracking-widest rounded-full ${
+                                    !course.available
+                                        ? 'bg-white/15 text-white/80 border border-white/20 backdrop-blur-sm'
+                                        : 'bg-brand-terracotta text-white'
+                                }`}>
                                     {course.badge}
                                 </div>
                             )}
@@ -303,12 +315,14 @@ export default function CursosPage() {
                                     <Link
                                         href={`/cursos/inscripcion?curso=${course.id}`}
                                         className={`w-full flex items-center justify-center gap-2 py-4 text-xs uppercase tracking-widest font-bold rounded-sm transition-all ${
-                                            course.featured
-                                                ? 'bg-brand-sand text-brand-charcoal hover:bg-white'
-                                                : 'bg-white/10 text-white hover:bg-white/20 border border-white/10'
+                                            !course.available
+                                                ? 'bg-white/5 text-white/60 hover:bg-white/10 border border-white/10'
+                                                : course.featured
+                                                    ? 'bg-brand-sand text-brand-charcoal hover:bg-white'
+                                                    : 'bg-white/10 text-white hover:bg-white/20 border border-white/10'
                                         }`}
                                     >
-                                        Quiero Inscribirme <ChevronRight className="w-3.5 h-3.5" />
+                                        {course.available ? 'Quiero Inscribirme' : 'Próximamente · Lista de Espera'} <ChevronRight className="w-3.5 h-3.5" />
                                     </Link>
                                 </div>
                             </div>

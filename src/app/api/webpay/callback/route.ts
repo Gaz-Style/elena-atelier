@@ -110,7 +110,34 @@ async function handleWebpayCallback(request: NextRequest) {
                 }
             }
 
-            // B. Si es orden de Presupuesto (/presupuesto)
+            // B. Si es orden de Cursos (/cursos/inscripcion)
+            if (buyOrder.startsWith('CUR_') || request.nextUrl.searchParams.get('source') === 'cursos') {
+                const leadId = request.nextUrl.searchParams.get('lead_id') || '';
+                if (leadId) {
+                    try {
+                        const { createClient } = await import('@supabase/supabase-js');
+                        const supabase = createClient(
+                            process.env.NEXT_PUBLIC_SUPABASE_URL!,
+                            process.env.SUPABASE_SERVICE_ROLE_KEY!
+                        );
+                        await supabase
+                            .from('course_leads')
+                            .update({
+                                status: 'pagado',
+                                updated_at: new Date().toISOString(),
+                            })
+                            .eq('id', leadId);
+                    } catch (courseErr) {
+                        console.error('[Webpay API Callback] Error actualizando course_leads:', courseErr);
+                    }
+                }
+                return NextResponse.redirect(
+                    `${baseUrl}/cursos/inscripcion?payment=approved&lead_id=${encodeURIComponent(leadId)}&buy_order=${encodeURIComponent(buyOrder)}&amount=${amount}&auth_code=${encodeURIComponent(authCode)}&card=${encodeURIComponent(cardNumber)}`,
+                    { status: 303 }
+                );
+            }
+
+            // C. Si es orden de Presupuesto (/presupuesto)
             if (buyOrder.startsWith('session_web_') || request.nextUrl.searchParams.get('source') === 'presupuesto') {
                 return NextResponse.redirect(
                     `${baseUrl}/presupuesto/pago-exitoso?status=approved&buy_order=${encodeURIComponent(buyOrder)}&amount=${amount}&auth_code=${encodeURIComponent(authCode)}&payment_type=${encodeURIComponent(paymentType)}&card=${encodeURIComponent(cardNumber)}&installments=${installments}`,
