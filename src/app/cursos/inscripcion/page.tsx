@@ -3,7 +3,8 @@
 import React, { useState, useRef, useEffect, Suspense, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowRight, ArrowLeft, Loader2, Send, CheckCircle2, User, Sparkles, Phone, ShieldCheck, MessageCircle, X } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Loader2, Send, CheckCircle2, User, Sparkles, MessageCircle, X } from 'lucide-react';
+import PaymentClient from '@/app/pagar/[id]/PaymentClient';
 
 const COURSES = [
     {
@@ -109,9 +110,7 @@ function InscripcionContent() {
     const [step, setStep] = useState(1);
     const [leadId, setLeadId] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
-    const [paying, setPaying] = useState(false);
     const [acceptedTerms, setAcceptedTerms] = useState(false);
-    const [showTransfer, setShowTransfer] = useState(false);
 
     // Chat state
     const [showChat, setShowChat] = useState(false);
@@ -245,45 +244,6 @@ function InscripcionContent() {
             e.preventDefault();
             sendMessage();
         }
-    };
-
-    const handlePayment = async () => {
-        if (!leadId || !selectedCourse?.available) return;
-        setPaying(true);
-        try {
-            const res = await fetch('/api/cursos/webpay', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ leadId, courseId: form.course_id }),
-            });
-            const data = await res.json();
-            if (!data.success || !data.url || !data.token) {
-                alert(data.error || 'No se pudo iniciar el pago con Webpay. Intenta nuevamente.');
-                setPaying(false);
-                return;
-            }
-            const tbkForm = document.createElement('form');
-            tbkForm.method = 'POST';
-            tbkForm.action = data.url;
-            const tokenInput = document.createElement('input');
-            tokenInput.type = 'hidden';
-            tokenInput.name = 'token_ws';
-            tokenInput.value = data.token;
-            tbkForm.appendChild(tokenInput);
-            document.body.appendChild(tbkForm);
-            tbkForm.submit();
-        } catch (err) {
-            console.error(err);
-            alert('Error de conexión al iniciar Webpay.');
-            setPaying(false);
-        }
-    };
-
-    const handleWhatsAppPayment = () => {
-        const text = encodeURIComponent(
-            `¡Hola Elena! Soy ${form.full_name}.\n\nQuiero confirmar mi inscripción y coordinar el pago del curso "${selectedCourse?.name}" por ${selectedCourse ? formatCLP(selectedCourse.price) : ''}.\n\nMi email: ${form.email}\nTeléfono: ${form.phone}\nNivel: ${LEVELS.find(l => l.value === form.current_level)?.label}\n\n¡Gracias!`
-        );
-        window.open(`https://wa.me/${process.env.NEXT_PUBLIC_ELENA_WHATSAPP || '56972812907'}?text=${text}`, '_blank');
     };
 
     return (
@@ -684,78 +644,16 @@ function InscripcionContent() {
                                         </label>
                                     </div>
 
-                                    <button
-                                        onClick={handlePayment}
-                                        disabled={paying || !acceptedTerms}
-                                        className="w-full py-4.5 bg-brand-sand text-brand-charcoal font-black text-xs uppercase tracking-widest rounded-sm hover:bg-white hover:scale-[1.01] active:scale-[0.99] transition-all flex items-center justify-center gap-3 shadow-lg shadow-brand-sand/15 cursor-pointer border border-brand-sand disabled:opacity-40 disabled:scale-100 disabled:cursor-not-allowed"
-                                        style={{ height: '56px' }}
-                                    >
-                                        {paying ? (
-                                            <Loader2 className="w-5 h-5 animate-spin" />
-                                        ) : (
-                                            <>
-                                                <ShieldCheck className="w-5 h-5" />
-                                                Confirmar y Pagar con Webpay
-                                                <ArrowRight className="w-4 h-4 shrink-0" />
-                                            </>
-                                        )}
-                                    </button>
-
-                                    <button
-                                        onClick={() => setShowTransfer(!showTransfer)}
-                                        className="w-full py-3 bg-white/5 border border-white/10 hover:border-brand-sand/40 text-white/70 hover:text-white font-bold text-xs uppercase tracking-widest rounded-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
-                                    >
-                                        {showTransfer ? 'Ocultar Datos de Transferencia' : 'Pagar por Transferencia Electrónica'}
-                                    </button>
-
-                                    {showTransfer && (
-                                        <div className="border border-white/10 bg-black/30 rounded-sm p-5 space-y-3 text-xs">
-                                            <p className="text-[10px] uppercase tracking-widest font-bold text-brand-sand">
-                                                Datos para Transferencia Bancaria
-                                            </p>
-                                            <div className="space-y-2 text-white/70">
-                                                <div className="flex justify-between border-b border-white/5 pb-1.5">
-                                                    <span className="text-white/40">Destinatario</span>
-                                                    <span className="text-white font-medium">ATELIER HORTENSIA SPA</span>
-                                                </div>
-                                                <div className="flex justify-between border-b border-white/5 pb-1.5">
-                                                    <span className="text-white/40">RUT</span>
-                                                    <span className="text-white font-medium">78.158.853-9</span>
-                                                </div>
-                                                <div className="flex justify-between border-b border-white/5 pb-1.5">
-                                                    <span className="text-white/40">Banco</span>
-                                                    <span className="text-white font-medium">Banco Bci / Mach</span>
-                                                </div>
-                                                <div className="flex justify-between border-b border-white/5 pb-1.5">
-                                                    <span className="text-white/40">Tipo de cuenta</span>
-                                                    <span className="text-white font-medium">Cuenta corriente</span>
-                                                </div>
-                                                <div className="flex justify-between border-b border-white/5 pb-1.5">
-                                                    <span className="text-white/40">Nº de cuenta</span>
-                                                    <span className="text-white font-medium">77180795</span>
-                                                </div>
-                                                <div className="flex justify-between">
-                                                    <span className="text-white/40">Correo</span>
-                                                    <span className="text-white font-medium">pagos@elenalacosturera.cl</span>
-                                                </div>
-                                            </div>
-                                            <p className="text-[11px] text-brand-sand/80 pt-1">
-                                                Envía el comprobante a pagos@elenalacosturera.cl o por WhatsApp para confirmar tu cupo.
-                                            </p>
-                                            <button
-                                                onClick={handleWhatsAppPayment}
-                                                className="w-full py-2.5 bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold text-[11px] uppercase tracking-widest rounded-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
-                                            >
-                                                <Phone className="w-3.5 h-3.5" />
-                                                Enviar Comprobante por WhatsApp
-                                            </button>
+                                    {acceptedTerms ? (
+                                        <PaymentClient
+                                            orderId={`CUR_${(leadId || 'CURSO').replace(/[^a-zA-Z0-9]/g, '').slice(0, 12)}`}
+                                            total={selectedCourse.price}
+                                        />
+                                    ) : (
+                                        <div className="border border-white/10 bg-white/5 rounded-sm p-6 text-center text-xs text-white/50">
+                                            Marca la casilla de condiciones arriba para habilitar los medios de pago (Webpay, MercadoPago y Transferencia).
                                         </div>
                                     )}
-
-                                    <div className="flex items-center justify-center gap-2 text-[10px] text-white/30">
-                                        <ShieldCheck className="w-3 h-3" />
-                                        Pago seguro procesado por Transbank Webpay Plus
-                                    </div>
                                 </>
                             ) : (
                                 <Link

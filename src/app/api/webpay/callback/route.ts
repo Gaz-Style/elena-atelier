@@ -111,7 +111,7 @@ async function handleWebpayCallback(request: NextRequest) {
             }
 
             // B. Si es orden de Cursos (/cursos/inscripcion)
-            if (buyOrder.startsWith('CUR_') || request.nextUrl.searchParams.get('source') === 'cursos') {
+            if (buyOrder.includes('CUR_') || request.nextUrl.searchParams.get('source') === 'cursos') {
                 const leadId = request.nextUrl.searchParams.get('lead_id') || '';
                 if (leadId) {
                     try {
