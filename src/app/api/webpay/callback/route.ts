@@ -134,13 +134,55 @@ async function handleWebpayCallback(request: NextRequest) {
                     }
 
                     if (leadId) {
-                        await supabase
+                        const { data: leadRow } = await supabase
                             .from('course_leads')
                             .update({
                                 status: 'pagado',
                                 updated_at: new Date().toISOString(),
                             })
-                            .eq('id', leadId);
+                            .eq('id', leadId)
+                            .select('full_name, email, phone, course_name')
+                            .maybeSingle();
+
+                        if (leadRow) {
+                            const { sendCourseWelcomeEmail } = await import('@/lib/email');
+                            const { sendCourseWelcomeWhatsApp, notifyOwnersPaymentReceived } = await import('@/lib/notifications');
+
+                            const formattedAmount = new Intl.NumberFormat('es-CL', {
+                                style: 'currency',
+                                currency: 'CLP',
+                                maximumFractionDigits: 0,
+                            }).format(amount || 0);
+
+                            await Promise.allSettled([
+                                leadRow.email
+                                    ? sendCourseWelcomeEmail({
+                                        to: leadRow.email,
+                                        name: leadRow.full_name || 'Alumna',
+                                        courseName: leadRow.course_name || 'Curso Elena La Costurera',
+                                        amount,
+                                        buyOrder,
+                                        authCode,
+                                    })
+                                    : Promise.resolve(),
+                                leadRow.phone
+                                    ? sendCourseWelcomeWhatsApp({
+                                        phone: leadRow.phone,
+                                        fullName: leadRow.full_name || 'Alumna',
+                                        courseName: leadRow.course_name || 'Curso Elena La Costurera',
+                                        buyOrder,
+                                    })
+                                    : Promise.resolve(),
+                                notifyOwnersPaymentReceived({
+                                    customerName: leadRow.full_name || 'Alumna',
+                                    itemDescription: `Curso: ${leadRow.course_name || 'Curso'}`,
+                                    formattedAmount,
+                                    orderRef: buyOrder,
+                                    paymentMethod: 'Webpay Plus',
+                                    sourceLabel: 'Inscripción Curso Pagada',
+                                }),
+                            ]);
+                        }
                     }
                 } catch (courseErr) {
                     console.error('[Webpay API Callback] Error actualizando course_leads:', courseErr);

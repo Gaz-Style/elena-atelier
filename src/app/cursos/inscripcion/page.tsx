@@ -289,7 +289,7 @@ function InscripcionContent() {
                             <p className="text-[10px] uppercase tracking-[0.4em] text-emerald-400 font-bold">Pago Confirmado · Webpay</p>
                             <h1 className="font-serif text-3xl text-white">¡Tu matrícula está confirmada!</h1>
                             <p className="text-white/60 text-sm">
-                                Hemos recibido tu pago correctamente. Nuestro equipo te contactará para coordinar tu horario en nuestro atelier de Vitacura.
+                                Hemos recibido tu pago correctamente y te enviamos tu Pase de Bienvenida a tu correo y WhatsApp para coordinar el horario que mejor se adapte a ti.
                             </p>
                         </div>
                         <div className="border-y border-white/10 py-4 space-y-2 text-sm max-w-sm mx-auto">

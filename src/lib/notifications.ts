@@ -221,3 +221,70 @@ export async function notifyOwnersPaymentReceived(params: {
     }
   }
 }
+
+/**
+ * Envía el mensaje de bienvenida Luxury por WhatsApp al alumno tras pagar un curso
+ * y lo registra en la bandeja de LiveChat (/admin/livechat).
+ */
+export async function sendCourseWelcomeWhatsApp(params: {
+  phone: string;
+  fullName: string;
+  courseName: string;
+  buyOrder: string;
+}) {
+  const { phone, fullName, courseName, buyOrder } = params;
+  const cleanDigits = (n: string) => (n ? n.replace(/\D/g, '') : '');
+  const digits = cleanDigits(phone);
+  if (!digits) return { success: false, error: 'Missing phone' };
+
+  const formattedPhone = digits.startsWith('56') ? digits : digits.length === 9 ? `56${digits}` : `569${digits}`;
+  const firstName = (fullName || 'Alumna').trim().split(' ')[0];
+  const isAsesoria = courseName.toLowerCase().includes('asesor');
+
+  const welcomeMsg =
+    `✨ *Bienvenida a ELENA La Costurera, ${firstName}*\n\n` +
+    `Confirmamos tu matrícula en *${courseName}* (Orden ${buyOrder}). Es un gusto recibirte en nuestro atelier.\n\n` +
+    `Como nuestros cupos son íntimos y personalizados, *coordinaremos juntas el horario que mejor te acomode* según tu disponibilidad. ¿Qué días u horarios prefieres?\n\n` +
+    (isAsesoria
+      ? `🧵 Recuerda traer tu propio proyecto y telas; nuestras máquinas e insumos básicos te esperan en el taller.\n\n`
+      : `🧵 No necesitas traer nada: máquinas y materiales están 100% incluidos (y si quieres traer tu propia máquina, eres bienvenida).\n\n`) +
+    `📍 Av. Tabancura 1091, Of. 319, Vitacura\n` +
+    `✨ Vigencia de 6 meses si es para regalo.`;
+
+  registrarNotificacionEnLiveChat(
+    formattedPhone,
+    `Bienvenida Curso · ${courseName}`,
+    welcomeMsg
+  ).catch(err => console.error('Error registrando bienvenida de curso en LiveChat:', err));
+
+  const WHATSAPP_PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  const WHATSAPP_API_TOKEN = process.env.WHATSAPP_API_TOKEN;
+  if (!WHATSAPP_PHONE_NUMBER_ID || !WHATSAPP_API_TOKEN) {
+    return { success: false, error: 'WhatsApp credentials not configured' };
+  }
+
+  try {
+    const res = await fetch(`https://graph.facebook.com/v21.0/${WHATSAPP_PHONE_NUMBER_ID}/messages`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${WHATSAPP_API_TOKEN}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        to: formattedPhone,
+        type: 'text',
+        text: { preview_url: false, body: welcomeMsg },
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      console.warn(`[Course Welcome WhatsApp] Meta error for ${formattedPhone}:`, JSON.stringify(data));
+      return { success: false, error: data };
+    }
+    return { success: true, messageId: data?.messages?.[0]?.id };
+  } catch (err) {
+    console.error('[Course Welcome WhatsApp] Exception:', err);
+    return { success: false, error: err };
+  }
+}
