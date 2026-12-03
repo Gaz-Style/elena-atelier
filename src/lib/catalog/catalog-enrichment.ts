@@ -151,6 +151,16 @@ const RANGE_RULES: RangeRule[] = [
     ],
   },
   {
+    match: /ajuste de tirantes/i,
+    price_max: 36000,
+    price_type: 'range',
+    variants: [
+      { label: 'Pabilos o tirantes simples', price: 8000, extra_minutes: 0 },
+      { label: 'Tirantes con forro o ajuste medio', price: 16000, extra_minutes: 15 },
+      { label: 'Tirantes con encaje, pedrería o estructura', price: 36000, extra_minutes: 45 },
+    ],
+  },
+  {
     match: /entalle.*vestido|ajuste.*vestido/i,
     price_max: 35000,
     price_type: 'range',
