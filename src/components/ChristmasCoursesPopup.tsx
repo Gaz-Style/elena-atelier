@@ -57,16 +57,6 @@ export default function ChristmasCoursesPopup() {
                 className="relative w-full max-w-lg overflow-hidden rounded-sm border border-[#d4af37]/45 bg-gradient-to-br from-[#470d16] via-[#24060c] to-[#0f1f18] shadow-[0_30px_100px_rgba(0,0,0,0.9)] text-white"
                 onClick={(e) => e.stopPropagation()}
             >
-                {/* Signature Elena Luxury Pass silhouette background */}
-                <div className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center overflow-hidden">
-                    <img
-                        src="/elena-torso-hd.png"
-                        alt=""
-                        className="h-full w-full object-cover object-center opacity-25 mix-blend-luminosity scale-105"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-b from-[#470d16]/75 via-[#24060c]/65 to-[#0f1f18]/85" />
-                </div>
-
                 {/* Soft luxury velvet ambient glow */}
                 <div className="pointer-events-none absolute -top-28 -left-28 w-72 h-72 rounded-full bg-[#9e1b2b]/25 blur-3xl" />
                 <div className="pointer-events-none absolute -bottom-28 -right-28 w-72 h-72 rounded-full bg-[#1b4332]/30 blur-3xl" />
