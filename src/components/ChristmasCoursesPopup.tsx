@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Gift, X, ChevronRight, Sparkles } from 'lucide-react';
+import { X, Scissors } from 'lucide-react';
 
 export default function ChristmasCoursesPopup() {
     const [open, setOpen] = useState(false);
@@ -29,64 +29,97 @@ export default function ChristmasCoursesPopup() {
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-300"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-300"
             onClick={handleClose}
         >
             <div
-                className="relative w-full max-w-lg overflow-hidden rounded-sm border border-emerald-500/35 bg-gradient-to-br from-emerald-950 via-[#1a1f1c] to-[#1A1A1A] p-7 md:p-9 shadow-2xl text-white"
+                className="relative w-full max-w-xl overflow-hidden rounded-sm border border-[#C5A880]/40 bg-[#141414] shadow-[0_25px_80px_rgba(0,0,0,0.85)] text-white"
                 onClick={(e) => e.stopPropagation()}
             >
-                <button
-                    onClick={handleClose}
-                    aria-label="Cerrar promoción de Navidad"
-                    className="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 border border-white/10 flex items-center justify-center text-white/60 hover:text-white transition-colors cursor-pointer"
-                >
-                    <X className="w-4 h-4" />
-                </button>
-
-                <div className="absolute -right-8 -bottom-8 opacity-10 pointer-events-none">
-                    <Gift className="w-48 h-48 text-brand-sand" />
+                {/* Editorial atelier background photo with dark luxury vignette */}
+                <div className="absolute inset-0 z-0">
+                    <img
+                        src="/cursos-hero.png"
+                        alt="Elena La Costurera Atelier"
+                        className="w-full h-full object-cover opacity-25 scale-105"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-b from-[#141414]/90 via-[#141414]/85 to-[#1b1210]/95" />
+                    <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_25%,#0d0d0d_100%)]" />
                 </div>
 
-                <div className="relative z-10 space-y-5">
-                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-400/15 border border-emerald-400/30 text-emerald-300 text-[10px] font-bold uppercase tracking-[0.25em]">
-                        <Gift className="w-3.5 h-3.5" /> Especial Navidad · Vitacura
+                {/* Inner champagne-gold atelier frame */}
+                <div className="relative z-10 m-3 sm:m-4 border border-[#C5A880]/30 px-6 py-8 sm:px-10 sm:py-10 text-center">
+                    <button
+                        onClick={handleClose}
+                        aria-label="Cerrar promoción de Navidad"
+                        className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 border border-white/10 flex items-center justify-center text-white/60 hover:text-white transition-colors cursor-pointer"
+                    >
+                        <X className="w-4 h-4" />
+                    </button>
+
+                    {/* Corner decorative stars / atelier accents */}
+                    <span className="pointer-events-none absolute top-3 left-4 text-[#C5A880]/50 text-xs">✦</span>
+                    <span className="pointer-events-none absolute bottom-3 left-4 text-[#C5A880]/50 text-xs">✦</span>
+                    <span className="pointer-events-none absolute bottom-3 right-4 text-[#C5A880]/50 text-xs">✦</span>
+
+                    {/* Brand Crest */}
+                    <div className="mb-4 flex flex-col items-center">
+                        <span className="font-serif text-xs tracking-[0.45em] uppercase text-[#C5A880] font-semibold">
+                            ELENA
+                        </span>
+                        <span className="text-[8px] uppercase tracking-[0.35em] text-white/45 mt-0.5">
+                            La Costurera · Vitacura
+                        </span>
                     </div>
 
-                    <div className="space-y-2">
-                        <div className="flex items-baseline gap-3">
-                            <span className="font-serif text-5xl font-bold text-emerald-400">30% OFF</span>
-                            <span className="text-xs uppercase tracking-widest text-brand-sand font-bold flex items-center gap-1">
-                                <Sparkles className="w-3.5 h-3.5" /> En Cursos de Costura
-                            </span>
+                    {/* Headline */}
+                    <p className="font-serif italic text-3xl sm:text-4xl text-brand-sand leading-none mb-2">
+                        Esta Navidad
+                    </p>
+                    <h2 className="font-serif text-lg sm:text-xl text-white font-normal leading-snug max-w-md mx-auto">
+                        regala o regálate una experiencia y nuevo aprendizaje
+                    </h2>
+
+                    {/* Validity line */}
+                    <div className="flex items-center justify-center gap-3 my-4 text-[10px] uppercase tracking-[0.28em] text-[#C5A880]">
+                        <span className="h-px w-8 bg-[#C5A880]/40" />
+                        <span>Válido por todo diciembre</span>
+                        <span className="h-px w-8 bg-[#C5A880]/40" />
+                    </div>
+
+                    {/* Single 30% OFF Champagne-Gold Center Box */}
+                    <div className="mx-auto max-w-[260px] rounded-sm border border-[#C5A880]/60 bg-black/45 px-6 py-4 backdrop-blur-sm shadow-inner">
+                        <p className="text-[10px] uppercase tracking-[0.25em] text-white/70 font-semibold flex items-center justify-center gap-1.5">
+                            <Scissors className="w-3 h-3 text-[#C5A880]" /> Cursos de Costura
+                        </p>
+                        <div className="mt-1 flex items-baseline justify-center gap-1.5">
+                            <span className="font-serif text-5xl font-bold text-white tracking-tight">30%</span>
+                            <span className="font-serif italic text-xl text-emerald-400">dcto.</span>
                         </div>
-                        <h2 className="font-serif text-2xl md:text-3xl text-white leading-snug">
-                            Para ti o para regalar esta Navidad
-                        </h2>
+                        <p className="text-[11px] text-white/60 mt-1">
+                            Iniciación <strong className="text-white">$49.000</strong> · Confección <strong className="text-white">$73.500</strong>
+                        </p>
                     </div>
 
-                    <p className="text-white/70 text-sm leading-relaxed">
-                        Aprovecha el <strong className="text-white">30% de descuento</strong> en{' '}
-                        <strong className="text-brand-sand">Iniciación a la Costura ($49.000)</strong> y{' '}
-                        <strong className="text-brand-sand">Costura &amp; Confección ($73.500)</strong>.
-                        Incluye todos los materiales y vigencia de 6 meses si lo compras como regalo.
+                    <p className="text-[11px] text-white/55 mt-3">
+                        El descuento ya está aplicado en cada curso · Vigencia 6 meses para regalo.
                     </p>
 
-                    <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                    {/* Pill CTA matching reference */}
+                    <div className="mt-5">
                         <a
                             href="#cursos"
                             onClick={handleClose}
-                            className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-4 bg-brand-sand text-brand-charcoal font-bold text-xs uppercase tracking-widest hover:bg-white transition-colors rounded-sm"
+                            className="inline-flex items-center justify-center px-10 py-3.5 rounded-full bg-brand-sand text-brand-charcoal font-bold text-xs uppercase tracking-[0.22em] hover:bg-white hover:scale-[1.02] transition-all shadow-lg"
                         >
-                            Ver Cursos con 30% OFF <ChevronRight className="w-4 h-4" />
+                            VER CURSOS
                         </a>
-                        <button
-                            onClick={handleClose}
-                            className="px-5 py-4 bg-white/5 border border-white/10 hover:bg-white/10 text-white/60 hover:text-white font-bold text-xs uppercase tracking-widest transition-colors rounded-sm cursor-pointer"
-                        >
-                            Cerrar
-                        </button>
                     </div>
+
+                    {/* Fine print */}
+                    <p className="text-[10px] text-white/40 mt-5 leading-relaxed max-w-sm mx-auto">
+                        Descuento válido en cursos presenciales seleccionados. No incluye Asesoría Personalizada ni cursos Próximamente.
+                    </p>
                 </div>
             </div>
         </div>
