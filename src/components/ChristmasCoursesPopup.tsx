@@ -29,7 +29,7 @@ export default function ChristmasCoursesPopup() {
             return;
         }
         try {
-            if (sessionStorage.getItem('elena_xmas_popup_v10')) return;
+            if (sessionStorage.getItem('elena_xmas_popup_v11')) return;
         } catch {
             // ignore storage access issues
         }
@@ -40,7 +40,7 @@ export default function ChristmasCoursesPopup() {
     const handleClose = () => {
         setOpen(false);
         try {
-            sessionStorage.setItem('elena_xmas_popup_v10', '1');
+            sessionStorage.setItem('elena_xmas_popup_v11', '1');
         } catch {
             // ignore
         }
@@ -54,32 +54,71 @@ export default function ChristmasCoursesPopup() {
             onClick={handleClose}
         >
             <div
-                className="relative w-full max-w-sm md:max-w-3xl overflow-hidden rounded-sm border border-[#d4af37]/50 shadow-[0_30px_100px_rgba(0,0,0,0.9)] bg-[#141414]"
+                className="relative w-full max-w-[380px] md:max-w-3xl overflow-hidden rounded-sm border border-[#d4af37]/50 shadow-[0_30px_100px_rgba(0,0,0,0.9)] bg-[#faf5ec]"
                 onClick={(e) => e.stopPropagation()}
             >
                 <button
                     onClick={handleClose}
                     aria-label="Cerrar promoción de Navidad"
-                    className="absolute top-3 right-3 z-20 w-9 h-9 rounded-full bg-black/55 hover:bg-black/80 border border-white/25 flex items-center justify-center text-white transition-colors cursor-pointer shadow-lg"
+                    className="absolute top-3 right-3 z-30 w-9 h-9 rounded-full bg-black/55 hover:bg-black/80 border border-white/25 flex items-center justify-center text-white transition-colors cursor-pointer shadow-lg"
                 >
                     <X className="w-4 h-4" />
                 </button>
 
-                {/* Mobile vertical portrait popup */}
-                <div className="relative md:hidden">
-                    <img
-                        src="/popup-navidad-cursos-mobile.jpg"
-                        alt="Elena La Costurera - Esta Navidad Cursos de Costura 30% OFF"
-                        className="w-full h-auto block select-none"
-                    />
-                    <div className="absolute left-[18%] right-[14%] top-[81.5%] bottom-[8.5%] flex items-center justify-center">
-                        <Link
-                            href="/cursos#cursos"
-                            onClick={handleClose}
-                            className="w-full h-full max-w-[260px] rounded-full bg-gradient-to-b from-[#7b1424] to-[#5a0d19] hover:from-[#92182b] hover:to-[#6d101f] text-white border border-[#d4af37]/85 shadow-[0_6px_20px_rgba(90,13,25,0.38)] active:scale-95 transition-all duration-200 flex items-center justify-center font-sans font-semibold text-xs uppercase tracking-[0.18em] cursor-pointer"
-                        >
-                            <span>Reserva tu cupo</span>
-                        </Link>
+                {/* Mobile bespoke luxury composition (sharp readable typography + Elena photo) */}
+                <div className="relative md:hidden bg-[#faf5ec] text-[#2a1b16]">
+                    {/* Top photo of Elena + Christmas tree fading into warm cream */}
+                    <div className="relative h-52 w-full overflow-hidden">
+                        <img
+                            src="/popup-navidad-cursos.jpg"
+                            alt="Elena La Costurera - Especial Navidad"
+                            className="w-full h-full object-cover object-[22%_18%] scale-110"
+                        />
+                        <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#faf5ec] via-[#faf5ec]/70 to-transparent" />
+                    </div>
+
+                    {/* Inner thin gold architectural frame over content */}
+                    <div className="relative -mt-4 mx-3.5 mb-3.5 border border-[#c5a880]/70 px-5 pt-4 pb-6 text-center bg-[#faf5ec]">
+                        {/* Exact Official Brand Wordmark */}
+                        <div className="mb-3 flex justify-center">
+                            <div className="flex flex-col items-stretch justify-center w-max">
+                                <div className="flex justify-between w-full font-serif text-2xl font-black uppercase text-[#2a1b16] leading-none">
+                                    <span>E</span><span>L</span><span>E</span><span>N</span><span>A</span>
+                                </div>
+                                <div
+                                    className="font-sans text-[0.6rem] font-bold uppercase text-[#3d2922] mt-1 text-center"
+                                    style={{ letterSpacing: '0.35em', marginRight: '-0.35em' }}
+                                >
+                                    La Costurera
+                                </div>
+                            </div>
+                        </div>
+
+                        <p className="font-serif italic text-2xl text-[#a67c37] leading-none mb-1.5">
+                            Esta Navidad
+                        </p>
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.26em] text-[#2a1b16]">
+                            Cursos de Costura
+                        </p>
+
+                        <div className="my-2 font-serif text-5xl font-bold text-[#6e1120] tracking-tight leading-none">
+                            30% OFF
+                        </div>
+
+                        <div className="space-y-1 text-[12.5px] leading-snug text-[#3b2922] mt-2.5">
+                            <p className="font-medium">Desde $49.000 · Materiales incluidos · Vitacura</p>
+                            <p className="text-[#5a443b]">Regala o regálate una experiencia · Válido todo diciembre</p>
+                        </div>
+
+                        <div className="mt-5 flex justify-center">
+                            <Link
+                                href="/cursos#cursos"
+                                onClick={handleClose}
+                                className="w-full max-w-[250px] py-3.5 rounded-full bg-gradient-to-b from-[#7b1424] to-[#5a0d19] hover:from-[#92182b] hover:to-[#6d101f] text-white border border-[#d4af37]/85 shadow-[0_6px_20px_rgba(90,13,25,0.35)] active:scale-95 transition-all duration-200 flex items-center justify-center font-sans font-semibold text-xs uppercase tracking-[0.2em]"
+                            >
+                                Reserva tu cupo
+                            </Link>
+                        </div>
                     </div>
                 </div>
 
@@ -90,7 +129,6 @@ export default function ChristmasCoursesPopup() {
                         alt="Elena La Costurera - Esta Navidad Cursos de Costura 30% OFF"
                         className="w-full h-auto block select-none"
                     />
-                    {/* Real interactive CTA button positioned cleanly in the cleared space */}
                     <div className="absolute left-[58%] right-[8.5%] top-[80.8%] bottom-[9.2%] flex items-center justify-center">
                         <Link
                             href="/cursos#cursos"
