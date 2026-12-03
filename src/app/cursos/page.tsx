@@ -1,7 +1,7 @@
 import React from 'react';
 import Navbar from '@/components/Navbar';
 import Link from 'next/link';
-import { Check, Clock, Users, Award, ChevronRight, Sparkles, Star } from 'lucide-react';
+import { Check, Clock, Users, Award, ChevronRight, Sparkles, Star, Gift } from 'lucide-react';
 
 export const metadata = {
     title: 'Curso de Costura y Confección en Vitacura | Clases Presenciales | Elena Atelier',
@@ -221,6 +221,41 @@ export default function CursosPage() {
                     ))}
                 </div>
             </div>
+
+            {/* CHRISTMAS PROMO BANNER */}
+            <section className="max-w-7xl mx-auto px-6 md:px-12 pt-14">
+                <div className="relative overflow-hidden rounded-sm border border-emerald-500/30 bg-gradient-to-r from-emerald-950/80 via-[#1b221e] to-brand-terracotta/20 p-7 md:p-10 shadow-2xl">
+                    <div className="absolute -right-10 -top-10 opacity-10 pointer-events-none">
+                        <Gift className="w-56 h-56 text-brand-sand" />
+                    </div>
+                    <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+                        <div className="space-y-2.5 max-w-2xl">
+                            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-400/15 border border-emerald-400/30 text-emerald-300 text-[10px] font-bold uppercase tracking-[0.25em]">
+                                <Gift className="w-3.5 h-3.5" /> Especial Navidad · Cupos Limitados
+                            </div>
+                            <h2 className="font-serif text-3xl md:text-4xl text-white leading-tight">
+                                30% OFF en Cursos de Costura{' '}
+                                <span className="text-brand-sand">para ti o para regalar</span>
+                            </h2>
+                            <p className="text-white/70 text-sm leading-relaxed">
+                                Aprovecha precios navideños en <strong className="text-white">Iniciación a la Costura ($49.000)</strong> y <strong className="text-white">Costura &amp; Confección ($73.500)</strong>. Materiales incluidos y vigencia de 6 meses si lo compras como regalo.
+                            </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-3 shrink-0">
+                            <div className="px-4 py-2.5 rounded-sm bg-black/30 border border-emerald-400/30 text-center">
+                                <span className="block text-[9px] uppercase tracking-widest text-white/50">Descuento</span>
+                                <span className="font-serif text-2xl font-bold text-emerald-400">30% OFF</span>
+                            </div>
+                            <a
+                                href="#cursos"
+                                className="inline-flex items-center gap-2 px-7 py-4 bg-brand-sand text-brand-charcoal font-bold text-xs uppercase tracking-widest hover:bg-white transition-colors rounded-sm"
+                            >
+                                Ver Cursos con 30% OFF <ChevronRight className="w-4 h-4" />
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </section>
 
             {/* COURSES GRID */}
             <section id="cursos" className="max-w-7xl mx-auto px-6 md:px-12 py-24">
