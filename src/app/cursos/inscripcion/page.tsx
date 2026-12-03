@@ -35,6 +35,7 @@ function InscripcionContent() {
     const [leadId, setLeadId] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [paying, setPaying] = useState(false);
+    const [acceptedTerms, setAcceptedTerms] = useState(false);
 
     // Chat state
     const [showChat, setShowChat] = useState(false);
@@ -499,8 +500,12 @@ function InscripcionContent() {
                                     </div>
                                 )}
                                 <div className="flex justify-between items-center text-sm">
-                                    <span className="text-white/50">Matrícula y Materiales</span>
-                                    <span className="text-green-400 font-bold uppercase tracking-wider text-[10px]">¡Gratis! Incluido</span>
+                                    <span className="text-white/50">
+                                        {selectedCourse?.id === 'asesoria' ? 'Máquinas e Insumos Básicos' : 'Matrícula y Materiales'}
+                                    </span>
+                                    <span className="text-green-400 font-bold uppercase tracking-wider text-[10px]">
+                                        {selectedCourse?.id === 'asesoria' ? 'Incluido (sin telas)' : '¡Gratis! Incluido'}
+                                    </span>
                                 </div>
                                 <div className="flex justify-between items-center border-t border-white/10 pt-4">
                                     <span className="font-serif text-lg text-white">Total a Pagar</span>
@@ -521,10 +526,42 @@ function InscripcionContent() {
                         <div className="space-y-4 pt-2">
                             {selectedCourse?.available ? (
                                 <>
+                                    <div className="border border-white/10 bg-white/5 rounded-sm p-4 space-y-2.5 text-xs text-white/70">
+                                        <p className="text-[10px] uppercase tracking-widest font-bold text-brand-sand">
+                                            Condiciones de Reserva y Asistencia
+                                        </p>
+                                        <ul className="space-y-1.5 list-disc pl-4 text-[11px] leading-relaxed text-white/60">
+                                            <li>
+                                                <strong className="text-white/80">Máquinas:</strong> Puedes usar las máquinas del atelier o traer la tuya.
+                                                {selectedCourse.id === 'asesoria' && ' En Asesoría Personalizada debes traer tu propio proyecto y telas.'}
+                                            </li>
+                                            <li>
+                                                <strong className="text-white/80">Inasistencias y reprogramación:</strong> Aviso mínimo con 24 horas de anticipación (máximo 1 reprogramación sujeta a cupo). Sin aviso previo la sesión no es recuperable ni reembolsable.
+                                            </li>
+                                            <li>
+                                                <strong className="text-white/80">Atrasos:</strong> Con 30 minutos o más de atraso, la clase se considera realizada y no es recuperable.
+                                            </li>
+                                            <li>
+                                                <strong className="text-white/80">Devoluciones y vigencia:</strong> Una vez confirmado el pago o iniciado el curso (y en tarifas promocionales) no se realizan devoluciones. Vigencia de 6 meses para reservas abiertas o regalo.
+                                            </li>
+                                        </ul>
+                                        <label className="flex items-start gap-2.5 pt-2 border-t border-white/10 cursor-pointer select-none">
+                                            <input
+                                                type="checkbox"
+                                                checked={acceptedTerms}
+                                                onChange={(e) => setAcceptedTerms(e.target.checked)}
+                                                className="mt-0.5 accent-brand-sand cursor-pointer"
+                                            />
+                                            <span className="text-[11px] text-white/80">
+                                                Leí y acepto las condiciones de asistencia, reprogramación y reserva.
+                                            </span>
+                                        </label>
+                                    </div>
+
                                     <button
                                         onClick={handlePayment}
-                                        disabled={paying}
-                                        className="w-full py-4.5 bg-brand-sand text-brand-charcoal font-black text-xs uppercase tracking-widest rounded-sm hover:bg-white hover:scale-[1.01] active:scale-[0.99] transition-all flex items-center justify-center gap-3 shadow-lg shadow-brand-sand/15 cursor-pointer border border-brand-sand disabled:opacity-50"
+                                        disabled={paying || !acceptedTerms}
+                                        className="w-full py-4.5 bg-brand-sand text-brand-charcoal font-black text-xs uppercase tracking-widest rounded-sm hover:bg-white hover:scale-[1.01] active:scale-[0.99] transition-all flex items-center justify-center gap-3 shadow-lg shadow-brand-sand/15 cursor-pointer border border-brand-sand disabled:opacity-40 disabled:scale-100 disabled:cursor-not-allowed"
                                         style={{ height: '56px' }}
                                     >
                                         {paying ? (
