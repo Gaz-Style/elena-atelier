@@ -1,31 +1,52 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { X, Scissors } from 'lucide-react';
 
+const EXCLUDED_PREFIXES = [
+    '/admin',
+    '/taller',
+    '/portal-novias',
+    '/portal-fiesta',
+    '/pagar',
+    '/presupuesto',
+    '/cursos/inscripcion',
+    '/login',
+    '/opiniones',
+];
+
 export default function ChristmasCoursesPopup() {
+    const pathname = usePathname() || '/';
     const [open, setOpen] = useState(false);
 
+    const isExcluded = EXCLUDED_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+
     useEffect(() => {
+        if (isExcluded) {
+            setOpen(false);
+            return;
+        }
         try {
-            if (sessionStorage.getItem('elena_xmas_popup_v2')) return;
+            if (sessionStorage.getItem('elena_xmas_popup_v3')) return;
         } catch {
             // ignore storage access issues
         }
-        const timer = setTimeout(() => setOpen(true), 500);
+        const timer = setTimeout(() => setOpen(true), 600);
         return () => clearTimeout(timer);
-    }, []);
+    }, [isExcluded, pathname]);
 
     const handleClose = () => {
         setOpen(false);
         try {
-            sessionStorage.setItem('elena_xmas_popup_v2', '1');
+            sessionStorage.setItem('elena_xmas_popup_v3', '1');
         } catch {
             // ignore
         }
     };
 
-    if (!open) return null;
+    if (!open || isExcluded) return null;
 
     return (
         <div
@@ -107,13 +128,13 @@ export default function ChristmasCoursesPopup() {
 
                     {/* Pill CTA matching reference */}
                     <div className="mt-5">
-                        <a
-                            href="#cursos"
+                        <Link
+                            href="/cursos#cursos"
                             onClick={handleClose}
                             className="inline-flex items-center justify-center px-10 py-3.5 rounded-full bg-brand-sand text-brand-charcoal font-bold text-xs uppercase tracking-[0.22em] hover:bg-white hover:scale-[1.02] transition-all shadow-lg"
                         >
                             VER CURSOS
-                        </a>
+                        </Link>
                     </div>
 
                     {/* Fine print */}

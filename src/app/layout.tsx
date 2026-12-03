@@ -3,6 +3,7 @@ import { Playfair_Display, Inter, Geist } from "next/font/google";
 import LayoutWrapper from "@/components/LayoutWrapper";
 import WhatsAppButton from "@/components/WhatsAppButton";
 import PublicTrackers from "@/components/PublicTrackers";
+import ChristmasCoursesPopup from "@/components/ChristmasCoursesPopup";
 import { ElenaAtelierSchema } from "@/lib/seo";
 import "./globals.css";
 import { cn } from "@/lib/utils";
@@ -90,6 +91,7 @@ export default function RootLayout({
         <LayoutWrapper>
           {children}
         </LayoutWrapper>
+        <ChristmasCoursesPopup />
         <WhatsAppButton />
       </body>
     </html>

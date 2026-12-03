@@ -2,7 +2,6 @@ import React from 'react';
 import Navbar from '@/components/Navbar';
 import Link from 'next/link';
 import { Check, Clock, Users, Award, ChevronRight, Sparkles, Star } from 'lucide-react';
-import ChristmasCoursesPopup from '@/components/ChristmasCoursesPopup';
 
 export const metadata = {
     title: 'Curso de Costura y Confección en Vitacura | Clases Presenciales | Elena Atelier',
@@ -222,8 +221,6 @@ export default function CursosPage() {
                     ))}
                 </div>
             </div>
-
-            <ChristmasCoursesPopup />
 
             {/* COURSES GRID */}
             <section id="cursos" className="max-w-7xl mx-auto px-6 md:px-12 py-24">
