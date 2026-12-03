@@ -65,22 +65,23 @@ export default function ChristmasCoursesPopup() {
                     <X className="w-4 h-4" />
                 </button>
 
-                <Link
-                    href="/cursos#cursos"
-                    onClick={handleClose}
-                    className="relative block group cursor-pointer"
-                >
+                <div className="relative">
                     <img
                         src="/popup-navidad-cursos.jpg"
                         alt="Elena La Costurera - Esta Navidad Cursos de Costura 30% OFF"
-                        className="w-full h-auto block"
+                        className="w-full h-auto block select-none"
                     />
-                    {/* Interactive tactile highlight over "RESERVA TU CUPO" */}
-                    <span
-                        aria-hidden="true"
-                        className="absolute left-[59.3%] top-[77.5%] w-[25.5%] h-[9.2%] rounded-full border border-[#f5e1a4]/60 shadow-[0_0_20px_rgba(212,175,55,0.35)] bg-white/0 group-hover:bg-white/15 group-hover:scale-[1.06] group-hover:border-[#f5e1a4] group-hover:shadow-[0_0_30px_rgba(245,225,164,0.7)] active:scale-95 transition-all duration-300"
-                    />
-                </Link>
+                    {/* Real interactive CTA button positioned cleanly in the cleared space */}
+                    <div className="absolute left-[58%] right-[8.5%] top-[80.8%] bottom-[9.2%] flex items-center justify-center">
+                        <Link
+                            href="/cursos#cursos"
+                            onClick={handleClose}
+                            className="w-full h-full max-w-[290px] rounded-full bg-gradient-to-b from-[#7b1424] to-[#5a0d19] hover:from-[#92182b] hover:to-[#6d101f] text-white border border-[#d4af37]/85 shadow-[0_6px_20px_rgba(90,13,25,0.38)] hover:shadow-[0_10px_28px_rgba(123,20,36,0.55)] hover:-translate-y-0.5 hover:scale-[1.03] active:scale-95 transition-all duration-200 flex items-center justify-center gap-2 font-sans font-semibold text-[10px] sm:text-xs md:text-sm uppercase tracking-[0.18em] cursor-pointer"
+                        >
+                            <span>Reserva tu cupo</span>
+                        </Link>
+                    </div>
+                </div>
             </div>
         </div>
     );
