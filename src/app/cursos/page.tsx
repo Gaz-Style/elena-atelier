@@ -26,7 +26,7 @@ const COURSES = [
         duration: '2 sesiones · 4 horas',
         groupSize: 'Grupos reducidos',
         image: '/curso-iniciacion.png',
-        badge: '25% OFF',
+        badge: null,
         description: 'Aprende a usar la máquina de coser desde cero y crea tus primeros proyectos, aunque nunca hayas cosido antes.',
         includes: [
             'Uso correcto de la máquina de coser recta',
@@ -50,7 +50,7 @@ const COURSES = [
         duration: '3 sesiones · 6 horas',
         groupSize: 'Grupos reducidos',
         image: '/curso-confeccion.png',
-        badge: '25% OFF',
+        badge: null,
         description: 'Domina las técnicas de confección para crear prendas con acabados impecables: mangas, cremalleras, bolsillos.',
         includes: [
             'Técnicas de corte profesional',
