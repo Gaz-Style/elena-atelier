@@ -8,18 +8,18 @@ export default function ChristmasCoursesPopup() {
 
     useEffect(() => {
         try {
-            if (sessionStorage.getItem('elena_xmas_courses_popup_closed')) return;
+            if (sessionStorage.getItem('elena_xmas_popup_v2')) return;
         } catch {
             // ignore storage access issues
         }
-        const timer = setTimeout(() => setOpen(true), 800);
+        const timer = setTimeout(() => setOpen(true), 500);
         return () => clearTimeout(timer);
     }, []);
 
     const handleClose = () => {
         setOpen(false);
         try {
-            sessionStorage.setItem('elena_xmas_courses_popup_closed', '1');
+            sessionStorage.setItem('elena_xmas_popup_v2', '1');
         } catch {
             // ignore
         }
@@ -29,7 +29,7 @@ export default function ChristmasCoursesPopup() {
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-300"
+            className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-300"
             onClick={handleClose}
         >
             <div
