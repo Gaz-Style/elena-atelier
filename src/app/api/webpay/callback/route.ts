@@ -112,14 +112,28 @@ async function handleWebpayCallback(request: NextRequest) {
 
             // B. Si es orden de Cursos (/cursos/inscripcion)
             if (buyOrder.includes('CUR_') || request.nextUrl.searchParams.get('source') === 'cursos') {
-                const leadId = request.nextUrl.searchParams.get('lead_id') || '';
-                if (leadId) {
-                    try {
-                        const { createClient } = await import('@supabase/supabase-js');
-                        const supabase = createClient(
-                            process.env.NEXT_PUBLIC_SUPABASE_URL!,
-                            process.env.SUPABASE_SERVICE_ROLE_KEY!
+                let leadId = request.nextUrl.searchParams.get('lead_id') || '';
+                try {
+                    const { createClient } = await import('@supabase/supabase-js');
+                    const supabase = createClient(
+                        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+                        process.env.SUPABASE_SERVICE_ROLE_KEY!
+                    );
+
+                    if (!leadId) {
+                        const rawHex = buyOrder.replace(/^order_/, '').replace(/^CUR_/, '').toLowerCase();
+                        const { data: recentLeads } = await supabase
+                            .from('course_leads')
+                            .select('id')
+                            .order('created_at', { ascending: false })
+                            .limit(100);
+                        const matched = (recentLeads || []).find((l: any) =>
+                            String(l.id || '').replace(/-/g, '').toLowerCase().startsWith(rawHex)
                         );
+                        if (matched?.id) leadId = matched.id;
+                    }
+
+                    if (leadId) {
                         await supabase
                             .from('course_leads')
                             .update({
@@ -127,9 +141,9 @@ async function handleWebpayCallback(request: NextRequest) {
                                 updated_at: new Date().toISOString(),
                             })
                             .eq('id', leadId);
-                    } catch (courseErr) {
-                        console.error('[Webpay API Callback] Error actualizando course_leads:', courseErr);
                     }
+                } catch (courseErr) {
+                    console.error('[Webpay API Callback] Error actualizando course_leads:', courseErr);
                 }
                 return NextResponse.redirect(
                     `${baseUrl}/cursos/inscripcion?payment=approved&lead_id=${encodeURIComponent(leadId)}&buy_order=${encodeURIComponent(buyOrder)}&amount=${amount}&auth_code=${encodeURIComponent(authCode)}&card=${encodeURIComponent(cardNumber)}`,

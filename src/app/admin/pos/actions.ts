@@ -2005,6 +2005,71 @@ export async function updateOrderStatusToPaidAction(posOrderId: string, amountPa
         }
     }
 
+    // Intercept online course enrollments (order_CUR_... or CUR_...) and register them in POS (sales_ledger)
+    if (posOrderId.startsWith('order_CUR_') || posOrderId.startsWith('CUR_')) {
+        const rawHex = posOrderId.replace(/^order_/, '').replace(/^CUR_/, '').toLowerCase();
+        const { data: existingCourseSale } = await supabase
+            .from('sales_ledger')
+            .select('id')
+            .eq('internal_id', posOrderId)
+            .maybeSingle();
+
+        if (!existingCourseSale && rawHex) {
+            const { data: recentLeads } = await supabase
+                .from('course_leads')
+                .select('id, full_name, email, phone, course_name')
+                .order('created_at', { ascending: false })
+                .limit(100);
+
+            const matchedLead = (recentLeads || []).find((l: any) =>
+                String(l.id || '').replace(/-/g, '').toLowerCase().startsWith(rawHex)
+            );
+
+            if (matchedLead) {
+                let customerId = 'unassigned';
+                if (matchedLead.email) {
+                    const { data: cust } = await supabase
+                        .from('customers')
+                        .select('id')
+                        .eq('email', matchedLead.email)
+                        .maybeSingle();
+                    if (cust?.id) customerId = cust.id;
+                }
+
+                const courseOrderPayload = {
+                    customerId,
+                    posOrderId,
+                    paymentMethod: 'webpay',
+                    paymentStatus: 'paid',
+                    status: 'completed',
+                    items: [{
+                        name: matchedLead.course_name || 'Curso Elena Atelier',
+                        price: amountPaid || 0,
+                        category: 'Cursos',
+                        notes: `Inscripción online (${matchedLead.full_name}${matchedLead.phone ? ` · ${matchedLead.phone}` : ''})`,
+                        isCustom: false,
+                        hours: 0,
+                        assignedOperatorId: 'unassigned'
+                    }],
+                    deadline: null,
+                    productionStartDate: null,
+                    productionEndDate: null,
+                    finalDeliveryDate: null
+                };
+
+                const res = await createPOSOrdersAction(courseOrderPayload);
+                if (!res.success) {
+                    console.error('Failed to register course payment in POS:', res.error);
+                } else {
+                    await supabase
+                        .from('course_leads')
+                        .update({ status: 'pagado', updated_at: new Date().toISOString() })
+                        .eq('id', matchedLead.id);
+                }
+            }
+        }
+    }
+
     // El buyOrder de Transbank viene con el formato "order_123" o "budget_123"
     // Pero en production_orders el pos_order_id es "order_123" completo, así que actualizamos usando eso.
     // El buyOrder de Transbank viene con el formato "order_123" o "budget_123"
