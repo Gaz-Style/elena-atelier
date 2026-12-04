@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { getCurrentCashRegisterAction } from '../caja/actions';
+import { getColacionConfig, generateTallerSlots } from '@/lib/horarios';
 
 // INTERRUPTOR DE SEGURIDAD: Cambiar a 'true' para reactivar el envío automático de confirmaciones de pago a clientes por WhatsApp
 const ENABLE_CLIENT_PAYMENT_WHATSAPP = true;
@@ -2819,12 +2820,11 @@ export async function getAvailableSlotsAction(dateStr: string) {
             return horaStr;
         }) : [];
 
-        const startHour = parseInt(configDia.hora_inicio.split(':')[0]);
-        const endHour = parseInt(configDia.hora_fin.split(':')[0]);
+        const colacion = await getColacionConfig(supabase);
+        const daySlots = generateTallerSlots(configDia.hora_inicio, configDia.hora_fin, colacion);
 
-        for (let h = startHour; h < endHour; h++) {
-            const horaStr = h.toString().padStart(2, '0') + ':00';
-            const bloqueISO = toSantiagoISO(dateStr, `${h.toString().padStart(2, '0')}:00:00`);
+        for (const horaStr of daySlots) {
+            const bloqueISO = toSantiagoISO(dateStr, `${horaStr}:00`);
             const bloqueDate = new Date(bloqueISO);
             
             if (bloqueDate > new Date() && !horasOcupadas.includes(horaStr)) {
@@ -2924,7 +2924,10 @@ export async function getMonthAvailabilityAction(year: number, month: number) {
 
         // Fetch schedule configuration
         const supabase = getAdminClient();
-        const { data: configs } = await supabase.from('configuracion_horarios').select('*').eq('activo', true);
+        const [{ data: configs }, colacion] = await Promise.all([
+            supabase.from('configuracion_horarios').select('*').eq('activo', true),
+            getColacionConfig(supabase)
+        ]);
         const configsByDay = new Map();
         if (configs) {
             configs.forEach((c: any) => configsByDay.set(c.dia_semana, c));
@@ -2990,18 +2993,15 @@ export async function getMonthAvailabilityAction(year: number, month: number) {
                 continue;
             }
 
-            const startHour = parseInt(configDia.hora_inicio.split(':')[0]);
-            const endHour = parseInt(configDia.hora_fin.split(':')[0]);
             const bookedToday = bookedByDate.get(dateStr) || [];
             
             const availableSlots = [];
             const bookedSlots = [];
+            const daySlots = generateTallerSlots(configDia.hora_inicio, configDia.hora_fin, colacion);
 
-            for (let h = startHour; h < endHour; h++) {
-                const horaStr = h.toString().padStart(2, '0') + ':00';
-                
+            for (const horaStr of daySlots) {
                 // If checking today, don't allow past hours
-                const bloqueISO = toSantiagoISO(dateStr, horaStr);
+                const bloqueISO = toSantiagoISO(dateStr, `${horaStr}:00`);
                 const bloqueDate = new Date(bloqueISO);
                 
                 if (bloqueDate < now) {

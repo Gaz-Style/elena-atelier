@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import nodemailer from 'nodemailer';
 import { toSantiagoISO } from './timezone';
+import { getColacionConfig, generateTallerSlots, overlapsColacion, parseTimeToMinutes } from './horarios';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -24,6 +25,8 @@ export async function consultar_disponibilidad(fecha_inicial: string, modalidad:
 
         const { data: configs } = await supabase.from('configuracion_horarios').select('*').eq('activo', true);
         if (!configs || configs.length === 0) return "El taller no tiene horarios configurados.";
+
+        const colacion = await getColacionConfig(supabase);
 
         const startOfSearch = new Date(toSantiagoISO(fecha_inicial, '00:00:00'));
         const endOfSearch = new Date(startOfSearch);
@@ -70,6 +73,7 @@ export async function consultar_disponibilidad(fecha_inicial: string, modalidad:
                 } else if (configDia) {
                     const horasLibresDia: string[] = [];
                     for (const horaSlot of BLOQUES_DOMICILIO) {
+                        if (overlapsColacion(horaSlot, colacion)) continue;
                         const bloqueISO = toSantiagoISO(fechaStr, `${horaSlot}:00`);
                         const bloqueDate = new Date(bloqueISO);
 
@@ -92,21 +96,17 @@ export async function consultar_disponibilidad(fecha_inicial: string, modalidad:
             } else {
                 // Modalidad Taller (horarios normales)
                 if (configDia) {
-                    const startHour = parseInt(configDia.hora_inicio.split(':')[0]);
-                    const endHour = parseInt(configDia.hora_fin.split(':')[0]);
                     const horasLibresDia: string[] = [];
+                    const slotsDia = generateTallerSlots(configDia.hora_inicio, configDia.hora_fin, colacion);
 
-                    for (let h = startHour; h < endHour; h++) {
-                        if (h === 13) continue; // Colación
-
-                        const horaStr = h.toString().padStart(2, '0');
-                        const bloqueISO = toSantiagoISO(fechaStr, `${horaStr}:00:00`);
+                    for (const horaSlot of slotsDia) {
+                        const bloqueISO = toSantiagoISO(fechaStr, `${horaSlot}:00`);
                         const bloqueDate = new Date(bloqueISO);
 
                         if (bloqueDate > new Date()) {
                             if (!horasOcupadas.includes(bloqueDate.toISOString())) {
-                                horasLibresDia.push(`${horaStr}:00`);
-                                slotsEncontrados.push({ fecha: fechaStr, diaLegible, hora: `${horaStr}:00` });
+                                horasLibresDia.push(horaSlot);
+                                slotsEncontrados.push({ fecha: fechaStr, diaLegible, hora: horaSlot });
                             }
                         }
                     }
@@ -701,6 +701,9 @@ export async function agendar_visita(
         const dayMap: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
         const dayOfWeek = dayMap[dayOfWeekStr] ?? dateObj.getDay();
 
+        const colacion = await getColacionConfig(supabase);
+        const horaHHMM = horaStr.substring(0, 5);
+
         // 1. Validar horario según modalidad
         if (modalidad === 'domicilio') {
             // Regla estricta: Visitas a domicilio solo de Lunes a Viernes
@@ -713,8 +716,8 @@ export async function agendar_visita(
                 return "El horario para visitas a domicilio es de Lunes a Viernes en horarios espaciados: 11:00, 14:30 o 17:00 hrs. Por favor selecciona uno de estos bloques.";
             }
 
-            if (requestedHourNum === 13) {
-                return "El bloque de las 13:00 está reservado para colación del equipo. Para visitas a domicilio disponemos de las 11:00, 14:30 o 17:00 hrs.";
+            if (overlapsColacion(horaHHMM, colacion)) {
+                return `El bloque de ${colacion.inicio} a ${colacion.fin} está reservado para colación del equipo. Para visitas a domicilio disponemos de las 11:00, 14:30 o 17:00 hrs.`;
             }
         } else {
             // Modalidad en Taller
@@ -732,16 +735,16 @@ export async function agendar_visita(
                     : `No tenemos atención presencial los días ${dayLabel}.`;
             }
 
-            const requestedHourNum = parseInt(horaStr.split(':')[0], 10);
-            const startHourNum = parseInt(config.hora_inicio.split(':')[0], 10);
-            const endHourNum = parseInt(config.hora_fin.split(':')[0], 10);
+            const requestedMin = parseTimeToMinutes(horaHHMM);
+            const startMin = parseTimeToMinutes(config.hora_inicio);
+            const endMin = parseTimeToMinutes(config.hora_fin);
 
-            if (requestedHourNum < startHourNum || requestedHourNum >= endHourNum) {
+            if (requestedMin < startMin || requestedMin >= endMin) {
                 return `El horario de atención para los ${dateObj.toLocaleDateString('es-CL', { weekday: 'long', timeZone: 'America/Santiago' })} es de ${config.hora_inicio.substring(0, 5)} a ${config.hora_fin.substring(0, 5)}.`;
             }
             
-            if (requestedHourNum === 13) {
-                return "Las 13:00 está reservado para colación del taller. Por favor escoge otra hora.";
+            if (overlapsColacion(horaHHMM, colacion)) {
+                return `De ${colacion.inicio} a ${colacion.fin} el taller se encuentra en horario de colación. Por favor escoge otra hora.`;
             }
         }
 

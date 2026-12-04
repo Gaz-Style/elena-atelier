@@ -1,7 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
-import { ArrowLeft, Clock, Save, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Clock, Save, AlertCircle, UtensilsCrossed } from 'lucide-react';
 import Link from 'next/link';
 import { revalidatePath } from 'next/cache';
+import { getColacionConfig } from '@/lib/horarios';
 
 export default async function HorariosPage() {
     const supabaseAdmin = createClient(
@@ -14,6 +15,8 @@ export default async function HorariosPage() {
         .from('configuracion_horarios')
         .select('*')
         .order('dia_semana', { ascending: true });
+
+    const colacion = await getColacionConfig(supabaseAdmin);
 
     // Si no hay datos (porque la tabla está vacía tras crearla), mostramos un fallback para la UI
     // 0: Dom, 1: Lun, 2: Mar, 3: Mie, 4: Jue, 5: Vie, 6: Sab
@@ -59,8 +62,33 @@ export default async function HorariosPage() {
             if (error) console.error("Error saving horario", i, ":", error);
         }
 
+        const colacionActivo = formData.get('colacion_activo') === 'on';
+        const colacionInicio = (formData.get('colacion_inicio') as string) || '13:30';
+        const colacionFin = (formData.get('colacion_fin') as string) || '14:30';
+        const colacionPayload = JSON.stringify({
+            activo: colacionActivo,
+            inicio: colacionInicio.substring(0, 5),
+            fin: colacionFin.substring(0, 5),
+        });
+
+        await supabaseAdmin
+            .from('bot_knowledge_base')
+            .delete()
+            .eq('category', 'horario_colacion');
+
+        const { error: colacionError } = await supabaseAdmin
+            .from('bot_knowledge_base')
+            .insert({
+                category: 'horario_colacion',
+                content: colacionPayload,
+            });
+
+        if (colacionError) console.error("Error saving colacion:", colacionError);
+
         revalidatePath('/admin/horarios');
         revalidatePath('/admin/agenda');
+        revalidatePath('/agenda');
+        revalidatePath('/admin/pos');
     }
 
     return (
@@ -142,6 +170,50 @@ export default async function HorariosPage() {
                                     </div>
                                 </div>
                             ))}
+                        </div>
+
+                        <div className="p-6 border-t border-gray-100 bg-gray-50 flex items-center gap-3">
+                            <UtensilsCrossed className="w-5 h-5 text-gray-400" />
+                            <div>
+                                <h2 className="font-bold text-gray-700 uppercase tracking-widest text-sm">Horario de Colación</h2>
+                                <p className="text-xs text-gray-500 mt-0.5">Bloque diario sin atención ni agendamientos (web y WhatsApp).</p>
+                            </div>
+                        </div>
+
+                        <div className="p-6">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 border rounded-xl bg-gray-50 hover:bg-white transition-colors">
+                                <div className="flex items-center gap-3 w-48">
+                                    <input
+                                        type="checkbox"
+                                        name="colacion_activo"
+                                        defaultChecked={colacion.activo}
+                                        className="w-5 h-5 rounded border-gray-300 text-black focus:ring-black"
+                                    />
+                                    <label className="font-bold">Activar Colación</label>
+                                </div>
+
+                                <div className="flex items-center gap-3 flex-1">
+                                    <div className="flex flex-col flex-1">
+                                        <label className="text-xs text-gray-500 uppercase tracking-widest mb-1 font-bold">Inicio</label>
+                                        <input
+                                            type="time"
+                                            name="colacion_inicio"
+                                            defaultValue={colacion.inicio}
+                                            className="p-2 border rounded-lg w-full text-sm outline-none focus:border-black"
+                                        />
+                                    </div>
+                                    <span className="text-gray-400 mt-5">-</span>
+                                    <div className="flex flex-col flex-1">
+                                        <label className="text-xs text-gray-500 uppercase tracking-widest mb-1 font-bold">Término</label>
+                                        <input
+                                            type="time"
+                                            name="colacion_fin"
+                                            defaultValue={colacion.fin}
+                                            className="p-2 border rounded-lg w-full text-sm outline-none focus:border-black"
+                                        />
+                                    </div>
+                                </div>
+                            </div>
                         </div>
 
                         <div className="p-6 border-t border-gray-100 bg-gray-50 flex justify-end">
