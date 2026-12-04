@@ -28,6 +28,9 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://elenalacosturera.cl"),
+  alternates: {
+    canonical: './',
+  },
   title: "ELENA La Costurera | Atelier de Alta Costura & Confección a Medida en Vitacura",
   description: "Atelier exclusivo de Alta Costura y arreglos de ropa fina ubicado en Av. Tabancura 1091 (Oficina 319), Vitacura, Santiago. Especialistas en vestidos de novia, gala, graduaciones y sastrería a medida con atención presencial y envíos.",
   manifest: "/manifest.json",
