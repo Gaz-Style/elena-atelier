@@ -47,7 +47,7 @@ export default function Step5Confirmation() {
         const rawId = String(checkoutResult.internal_id || checkoutResult.orderId || checkoutResult.order_number || '');
         if (!rawId) return;
         
-        const posOrderId = (rawId.startsWith('order_') || rawId.startsWith('ERP-') || rawId.startsWith('WO-'))
+        const posOrderId = (rawId.startsWith('order_') || rawId.startsWith('ERP-') || rawId.startsWith('WO-') || rawId.startsWith('bridal_'))
           ? rawId
           : `order_${rawId}`;
         const res = await checkOrderStatusAction(posOrderId);
@@ -102,7 +102,7 @@ export default function Step5Confirmation() {
   const handleCancelTerminalPayment = () => {
     try {
       const rawId = String(checkoutResult?.internal_id || checkoutResult?.orderId || checkoutResult?.order_number || '');
-      const posOrderId = (rawId.startsWith('order_') || rawId.startsWith('ERP-') || rawId.startsWith('WO-'))
+      const posOrderId = (rawId.startsWith('order_') || rawId.startsWith('ERP-') || rawId.startsWith('WO-') || rawId.startsWith('bridal_'))
         ? rawId
         : `order_${rawId}`;
       cancelPendingPOSOrderAction(posOrderId).catch(console.error);

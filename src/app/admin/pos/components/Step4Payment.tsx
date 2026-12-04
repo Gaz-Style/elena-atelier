@@ -298,6 +298,7 @@ export default function Step4Payment() {
 
         setCheckoutResult({
           orderId: pendingBridalToPay.projectId.slice(0, 8).toUpperCase(),
+          internal_id: `bridal_project_${pendingBridalToPay.projectId}_cuota_${pendingBridalToPay.installmentIndex}`,
           customer: selectedCustomer,
           total,
           originalTotal: baseTotal,

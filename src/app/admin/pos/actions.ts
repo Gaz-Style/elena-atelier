@@ -1345,6 +1345,28 @@ export async function createPOSOrdersAction(payload: {
 export async function checkOrderStatusAction(posOrderId: string) {
     const supabase = await createClient();
     const cleanId = posOrderId.replace(/^order_/, '');
+
+    // 0. Verificar cuotas de Alta Costura (bridal_project_<uuid>_cuota_<idx>)
+    const bridalMatch = cleanId.match(/^bridal_project_([0-9a-f-]+)_cuota_(\d+)$/i);
+    if (bridalMatch) {
+        const projectId = bridalMatch[1];
+        const cuotaIdx = parseInt(bridalMatch[2], 10);
+        const { data: bridalProj } = await supabase
+            .from('bridal_projects')
+            .select('payment_1_status, payment_1_amount, payment_2_status, payment_2_amount, payment_3_status, payment_3_amount')
+            .eq('id', projectId)
+            .maybeSingle();
+
+        if (bridalProj) {
+            const pKey = cuotaIdx === 0 ? 'payment_1' : cuotaIdx === 1 ? 'payment_2' : 'payment_3';
+            const pStatus = (bridalProj as any)[`${pKey}_status`];
+            const pAmount = Number((bridalProj as any)[`${pKey}_amount`] || 0);
+            if (pStatus === 'paid') {
+                return { success: true, status: 'paid', paidAmount: pAmount };
+            }
+        }
+        return { success: true, status: 'pending', paidAmount: 0 };
+    }
     
     // 1. Verificar production_orders
     const { data: prodOrders } = await supabase
