@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { motion, useScroll, useTransform } from 'framer-motion';
 import Link from 'next/link';
+import { Camera } from 'lucide-react';
 import { trackGAEvent } from '@/components/GoogleAnalytics';
 import { trackEvent } from '@/components/FacebookPixel';
 import { trackTikTokEvent } from '@/components/TikTokPixel';
@@ -28,17 +29,18 @@ export default function Hero() {
     const yText = useTransform(scrollY, [0, 500], [0, isSafari ? 40 : 120]);
     const opacityText = useTransform(scrollY, [0, 400], [1, 0]);
 
-    const handleWhatsAppClick = () => {
+    const handleWhatsAppClick = (label = 'Boton Directo Hero') => {
         if (typeof window !== 'undefined' && (window as any).gtag) {
             (window as any).gtag('event', 'generate_lead', {
                 event_category: 'WhatsApp',
-                event_label: 'Conversación Directa Hero',
+                event_label: label,
                 value: 1
             });
         }
-        trackGAEvent('Contact', 'WhatsApp', 'Boton Directo Hero');
-        trackEvent('Contact', { method: 'WhatsApp Direct', content_name: 'Boton Directo Hero' });
-        trackTikTokEvent('Contact', { method: 'WhatsApp Direct', content_name: 'Boton Directo Hero' });
+        trackGAEvent('Contact', 'WhatsApp', label);
+        trackGAEvent('click_whatsapp', 'WhatsApp', label);
+        trackEvent('Contact', { method: 'WhatsApp Direct', content_name: label });
+        trackTikTokEvent('Contact', { method: 'WhatsApp Direct', content_name: label });
 
         fetch('/api/tracking', {
             method: 'POST',
@@ -46,7 +48,7 @@ export default function Hero() {
             body: JSON.stringify({
                 eventName: 'Contact',
                 customData: {
-                    content_name: 'Boton Directo Hero',
+                    content_name: label,
                     content_category: 'WhatsApp'
                 }
             })
@@ -151,18 +153,22 @@ export default function Hero() {
                     </motion.p>
 
                     <div className="flex flex-col sm:flex-row justify-center items-center gap-4 md:gap-6 px-4 mt-12 md:mt-14">
-                        {/* Botón Primario: Agendar Cita en Atelier (Alta Conversión) */}
-                        <Link
-                            href="/agenda"
+                        {/* Botón Primario: Consultar con Foto vía WhatsApp (Mayor Conversión) */}
+                        <a
+                            href="https://wa.me/56972812907?text=Hola%20Elena%20La%20Costurera,%20les%20env%C3%ADo%20una%20foto%20para%20consultar%20por%20mi%20prenda%20y%20disponibilidad."
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={() => handleWhatsAppClick('Consultar con Foto Hero')}
                             className="glass-btn group relative w-full sm:w-auto px-8 md:px-10 py-[18px] border-[0.5px] border-white/26 border-t-white/48 border-l-white/48 border-b-white/15 border-r-white/15 text-white font-sans text-xs uppercase tracking-[0.25em] font-semibold bg-white/[0.08] backdrop-blur-[10px] transition-all duration-[600ms] ease-[cubic-bezier(0.16,1,0.3,1)] hover:bg-[#f5f2eb]/92 hover:border-[#f5f2eb] text-center shadow-[0_8px_32px_0_rgba(0,0,0,0.3)] rounded-[1px] whitespace-nowrap cursor-pointer inline-flex items-center justify-center gap-2.5"
                         >
                             <span className="glass-text relative z-10 flex items-center justify-center gap-2 whitespace-nowrap">
-                                AGENDAR CITA
+                                <Camera className="w-3.5 h-3.5 stroke-[#f5f2eb] group-hover:stroke-[#121212] transition-colors duration-500" />
+                                CONSULTAR CON FOTO
                                 <svg className="w-3.5 h-3.5 stroke-[#f5f2eb] group-hover:stroke-[#121212] transition-colors duration-500 transform group-hover:translate-x-1" fill="none" viewBox="0 0 24 24" strokeWidth="1.5">
                                     <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
                                 </svg>
                             </span>
-                        </Link>
+                        </a>
 
                         {/* Botón Secundario: Ver Colección */}
                         <Link
@@ -177,8 +183,8 @@ export default function Hero() {
                             href="https://wa.me/56972812907?text=Hola%20Elena%20La%20Costurera,%20me%20gustar%C3%ADa%20hacerte%20una%20consulta."
                             target="_blank"
                             rel="noopener noreferrer"
-                            onClick={handleWhatsAppClick}
-                            className="text-white/70 hover:text-white font-sans text-[11px] uppercase tracking-[0.25em] font-medium py-3 px-6 transition-all duration-300 flex items-center gap-2 group hover:underline underline-offset-4 cursor-pointer"
+                            onClick={() => handleWhatsAppClick('Habla con el Equipo Hero')}
+                            className="text-white/70 hover:text-white font-sans text-[11px] uppercase tracking-[0.25em] font-medium py-3 px-6 transition-all duration-300 flex items-center gap-2 group hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
                         >
                             <span>Habla con el Equipo</span>
                             <svg className="w-3.5 h-3.5 opacity-70 group-hover:opacity-100 transition-opacity duration-300 fill-current text-white/80 group-hover:text-white" viewBox="0 0 24 24">
