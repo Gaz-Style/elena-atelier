@@ -29,7 +29,7 @@ export default function ChristmasCoursesPopup() {
             return;
         }
         try {
-            if (sessionStorage.getItem('elena_xmas_popup_v16')) return;
+            if (sessionStorage.getItem('elena_xmas_popup_v17')) return;
         } catch {
             // ignore storage access issues
         }
@@ -40,7 +40,7 @@ export default function ChristmasCoursesPopup() {
     const handleClose = () => {
         setOpen(false);
         try {
-            sessionStorage.setItem('elena_xmas_popup_v16', '1');
+            sessionStorage.setItem('elena_xmas_popup_v17', '1');
         } catch {
             // ignore
         }
@@ -65,16 +65,16 @@ export default function ChristmasCoursesPopup() {
                     <X className="w-4 h-4" />
                 </button>
 
-                {/* Mobile: teacher & student background photo + soft cream veil + crisp typography */}
+                {/* Mobile: teacher & student background photo clearly visible behind soft cream mist */}
                 <div className="relative md:hidden bg-[#faf5ec] text-[#2a1b16] p-3.5 overflow-hidden">
                     <img
                         src="/popup-clase-fondo.jpg"
                         alt=""
-                        className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center opacity-35"
+                        className="pointer-events-none absolute inset-0 w-full h-full object-cover object-center opacity-100"
                     />
-                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#faf5ec]/85 via-[#faf5ec]/75 to-[#faf5ec]/90" />
+                    <div className="pointer-events-none absolute inset-0 bg-[#faf5ec]/60" />
 
-                    <div className="relative z-10 border border-[#c5a880] px-5 py-8 text-center bg-[#faf5ec]/45 backdrop-blur-[1px]">
+                    <div className="relative z-10 border border-[#c5a880] px-5 py-8 text-center">
                         {/* Exact Official Brand Wordmark */}
                         <div className="mb-4 flex justify-center">
                             <div className="flex flex-col items-stretch justify-center w-max">
