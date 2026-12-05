@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { motion, useScroll, useTransform } from 'framer-motion';
 import Link from 'next/link';
-import { Calendar, Image as ImageIcon } from 'lucide-react';
+import { Calendar, Camera } from 'lucide-react';
 import { trackGAEvent } from '@/components/GoogleAnalytics';
 import { trackEvent } from '@/components/FacebookPixel';
 import { trackTikTokEvent } from '@/components/TikTokPixel';
@@ -187,7 +187,7 @@ export default function Hero() {
                             className="text-white/70 hover:text-white font-sans text-[11px] uppercase tracking-[0.25em] font-medium py-3 px-6 transition-all duration-300 flex items-center gap-2 group hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
                         >
                             <span>Consultar con Foto</span>
-                            <ImageIcon className="w-3.5 h-3.5 opacity-70 group-hover:opacity-100 transition-opacity duration-300" />
+                            <Camera className="w-4 h-4 opacity-80 group-hover:opacity-100 transition-opacity duration-300" />
                         </a>
                     </div>
                 </div>
