@@ -21,7 +21,8 @@ export default function ChristmasCoursesPopup() {
     const pathname = usePathname() || '/';
     const [open, setOpen] = useState(false);
 
-    const isExcluded = EXCLUDED_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+    // Mostrar únicamente en la página principal de clases (/cursos) para no interrumpir arreglos, novias ni portada
+    const isExcluded = pathname !== '/cursos';
 
     useEffect(() => {
         if (isExcluded) {
