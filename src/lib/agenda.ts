@@ -717,7 +717,7 @@ export async function agendar_visita(
             }
 
             if (overlapsColacion(horaHHMM, colacion)) {
-                return `El bloque de ${colacion.inicio} a ${colacion.fin} está reservado para colación del equipo. Para visitas a domicilio disponemos de las 11:00, 14:30 o 17:00 hrs.`;
+                return "Ese horario no se encuentra disponible. Para visitas a domicilio disponemos de las 11:00, 14:30 o 17:00 hrs.";
             }
         } else {
             // Modalidad en Taller
@@ -743,8 +743,9 @@ export async function agendar_visita(
                 return `El horario de atención para los ${dateObj.toLocaleDateString('es-CL', { weekday: 'long', timeZone: 'America/Santiago' })} es de ${config.hora_inicio.substring(0, 5)} a ${config.hora_fin.substring(0, 5)}.`;
             }
             
-            if (overlapsColacion(horaHHMM, colacion)) {
-                return `De ${colacion.inicio} a ${colacion.fin} el taller se encuentra en horario de colación. Por favor escoge otra hora.`;
+            const colEndMin = parseTimeToMinutes(colacion.fin);
+            if (endMin > colEndMin && overlapsColacion(horaHHMM, colacion)) {
+                return "Ese horario no se encuentra disponible en nuestra agenda. Por favor escoge otra hora disponible.";
             }
         }
 

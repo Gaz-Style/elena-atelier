@@ -58,15 +58,16 @@ export function generateTallerSlots(
     const endMin = parseTimeToMinutes(horaFin);
     const slots: string[] = [];
 
-    if (!colacion.activo) {
+    const colStartMin = parseTimeToMinutes(colacion.inicio);
+    const colEndMin = parseTimeToMinutes(colacion.fin);
+
+    // Media jornada (ej: sábado hasta las 14:00): no aplica colación
+    if (!colacion.activo || endMin <= colEndMin) {
         for (let t = startMin; t + slotDurationMinutes <= endMin; t += slotDurationMinutes) {
             slots.push(formatMinutesToHHMM(t));
         }
         return slots;
     }
-
-    const colStartMin = parseTimeToMinutes(colacion.inicio);
-    const colEndMin = parseTimeToMinutes(colacion.fin);
 
     // Bloques de mañana (terminan antes o justo al inicio de la colación)
     const morningLimit = Math.min(colStartMin, endMin);
