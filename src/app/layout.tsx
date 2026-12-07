@@ -59,7 +59,7 @@ export const metadata: Metadata = {
     siteName: "ELENA La Costurera",
     images: [
       {
-        url: "/hero_seamstress_taller.png",
+        url: "/trabajos/model_desnuda_color.png",
         width: 1200,
         height: 630,
         alt: "ELENA La Costurera Atelier Vitacura",
@@ -72,7 +72,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "ELENA La Costurera | Atelier de Alta Costura en Vitacura",
     description: "Atelier de Alta Costura y arreglos de ropa fina en Av. Tabancura 1091, Vitacura, Santiago. Vestidos de novia, gala y sastrería.",
-    images: ["/hero_seamstress_taller.png"],
+    images: ["/trabajos/model_desnuda_color.png"],
   },
 };
 
