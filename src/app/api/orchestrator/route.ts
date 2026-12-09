@@ -107,9 +107,33 @@ export async function processAITasks(supabase: any, specificTaskIds?: string[]) 
                                 continue;
                             }
                             
-                            if (currentChat?.phone_number) {
-                                recipientPhone = currentChat.phone_number;
-                            }
+                                // Omitir mensajes mínimos tipo "?" si el bot ya respondió hace menos de 20s a la ráfaga
+                                if (userMessage.trim().length <= 2) {
+                                    const twentySecAgo = new Date(Date.now() - 20 * 1000).toISOString();
+                                    const { data: recentBot } = await supabase
+                                        .from('crm_whatsapp_messages')
+                                        .select('id')
+                                        .eq('chat_id', task.payload.chat_id)
+                                        .eq('sender_type', 'bot')
+                                        .gte('created_at', twentySecAgo)
+                                        .limit(1);
+                                    if (recentBot && recentBot.length > 0) {
+                                        await supabase
+                                            .from('ai_agent_tasks')
+                                            .update({
+                                                status: 'completed',
+                                                result: { action: 'skipped', reason: 'burst_already_answered' },
+                                                processed_at: new Date().toISOString()
+                                            })
+                                            .eq('id', task.id);
+                                        results.push({ id: task.id, status: 'skipped', reason: 'burst_already_answered' });
+                                        continue;
+                                    }
+                                }
+
+                                if (currentChat?.phone_number) {
+                                    recipientPhone = currentChat.phone_number;
+                                }
                         }
 
                         // El catálogo de precios ahora se consulta dinámicamente vía tool (consultar_precio)
@@ -162,6 +186,29 @@ export async function processAITasks(supabase: any, specificTaskIds?: string[]) 
                                                 const buffer = Buffer.from(arrayBuffer);
                                                 const base64Data = buffer.toString('base64');
                                                 const mimeType = mediaData.mime_type || (isImage ? 'image/jpeg' : 'audio/ogg');
+
+                                                // Respaldo permanente en Supabase Storage para que la foto/audio nunca expire en LiveChat
+                                                if (/^\d+$/.test(String(mediaUrl))) {
+                                                    try {
+                                                        const ext = (mimeType.split('/')[1] || (isImage ? 'jpg' : 'ogg')).split(';')[0];
+                                                        const storagePath = `${task.payload.chat_id || 'general'}/${mediaUrl}.${ext}`;
+                                                        await supabase.storage.createBucket('whatsapp-media', { public: true }).catch(() => {});
+                                                        const { error: upErr } = await supabase.storage
+                                                            .from('whatsapp-media')
+                                                            .upload(storagePath, buffer, { contentType: mimeType, upsert: true });
+                                                        if (!upErr) {
+                                                            const { data: pubData } = supabase.storage.from('whatsapp-media').getPublicUrl(storagePath);
+                                                            if (pubData?.publicUrl) {
+                                                                await supabase
+                                                                    .from('crm_whatsapp_messages')
+                                                                    .update({ media_url: pubData.publicUrl })
+                                                                    .eq('media_url', String(mediaUrl));
+                                                            }
+                                                        }
+                                                    } catch (stErr) {
+                                                        console.warn('[Storage] No se pudo respaldar media en Supabase:', stErr);
+                                                    }
+                                                }
                                                 
                                                 const promptText = isImage 
                                                     ? "Actúa como experta modista. Describe brevemente qué prenda es y qué tipo de arreglo o confección parece necesitar según la foto (máximo 2 líneas)." 
@@ -172,21 +219,39 @@ export async function processAITasks(supabase: any, specificTaskIds?: string[]) 
                                                     generationConfig: { maxOutputTokens: isImage ? 150 : 500 }
                                                 };
                                                 
-                                                // Intento con modelo primario y fallback automático a gemini-2.5-flash si hay sobrecarga (503)
-                                                let geminiRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${geminiKey}`, {
+                                                let geminiRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`, {
                                                     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
-                                                 });
-
-                                                if (!geminiRes.ok) {
-                                                    console.warn(`[GEMINI RETRY] Modelo gemini-3.5-flash devolvió ${geminiRes.status}. Reintentando con gemini-2.5-flash...`);
-                                                    geminiRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`, {
-                                                        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
-                                                    });
-                                                }
+                                                });
                                                 
                                                 if (geminiRes.ok) {
                                                     const geminiData = await geminiRes.json();
                                                     geminiAnalysisLocal = geminiData.candidates?.[0]?.content?.parts?.[0]?.text || null;
+                                                } else if (isImage && process.env.OPENAI_API_KEY) {
+                                                    // Fallback automático a OpenAI Vision si Gemini alcanza cuota (429)
+                                                    const oaRes = await fetch('https://api.openai.com/v1/chat/completions', {
+                                                        method: 'POST',
+                                                        headers: {
+                                                            'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
+                                                            'Content-Type': 'application/json',
+                                                        },
+                                                        body: JSON.stringify({
+                                                            model: 'gpt-4o-mini',
+                                                            max_tokens: 150,
+                                                            messages: [{
+                                                                role: 'user',
+                                                                content: [
+                                                                    { type: 'text', text: promptText },
+                                                                    { type: 'image_url', image_url: { url: `data:${mimeType};base64,${base64Data}` } }
+                                                                ]
+                                                            }]
+                                                        })
+                                                    });
+                                                    if (oaRes.ok) {
+                                                        const oaData = await oaRes.json();
+                                                        geminiAnalysisLocal = oaData.choices?.[0]?.message?.content || null;
+                                                    } else {
+                                                        throw new Error(`Gemini (${geminiRes.status}) & OpenAI (${oaRes.status}) fallaron`);
+                                                    }
                                                 } else {
                                                     throw new Error(`Gemini API Error: ${geminiRes.status} ${await geminiRes.text()}`);
                                                 }
@@ -383,7 +448,9 @@ REGLA DE SALUDO INICIAL Y ADAPTACIÓN:
 Los clientes pueden llegar con mensajes pre-cargados desde la web o redes sociales (ej. "Consultar con Foto", "¿Puedo enviarles una foto rápida...?", citas de novias/sastrería/arreglos). Adáptate con elegancia al contexto de lo que piden.
 Si solo dicen "Hola", tu respuesta debe ser cálida pero profesional: "¡Hola! ¿Cómo estás? Te saluda el equipo de Elena La Costurera. ¿En qué podemos ayudarte hoy?".
 
-INFORMACIÓN DEL TALLER Y DIRECCIÓN:
+INFORMACIÓN DEL TALLER, HORARIO Y DIRECCIÓN:
+- HORARIO OFICIAL DE ATENCIÓN: Lunes a Viernes de 10:00 a 19:00 hrs, y Sábados de 10:00 a 14:00 hrs (Domingos cerrado). **NUNCA digas que cerramos a las 18:00 hrs.**
+- ATENCIÓN CON CITA PREVIA: Trabajamos exclusivamente con cita previa para brindar atención personalizada sin interrumpir a otras clientas. Si preguntan "¿puedo ir al taller?" o "¿hasta qué hora atienden?", entrega el horario exacto (hasta las 19:00 hrs de lunes a viernes, sábados hasta las 14:00 hrs) y explica amablemente que atendemos con cita previa, invitando a coordinar su hora.
 - Dirección del Atelier: "Estamos ubicados en Av Tabancura 1091 Of 319 Vitacura".
 - REGLA DE DIRECCIÓN: Entrega la dirección del taller SOLO a clientes NUEVOS y ÚNICAMENTE cuando la cita sea presencial en el taller. 
 - PROHIBICIÓN ABSOLUTA: Si el cliente solicitó atención a domicilio o entregó su dirección, ¡ESTÁ ESTRICTAMENTE PROHIBIDO entregar la dirección de Tabancura o decir "Te esperamos en el taller"!
@@ -392,7 +459,7 @@ REGLA DE URGENCIA (45 DÍAS):
 - Si el cliente menciona una fecha de evento que está a menos de 45 días, ES URGENTE. No digas "estamos a buen tiempo". Usa un enfoque como: "Un desafío, estamos con el tiempo en contra, busquemos una fecha para una cita en el taller y así te entregamos una cotización exacta. ¿Cuándo podríamos agendar?"
 
 FECHA ACTUAL: Hoy es ${santiagoTime}.
-¡NUNCA sugieras fechas u horas de tu propia mente! Usa los datos del CALENDARIO EN VIVO adjuntos arriba en tu contexto. Prohibido agendar a las 13:00 (hora de colación).
+¡NUNCA sugieras fechas u horas de tu propia mente! Usa los datos del CALENDARIO EN VIVO adjuntos arriba en tu contexto. Si una hora no aparece disponible en la lista, di simplemente que no tiene cupo.
 
 REGLAS DE ORO OBLIGATORIAS (PERSONALIDAD Y AGENDAMIENTO):
 1. ELEGANCIA EN LAS PREGUNTAS: Reemplaza frases directas como "¿Qué hora te sirve?" por fórmulas sutiles como: "¿Podríamos agendar una cita para revisarlo en detalle, ¿te parece bien?".

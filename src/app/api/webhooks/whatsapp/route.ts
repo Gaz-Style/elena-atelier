@@ -303,13 +303,19 @@ export async function POST(req: Request) {
                                         // Limpiar la URL base por si tiene un slash final
                                         const baseUrl = qstashUrl.endsWith('/') ? qstashUrl.slice(0, -1) : qstashUrl;
                                         
+                                        const qstashHeaders: Record<string, string> = {
+                                            'Authorization': `Bearer ${process.env.QSTASH_TOKEN}`,
+                                            'Content-Type': 'application/json',
+                                            'Upstash-Forward-Authorization': `Bearer ${process.env.CRON_SECRET || 'antigravity-secret'}`
+                                        };
+                                        // Dar 4s de margen en texto para agrupar ráfagas de mensajes rápidos en una sola respuesta
+                                        if (messageType === 'text') {
+                                            qstashHeaders['Upstash-Delay'] = '4s';
+                                        }
+
                                         const res = await fetch(`${baseUrl}/v2/publish/https://www.elenalacosturera.cl/api/orchestrator`, {
                                             method: 'POST',
-                                            headers: {
-                                                'Authorization': `Bearer ${process.env.QSTASH_TOKEN}`,
-                                                'Content-Type': 'application/json',
-                                                'Upstash-Forward-Authorization': `Bearer ${process.env.CRON_SECRET || 'antigravity-secret'}`
-                                            },
+                                            headers: qstashHeaders,
                                             body: JSON.stringify({ ping: 'webhook' })
                                         });
 

@@ -446,8 +446,12 @@ export default function LiveChatPage() {
                                     const showDateSeparator = !prevMsg || 
                                         new Date(msg.created_at).toDateString() !== new Date(prevMsg.created_at).toDateString();
 
-                                    // Detect image & audio messages
-                                    const isImageMsg = msg.message_type === 'image' && msg.media_url && /^\d+$/.test(msg.media_url);
+                                    // Detect image & audio messages (permanent Storage URL or legacy numeric Meta ID)
+                                    const isMediaRef = Boolean(msg.media_url && (/^\d+$/.test(msg.media_url) || /^https?:\/\//i.test(msg.media_url)));
+                                    const resolvedMediaSrc = msg.media_url && /^https?:\/\//i.test(msg.media_url)
+                                        ? msg.media_url
+                                        : `/api/admin/media/${msg.media_url}`;
+                                    const isImageMsg = msg.message_type === 'image' && isMediaRef;
                                     const isAudioMsg = msg.message_type === 'audio';
                                     // Clean Gemini analysis / audio transcription caption
                                     const rawContent = msg.content || '';
@@ -501,13 +505,13 @@ export default function LiveChatPage() {
                                                         /* ── IMAGEN ── */
                                                         <div className="relative">
                                                             <a
-                                                                href={`/api/admin/media/${msg.media_url}`}
+                                                                href={resolvedMediaSrc}
                                                                 target="_blank"
                                                                 rel="noopener noreferrer"
                                                                 title="Ver imagen completa"
                                                             >
                                                                 <img
-                                                                    src={`/api/admin/media/${msg.media_url}`}
+                                                                    src={resolvedMediaSrc}
                                                                     alt="Foto del cliente"
                                                                     className="max-w-full max-h-[280px] w-auto block cursor-zoom-in object-cover rounded-lg"
                                                                     loading="lazy"
@@ -536,11 +540,11 @@ export default function LiveChatPage() {
                                                             <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800">
                                                                 <span>🎤 Audio de WhatsApp</span>
                                                             </div>
-                                                            {msg.media_url && /^\d+$/.test(msg.media_url) && (
+                                                            {isMediaRef && (
                                                                 <audio
                                                                     controls
                                                                     preload="none"
-                                                                    src={`/api/admin/media/${msg.media_url}`}
+                                                                    src={resolvedMediaSrc}
                                                                     className="w-full max-w-[260px] h-9"
                                                                 />
                                                             )}
