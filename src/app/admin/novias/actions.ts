@@ -1152,47 +1152,42 @@ export async function sendBridalWelcomeEmailAction(projectId: string) {
 
         if (customerPhone) {
             const cleanDigits = customerPhone.replace(/\D/g, '');
-            const finalPhone = cleanDigits.startsWith('56') ? cleanDigits : `56${cleanDigits}`;
+            const finalPhone = cleanDigits.startsWith('56')
+                ? cleanDigits
+                : cleanDigits.length === 9
+                    ? `56${cleanDigits}`
+                    : cleanDigits.length === 8
+                        ? `569${cleanDigits}`
+                        : `56${cleanDigits}`;
 
             const WHATSAPP_API_TOKEN = process.env.WHATSAPP_API_TOKEN;
             const PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_NUMBER_ID;
 
-            if (WHATSAPP_API_TOKEN && PHONE_NUMBER_ID && finalPhone.length >= 9) {
-                const templatePayload = {
-                    messaging_product: 'whatsapp',
-                    to: finalPhone,
-                    type: 'template',
-                    template: {
-                        name: 'presupuesto_alta_costura',
-                        language: { code: 'es_CL' },
-                        components: [
-                            {
-                                type: 'body',
-                                parameters: [
-                                    { type: 'text', text: customerFirstName },
-                                    { type: 'text', text: portalLink }
-                                ]
-                            }
-                        ]
-                    }
-                };
+            if (WHATSAPP_API_TOKEN && PHONE_NUMBER_ID && finalPhone.length >= 11) {
+                const langCodes = ['es_CL', 'es', 'en', 'es_MX', 'es_AR'];
 
-                try {
-                    let wRes = await fetch(`https://graph.facebook.com/v21.0/${PHONE_NUMBER_ID}/messages`, {
-                        method: 'POST',
-                        headers: {
-                            'Authorization': `Bearer ${WHATSAPP_API_TOKEN}`,
-                            'Content-Type': 'application/json',
-                        },
-                        body: JSON.stringify(templatePayload)
-                    });
-                    let wData = await wRes.json();
-                    console.log('[WhatsApp Presupuesto Alta Costura (es_CL)]:', wData);
+                for (const lang of langCodes) {
+                    const templatePayload = {
+                        messaging_product: 'whatsapp',
+                        to: finalPhone,
+                        type: 'template',
+                        template: {
+                            name: 'presupuesto_alta_costura',
+                            language: { code: lang },
+                            components: [
+                                {
+                                    type: 'body',
+                                    parameters: [
+                                        { type: 'text', text: customerFirstName },
+                                        { type: 'text', text: portalLink }
+                                    ]
+                                }
+                            ]
+                        }
+                    };
 
-                    // Si Meta reporta que la plantilla no existe en es_CL (código 132001), reintentar con 'es'
-                    if (wData.error && (wData.error.code === 132001 || wData.error.error_subcode === 2494011)) {
-                        templatePayload.template.language.code = 'es';
-                        wRes = await fetch(`https://graph.facebook.com/v21.0/${PHONE_NUMBER_ID}/messages`, {
+                    try {
+                        const wRes = await fetch(`https://graph.facebook.com/v21.0/${PHONE_NUMBER_ID}/messages`, {
                             method: 'POST',
                             headers: {
                                 'Authorization': `Bearer ${WHATSAPP_API_TOKEN}`,
@@ -1200,25 +1195,36 @@ export async function sendBridalWelcomeEmailAction(projectId: string) {
                             },
                             body: JSON.stringify(templatePayload)
                         });
-                        wData = await wRes.json();
-                        console.log('[WhatsApp Presupuesto Alta Costura (es)]:', wData);
-                    }
+                        const wData = await wRes.json();
+                        console.log(`[WhatsApp Presupuesto Alta Costura (${lang})]:`, wData);
 
-                    if (wData.messages && wData.messages.length > 0) {
-                        whatsappSent = true;
-                    } else if (wData.error) {
-                        whatsappError = wData.error.message;
+                        if (wRes.ok && wData.messages && wData.messages.length > 0) {
+                            whatsappSent = true;
+                            whatsappError = null;
+                            break;
+                        }
+
+                        whatsappError = wData?.error?.message || `Error HTTP ${wRes.status}`;
+                        if (wData?.error?.code === 132001 || wData?.error?.error_subcode === 2494011) {
+                            continue;
+                        }
+                        break;
+                    } catch (wErr: any) {
+                        console.error('Error al enviar plantilla WhatsApp a clienta:', wErr);
+                        whatsappError = wErr.message;
+                        break;
                     }
-                } catch (wErr: any) {
-                    console.error('Error al enviar plantilla WhatsApp a clienta:', wErr);
-                    whatsappError = wErr.message;
                 }
 
-                // 3. Registrar el mensaje en la bandeja de LiveChat para visibilidad del taller
+                // 3. Registrar en LiveChat solo si se envió realmente (o registrar el error real si Meta falló)
                 try {
                     const { registrarNotificacionEnLiveChat } = await import('@/lib/notifications');
-                    const wspMensajeVisible = `Hola ${customerFirstName}, gusto en saludarte. Ya hemos generado la propuesta y presupuesto para tu vestido, y puedes revisarlo directamente en el siguiente enlace:\n\n${portalLink}\n\nEn este portal encontrarás todos los detalles de la prenda, el cronograma de fechas de prueba y el botón de pago integrado para abonar tu 50% en línea (vía Webpay con tarjeta de débito o crédito).\n\nRecuerda que para asegurar tu cupo e iniciar el trabajo en el taller lo antes posible, se requiere dicho abono del 50%.\n\nCualquier duda, quedamos a tu completa disposición. ¡Que tengas un excelente día!\n\nUn cordial saludo,\nElena La Costurera`;
-                    await registrarNotificacionEnLiveChat(finalPhone, 'Presupuesto Alta Costura Enviado', wspMensajeVisible);
+                    if (whatsappSent) {
+                        const wspMensajeVisible = `Hola ${customerFirstName}, gusto en saludarte. Ya hemos generado la propuesta y presupuesto para tu vestido, y puedes revisarlo directamente en el siguiente enlace:\n\n${portalLink}\n\nEn este portal encontrarás todos los detalles de la prenda, el cronograma de fechas de prueba y el botón de pago integrado para abonar tu 50% en línea (vía Webpay con tarjeta de débito o crédito).\n\nRecuerda que para asegurar tu cupo e iniciar el trabajo en el taller lo antes posible, se requiere dicho abono del 50%.\n\nCualquier duda, quedamos a tu completa disposición. ¡Que tengas un excelente día!\n\nUn cordial saludo,\nElena La Costurera`;
+                        await registrarNotificacionEnLiveChat(finalPhone, 'Presupuesto Alta Costura Enviado', wspMensajeVisible);
+                    } else if (whatsappError) {
+                        await registrarNotificacionEnLiveChat(finalPhone, 'Error WhatsApp Presupuesto Alta Costura', `Meta rechazó el envío a ${finalPhone}: ${whatsappError}`);
+                    }
                 } catch (errLive) {
                     console.error('Error al registrar mensaje en LiveChat:', errLive);
                 }
@@ -1816,46 +1822,60 @@ export async function sendBridalPaymentConfirmationEmailAction(projectId: string
                 const WHATSAPP_API_TOKEN = process.env.WHATSAPP_API_TOKEN;
                 if (WHATSAPP_PHONE_NUMBER_ID && WHATSAPP_API_TOKEN) {
                     const cleanPhone = customerPhone.replace(/\D/g, '');
-                    const finalPhone = cleanPhone.startsWith('56') ? cleanPhone : `56${cleanPhone}`;
+                    const finalPhone = cleanPhone.startsWith('56')
+                        ? cleanPhone
+                        : cleanPhone.length === 9
+                            ? `56${cleanPhone}`
+                            : cleanPhone.length === 8
+                                ? `569${cleanPhone}`
+                                : `56${cleanPhone}`;
                     const prenda = project.project_type || 'Vestido';
-                    
-                    const clientPayload = {
-                        messaging_product: 'whatsapp',
-                        to: finalPhone,
-                        type: 'template',
-                        template: {
-                            name: 'confirmacion_pago_cliente',
-                            language: { code: 'es_CL' },
-                            components: [{
-                                type: 'body',
-                                parameters: [
-                                    { type: 'text', text: customerName },
-                                    { type: 'text', text: `${prenda} (${cuotaName})` },
-                                    { type: 'text', text: formattedAmount },
-                                    { type: 'text', text: `BRDL_${projectId.substring(0,8)}` },
-                                    { type: 'text', text: paymentMethod }
-                                ]
-                            }]
-                        }
-                    };
+                    const langCodes = ['es_CL', 'es', 'en', 'es_MX', 'es_AR'];
+                    let sentOk = false;
+                    let lastMetaError = '';
 
-                    let cRes = await fetch(`https://graph.facebook.com/v21.0/${WHATSAPP_PHONE_NUMBER_ID}/messages`, {
-                        method: 'POST',
-                        headers: { 'Authorization': `Bearer ${WHATSAPP_API_TOKEN}`, 'Content-Type': 'application/json' },
-                        body: JSON.stringify(clientPayload)
-                    });
-                    let cData = await cRes.json();
-                    if (cData.error && (cData.error.code === 132001 || cData.error.error_subcode === 2494011)) {
-                        clientPayload.template.language.code = 'es';
-                        cRes = await fetch(`https://graph.facebook.com/v21.0/${WHATSAPP_PHONE_NUMBER_ID}/messages`, {
+                    for (const lang of langCodes) {
+                        const clientPayload = {
+                            messaging_product: 'whatsapp',
+                            to: finalPhone,
+                            type: 'template',
+                            template: {
+                                name: 'confirmacion_pago_cliente',
+                                language: { code: lang },
+                                components: [{
+                                    type: 'body',
+                                    parameters: [
+                                        { type: 'text', text: customerName },
+                                        { type: 'text', text: `${prenda} (${cuotaName})` },
+                                        { type: 'text', text: formattedAmount },
+                                        { type: 'text', text: `BRDL_${projectId.substring(0,8)}` },
+                                        { type: 'text', text: paymentMethod }
+                                    ]
+                                }]
+                            }
+                        };
+
+                        const cRes = await fetch(`https://graph.facebook.com/v21.0/${WHATSAPP_PHONE_NUMBER_ID}/messages`, {
                             method: 'POST',
                             headers: { 'Authorization': `Bearer ${WHATSAPP_API_TOKEN}`, 'Content-Type': 'application/json' },
                             body: JSON.stringify(clientPayload)
                         });
-                        cData = await cRes.json();
+                        const cData = await cRes.json();
+
+                        if (cRes.ok && cData?.messages?.length > 0) {
+                            sentOk = true;
+                            break;
+                        }
+
+                        lastMetaError = cData?.error?.message || `HTTP ${cRes.status}`;
+                        console.error(`[WhatsApp Confirmación Pago Clienta (${lang})] Error:`, JSON.stringify(cData));
+                        if (cData?.error?.code === 132001 || cData?.error?.error_subcode === 2494011) {
+                            continue;
+                        }
+                        break;
                     }
 
-                    if (cRes.ok) {
+                    if (sentOk) {
                         try {
                             const { data: chatData } = await supabase.from('crm_whatsapp_chats').select('id').eq('phone_number', finalPhone).maybeSingle();
                             if (chatData?.id) {
@@ -1867,6 +1887,9 @@ export async function sendBridalPaymentConfirmationEmailAction(projectId: string
                                 }]);
                             }
                         } catch (logErr) {}
+                    } else if (lastMetaError) {
+                        const { registrarNotificacionEnLiveChat } = await import('@/lib/notifications');
+                        await registrarNotificacionEnLiveChat(finalPhone, 'Error WhatsApp Confirmación de Pago', `No se pudo enviar a ${finalPhone}: ${lastMetaError}`);
                     }
                 }
             } catch (wErr) {

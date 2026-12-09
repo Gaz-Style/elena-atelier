@@ -249,7 +249,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
             if ((res as any).whatsappSent) {
                 alert('✨ Correo y WhatsApp enviados exitosamente a la clienta.');
             } else if ((res as any).customerPhone) {
-                alert('📧 Correo enviado y registrado en LiveChat.\nℹ️ WhatsApp procesado con la API oficial.');
+                alert(`📧 Correo enviado, pero Meta rechazó el WhatsApp:\n${(res as any).whatsappError || 'Error desconocido'}`);
             } else {
                 alert('📧 Correo enviado exitosamente (La clienta no tiene teléfono registrado para WhatsApp).');
             }
