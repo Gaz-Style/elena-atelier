@@ -2339,12 +2339,32 @@ export async function registerBridalInstallment(
     const supabase = getAdminClient();
     const nowIso = new Date().toISOString();
     
-    // 1. Fetch work_order
-    const { data: woData } = await supabase
-        .from('work_orders')
-        .select('*')
-        .eq('legacy_bridal_project_id', projectId)
-        .maybeSingle();
+    // 1. Fetch work_order & bridal_project para verificar idempotencia antes de escribir o notificar
+    const [{ data: woData }, { data: projData }] = await Promise.all([
+        supabase
+            .from('work_orders')
+            .select('*')
+            .eq('legacy_bridal_project_id', projectId)
+            .maybeSingle(),
+        supabase
+            .from('bridal_projects')
+            .select('*')
+            .eq('id', projectId)
+            .maybeSingle(),
+    ]);
+
+    if (!projData) return { success: false, error: 'Proyecto no encontrado' };
+
+    const cuotaAlreadyPaid = woData?.payment_plan?.cuotas?.[installmentIndex]?.status === 'paid';
+    const projectAlreadyPaid =
+        (installmentIndex === 0 && projData.payment_1_status === 'paid') ||
+        (installmentIndex === 1 && projData.payment_2_status === 'paid') ||
+        (installmentIndex === 2 && projData.payment_3_status === 'paid');
+
+    if (cuotaAlreadyPaid || projectAlreadyPaid) {
+        console.log(`[Idempotency] Cuota ${installmentIndex + 1} del proyecto ${projectId} ya estaba pagada. Omitiendo duplicado y notificaciones.`);
+        return { success: true, alreadyPaid: true };
+    }
 
     let amount = 0;
     let customerId = woData?.customer_id || '';
@@ -2389,9 +2409,6 @@ export async function registerBridalInstallment(
     }
     
     // 2. Dual write/update bridal_projects status
-    const { data: projData } = await supabase.from('bridal_projects').select('*').eq('id', projectId).single();
-    if (!projData) return { success: false, error: 'Proyecto no encontrado' };
-
     if (!amount) {
         amount = installmentIndex === 0 ? projData.payment_1_amount : installmentIndex === 1 ? projData.payment_2_amount : projData.payment_3_amount;
     }
