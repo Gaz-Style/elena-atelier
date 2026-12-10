@@ -10,9 +10,11 @@ import {
 import { getProductionOrders, updateOrderStatus, getWorkloadForecastAction, getOperatorPerformanceAction, assignOperatorToOrder, updateEstimatedHours, bulkUpdateProductionOrdersAction, type PerformancePeriod } from './actions';
 import { getDashboardData } from '../actions';
 import { getOperatorsAction } from '../pos/actions';
-import { supabase } from '@/lib/supabase';
+import { createClient } from '@/lib/supabase/client';
 import { getPlannerTasks } from '../planificador/actions';
 import TallerGovernanceModal from './components/TallerGovernanceModal';
+
+const supabase = createClient();
 
 export default function ProductionPage() {
     const [orders, setOrders] = useState<any[]>([]);

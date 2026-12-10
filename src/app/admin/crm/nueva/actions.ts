@@ -1,9 +1,10 @@
 'use server';
 
-import { supabase } from '@/lib/supabase';
+import { createClient } from '@/lib/supabase/server';
 import { redirect } from 'next/navigation';
 
 export async function createCustomerAction(formData: FormData) {
+  const supabase = await createClient();
   const email = formData.get('email') as string;
   const fullName = formData.get('full_name') as string;
   const phone = formData.get('phone') as string;

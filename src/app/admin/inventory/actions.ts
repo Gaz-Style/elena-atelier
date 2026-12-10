@@ -1,14 +1,10 @@
 'use server';
 
-import { createClient } from '@supabase/supabase-js';
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
-
-const supabase = createClient(supabaseUrl, supabaseAnonKey);
+import { createClient } from '@/lib/supabase/server';
 
 export async function getInventoryItems() {
     try {
+        const supabase = await createClient();
         const { data, error } = await supabase
             .from('erp_inventory')
             .select('*')
@@ -37,6 +33,7 @@ export async function addInventoryItem(item: {
     composition: string;
 }) {
     try {
+        const supabase = await createClient();
         const { data, error } = await supabase
             .from('erp_inventory')
             .insert([{
@@ -60,6 +57,7 @@ export async function addInventoryItem(item: {
 
 export async function updateInventoryStock(id: string, newStock: number) {
     try {
+        const supabase = await createClient();
         const { data: currentItem } = await supabase
             .from('erp_inventory')
             .select('category')

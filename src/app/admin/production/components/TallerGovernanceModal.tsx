@@ -2,7 +2,9 @@
 
 import React, { useState, useEffect } from 'react';
 import { Settings, X, Check, AlertCircle, RefreshCw, Save, Plus } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { createClient } from '@/lib/supabase/client';
+
+const supabase = createClient();
 import { updateAtelierConfigAction, getOperatorsAction, updateOperatorAction } from '../../pos/actions';
 
 const DAYS_OF_WEEK = [

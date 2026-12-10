@@ -6,13 +6,10 @@ import { ArrowLeft, ChevronLeft, ChevronRight, Printer, RefreshCw, Activity, Set
 import { getOperatorsAction } from '../pos/actions';
 import { getProductionOrders } from '../production/actions';
 import { getPlannerTasks, savePlannerTask, deletePlannerTask, getProductionOrdersWithDeadlines } from './actions';
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '@/lib/supabase/client';
 import ProjectGanttTimeline from './components/ProjectGanttTimeline';
 
-const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
+const supabase = createClient();
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TYPES
