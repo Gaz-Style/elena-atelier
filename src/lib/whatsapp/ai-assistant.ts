@@ -1,5 +1,5 @@
 import { consultar_disponibilidad, agendar_visita } from '@/lib/agenda';
-import { createClient } from '@/lib/supabase/server';
+import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 
 const SYSTEM_PROMPT = `
 Eres la asistente oficial del equipo de "Elena La Costurera" (Elena Atelier · Av. Tabancura 1091 Oficina 319, Vitacura, Santiago).
@@ -76,7 +76,10 @@ export async function processWhatsAppAIMessage(chatId: string, userMessage: stri
         return null;
     }
 
-    const supabase = await createClient();
+    const supabase = createSupabaseClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+    );
 
     // 1. Obtener historial reciente del chat para mantener contexto
     const { data: messages } = await supabase
