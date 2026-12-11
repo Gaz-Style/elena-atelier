@@ -380,7 +380,7 @@ export default function PlanificadorPage() {
 
     const sortedAndFilteredOrders = useMemo(() => {
         let list = orders.map(o => {
-            const remaining = Math.max(0, (o.estimated_hours || 0) - (o.scheduled_hours || 0));
+            const remaining = Number(Math.max(0, (o.estimated_hours || 0) - (o.scheduled_hours || 0)).toFixed(2));
             return { ...o, remaining };
         });
 
@@ -800,6 +800,15 @@ export default function PlanificadorPage() {
                     return next;
                 });
                 rangeCacheRef.current.clear();
+                getProductionOrders().then((freshOrders) => {
+                    const activeOrds = (freshOrders || []).filter((o: any) =>
+                        o.status !== 'delivered' && o.status !== 'cancelled' && o.status !== 'cancelado'
+                    );
+                    setOrders(activeOrds);
+                    if (baseDataRef.current) {
+                        baseDataRef.current.activeOrds = activeOrds;
+                    }
+                }).catch(() => {});
                 setModal(null);
             }
         } catch (e: any) {
@@ -835,6 +844,15 @@ export default function PlanificadorPage() {
                     throw new Error(res.error || 'No se pudo eliminar');
                 }
                 rangeCacheRef.current.clear();
+                getProductionOrders().then((freshOrders) => {
+                    const activeOrds = (freshOrders || []).filter((o: any) =>
+                        o.status !== 'delivered' && o.status !== 'cancelled' && o.status !== 'cancelado'
+                    );
+                    setOrders(activeOrds);
+                    if (baseDataRef.current) {
+                        baseDataRef.current.activeOrds = activeOrds;
+                    }
+                }).catch(() => {});
             } catch (e) {
                 console.error("Error deleting task:", e);
                 // Revertir si falló en BD
@@ -1660,7 +1678,7 @@ export default function PlanificadorPage() {
                                                 const o = orders.find(ord => ord.id === mOrderId);
                                                 if (!o) return '— Sin vincular (entrada manual) —';
                                                 const cust = o.customers?.full_name || 'Sin Cliente';
-                                                const remaining = Math.max(0, (o.estimated_hours || 0) - (o.scheduled_hours || 0));
+                                                const remaining = Number(Math.max(0, (o.estimated_hours || 0) - (o.scheduled_hours || 0)).toFixed(2));
                                                 return `${cust} — ${o.description} (${remaining}h por agendar)`;
                                             })()}
                                         </span>
