@@ -300,73 +300,78 @@ export async function requestSaleStatusAuthorizationAction(payload: {
     </div>
     `;
 
-    // 1. Send Email (non-blocking)
-    try {
-        const fromAddress = smtpUser.includes('gmail.com') ? 'contacto@elenalacosturera.cl' : smtpUser;
-        const toAddress = smtpUser; // Send to admin
+    // Enviar correo y ambos WhatsApp en paralelo para evitar demoras secuenciales
+    const tasks: Promise<unknown>[] = [];
 
-        await transporter.sendMail({
-            from: `"ELENA Admin Alertas" <${fromAddress}>`,
-            to: toAddress,
-            subject: `[URGENTE] Autorización de Cambio de Estado - Venta ${internalId}`,
-            html: htmlContent,
-        });
-    } catch (emailErr) {
-        console.error('Error enviando email de autorización de estado:', emailErr);
-    }
+    const fromAddress = smtpUser.includes('gmail.com') ? 'contacto@elenalacosturera.cl' : smtpUser;
+    tasks.push(
+        transporter
+            .sendMail({
+                from: `"ELENA Admin Alertas" <${fromAddress}>`,
+                to: smtpUser,
+                subject: `[URGENTE] Autorización de Cambio de Estado - Venta ${internalId}`,
+                html: htmlContent,
+            })
+            .catch((emailErr) => {
+                console.error('Error enviando email de autorización de estado:', emailErr);
+            })
+    );
 
-    // 2. Send WhatsApp Notification
-    try {
-        const WHATSAPP_PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_NUMBER_ID;
-        const WHATSAPP_API_TOKEN = process.env.WHATSAPP_API_TOKEN;
-        if (WHATSAPP_PHONE_NUMBER_ID && WHATSAPP_API_TOKEN) {
-            const numerosEncargados = ['56984021940', '56937667709'];
-            for (const numeroEncargado of numerosEncargados) {
-                try {
-                    import('@/lib/notifications')
-                        .then(({ registrarNotificacionEnLiveChat }) => {
-                            registrarNotificacionEnLiveChat(numeroEncargado, 'Solicitud Cambio Estado Venta', `Transacción: ${internalId}\nMonto: ${formatCurrency(totalAmount)}\nEstado: ${currentStatus} -> ${newStatus}\nPIN: ${pin}`);
-                        })
-                        .catch(err => console.error('Error registrando alerta anulación en LiveChat:', err));
+    const WHATSAPP_PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_NUMBER_ID;
+    const WHATSAPP_API_TOKEN = process.env.WHATSAPP_API_TOKEN;
+    if (WHATSAPP_PHONE_NUMBER_ID && WHATSAPP_API_TOKEN) {
+        const numerosEncargados = ['56984021940', '56937667709'];
+        for (const numeroEncargado of numerosEncargados) {
+            tasks.push(
+                import('@/lib/notifications')
+                    .then(({ registrarNotificacionEnLiveChat }) =>
+                        registrarNotificacionEnLiveChat(
+                            numeroEncargado,
+                            'Solicitud Cambio Estado Venta',
+                            `Transacción: ${internalId}\nMonto: ${formatCurrency(totalAmount)}\nEstado: ${currentStatus} -> ${newStatus}\nPIN: ${pin}`
+                        )
+                    )
+                    .catch((err) => console.error('Error registrando alerta anulación en LiveChat:', err))
+            );
 
-                    await fetch(`https://graph.facebook.com/v21.0/${WHATSAPP_PHONE_NUMBER_ID}/messages`, {
-                        method: 'POST',
-                        headers: {
-                            'Authorization': `Bearer ${WHATSAPP_API_TOKEN}`,
-                            'Content-Type': 'application/json'
-                        },
-                        body: JSON.stringify({
-                            messaging_product: 'whatsapp',
-                            to: numeroEncargado,
-                            type: 'template',
-                            template: {
-                                name: 'alerta_pos',
-                                language: {
-                                    code: 'es_CL'
-                                },
-                                components: [
-                                    {
-                                        type: 'body',
-                                        parameters: [
-                                            { type: 'text', text: 'Panel Admin' },
-                                            { type: 'text', text: `Estado ${internalId} a ${newStatus}` },
-                                            { type: 'text', text: `${currentStatus} -> ${newStatus}` },
-                                            { type: 'text', text: formatCurrency(totalAmount) },
-                                            { type: 'text', text: `${pin} Autorizar` }
-                                        ]
-                                    }
-                                ]
-                            }
-                        })
-                    });
-                } catch (wspErr) {
+            tasks.push(
+                fetch(`https://graph.facebook.com/v21.0/${WHATSAPP_PHONE_NUMBER_ID}/messages`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${WHATSAPP_API_TOKEN}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        messaging_product: 'whatsapp',
+                        to: numeroEncargado,
+                        type: 'template',
+                        template: {
+                            name: 'alerta_pos',
+                            language: {
+                                code: 'es_CL'
+                            },
+                            components: [
+                                {
+                                    type: 'body',
+                                    parameters: [
+                                        { type: 'text', text: 'Panel Admin' },
+                                        { type: 'text', text: `Estado ${internalId} a ${newStatus}` },
+                                        { type: 'text', text: `${currentStatus} -> ${newStatus}` },
+                                        { type: 'text', text: formatCurrency(totalAmount) },
+                                        { type: 'text', text: `${pin} Autorizar` }
+                                    ]
+                                }
+                            ]
+                        }
+                    })
+                }).catch((wspErr) => {
                     console.error(`Error enviando WhatsApp de estado a ${numeroEncargado}:`, wspErr);
-                }
-            }
+                })
+            );
         }
-    } catch (wspOuterErr) {
-        console.error('Error general en el envío de WhatsApp de autorización de estado:', wspOuterErr);
     }
+
+    await Promise.allSettled(tasks);
 
     return { success: true, pin };
 }

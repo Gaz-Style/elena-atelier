@@ -76,69 +76,62 @@ export async function syncSalesLedgerToAccounting() {
   const mainSales = allSales.filter(s => !s.internal_id.includes('_balance_'));
   const balanceSales = allSales.filter(s => s.internal_id.includes('_balance_'));
   
-  let entriesCount = 0;
+  const pendingEntries: Array<{ date: string; description: string; state: string; amount: number }> = [];
   
-  // 4. Sync Main Sales
+  // 4. Collect Main Sales
   for (const mainSale of mainSales) {
-    // Find balance rows for this main sale
     const relatedBalances = balanceSales.filter(b => b.internal_id.startsWith(`${mainSale.internal_id}_balance_`));
     const balancePaidSum = relatedBalances.reduce((sum, b) => sum + (Number(b.paid_amount) || 0), 0);
-    
-    // Compatible with both legacy cumulative payments and new Option A event-based payments
     const initialPaid = Math.min(Number(mainSale.paid_amount || 0), Number(mainSale.total_amount || 0) - balancePaidSum);
     
     if (initialPaid > 0) {
-      const dateStr = mainSale.created_at.split('T')[0];
-      const { data: entry, error: entryErr } = await supabase
-        .from('journal_entries')
-        .insert({
-          date: dateStr,
-          description: `[Venta] Pago Inicial/Abono Orden: ${mainSale.internal_id}`,
-          state: 'posted'
-        })
-        .select()
-        .maybeSingle();
-        
-      if (entryErr || !entry) {
-        console.error(`Error creating journal entry for ${mainSale.internal_id}:`, entryErr);
-        continue;
-      }
-      
-      await supabase.from('journal_items').insert([
-        { entry_id: entry.id, account_id: cashAccount.id, debit: initialPaid, credit: 0 },
-        { entry_id: entry.id, account_id: revenueAccount.id, debit: 0, credit: initialPaid }
-      ]);
-      entriesCount++;
+      pendingEntries.push({
+        date: mainSale.created_at.split('T')[0],
+        description: `[Venta] Pago Inicial/Abono Orden: ${mainSale.internal_id}`,
+        state: 'posted',
+        amount: initialPaid,
+      });
     }
   }
   
-  // 5. Sync Balance Sales
+  // 5. Collect Balance Sales
   for (const balSale of balanceSales) {
     const paidAmount = Number(balSale.paid_amount) || Number(balSale.total_amount) || 0;
     if (paidAmount > 0) {
-      const dateStr = balSale.created_at.split('T')[0];
       const baseOrderId = balSale.internal_id.split('_balance_')[0];
-      const { data: entry, error: entryErr } = await supabase
-        .from('journal_entries')
-        .insert({
-          date: dateStr,
-          description: `[Venta] Pago Saldo Orden: ${baseOrderId}`,
-          state: 'posted'
-        })
-        .select()
-        .maybeSingle();
-        
-      if (entryErr || !entry) {
-        console.error(`Error creating journal entry for balance ${balSale.internal_id}:`, entryErr);
-        continue;
-      }
-      
-      await supabase.from('journal_items').insert([
-        { entry_id: entry.id, account_id: cashAccount.id, debit: paidAmount, credit: 0 },
-        { entry_id: entry.id, account_id: revenueAccount.id, debit: 0, credit: paidAmount }
-      ]);
-      entriesCount++;
+      pendingEntries.push({
+        date: balSale.created_at.split('T')[0],
+        description: `[Venta] Pago Saldo Orden: ${baseOrderId}`,
+        state: 'posted',
+        amount: paidAmount,
+      });
     }
+  }
+
+  let entriesCount = 0;
+  if (pendingEntries.length > 0) {
+    const { data: insertedEntries, error: batchEntryErr } = await supabase
+      .from('journal_entries')
+      .insert(pendingEntries.map(({ date, description, state }) => ({ date, description, state })))
+      .select('id');
+
+    if (batchEntryErr || !insertedEntries) {
+      return { success: false, error: batchEntryErr?.message || 'Error inserting journal entries' };
+    }
+
+    const journalItems = insertedEntries.flatMap((entry, idx) => {
+      const amt = pendingEntries[idx].amount;
+      return [
+        { entry_id: entry.id, account_id: cashAccount.id, debit: amt, credit: 0 },
+        { entry_id: entry.id, account_id: revenueAccount.id, debit: 0, credit: amt }
+      ];
+    });
+
+    const { error: batchItemsErr } = await supabase.from('journal_items').insert(journalItems);
+    if (batchItemsErr) {
+      return { success: false, error: batchItemsErr.message };
+    }
+    entriesCount = insertedEntries.length;
   }
   
   revalidatePath('/admin/accounting');
