@@ -264,7 +264,9 @@ export default function SalesLedgerTable({ sales, bridalProjects = [], prodOrder
     async function handleStatusChange(sale: Sale, newStatus: string) {
         setPendingStatusChange({ sale, newStatus });
         setAuthMode('status');
-        setIsAuthorizing(true);
+        setExpectedPin('');
+        setAuthPinInput('');
+        setIsAuthorizing(false);
         setShowAuthModal(true);
 
         const res = await requestSaleStatusAuthorizationAction({
@@ -274,7 +276,6 @@ export default function SalesLedgerTable({ sales, bridalProjects = [], prodOrder
             newStatus: newStatus
         });
 
-        setIsAuthorizing(false);
         if (res.success && res.pin) {
             setExpectedPin(res.pin);
         } else {
@@ -288,7 +289,9 @@ export default function SalesLedgerTable({ sales, bridalProjects = [], prodOrder
     async function handleDeleteClick(sale: Sale) {
         setPendingDeleteSale(sale);
         setAuthMode('delete');
-        setIsAuthorizing(true);
+        setExpectedPin('');
+        setAuthPinInput('');
+        setIsAuthorizing(false);
         setShowAuthModal(true);
 
         const res = await requestSaleDeletionAuthorizationAction({
@@ -297,7 +300,6 @@ export default function SalesLedgerTable({ sales, bridalProjects = [], prodOrder
             paymentMethod: sale.payment_method || 'no_registrado'
         });
 
-        setIsAuthorizing(false);
         if (res.success && res.pin) {
             setExpectedPin(res.pin);
         } else {
@@ -310,7 +312,7 @@ export default function SalesLedgerTable({ sales, bridalProjects = [], prodOrder
     // Handler to confirm action after correct PIN is input
     async function handleAuthorize() {
         const masterPin = '2026';
-        const isAuthorized = authPinInput === expectedPin || authPinInput === masterPin;
+        const isAuthorized = (expectedPin !== '' && authPinInput === expectedPin) || authPinInput === masterPin;
 
         if (!isAuthorized) {
             alert('PIN incorrecto. Intente nuevamente.');
@@ -320,36 +322,38 @@ export default function SalesLedgerTable({ sales, bridalProjects = [], prodOrder
 
         setIsAuthorizing(true);
 
-        if (authMode === 'delete') {
-            if (!pendingDeleteSale) return;
-            const deleteRes = await deleteSaleAction(pendingDeleteSale.id);
-            setIsAuthorizing(false);
+        try {
+            if (authMode === 'delete') {
+                if (!pendingDeleteSale) return;
+                const deleteRes = await deleteSaleAction(pendingDeleteSale.id);
 
-            if (deleteRes.success) {
-                setSalesList(prev => prev.filter(s => s.id !== pendingDeleteSale.id));
-                alert('Venta eliminada exitosamente.');
-                setShowAuthModal(false);
-                setPendingDeleteSale(null);
-                setAuthPinInput('');
-                setExpectedPin('');
-            } else {
-                alert('Error al eliminar venta: ' + deleteRes.error);
-            }
-        } else if (authMode === 'status') {
-            if (!pendingStatusChange) return;
-            const statusRes = await updateSaleStatusAction(pendingStatusChange.sale.id, pendingStatusChange.newStatus);
-            setIsAuthorizing(false);
+                if (deleteRes.success) {
+                    setSalesList(prev => prev.filter(s => s.id !== pendingDeleteSale.id));
+                    alert('Venta eliminada exitosamente.');
+                    setShowAuthModal(false);
+                    setPendingDeleteSale(null);
+                    setAuthPinInput('');
+                    setExpectedPin('');
+                } else {
+                    alert('Error al eliminar venta: ' + deleteRes.error);
+                }
+            } else if (authMode === 'status') {
+                if (!pendingStatusChange) return;
+                const statusRes = await updateSaleStatusAction(pendingStatusChange.sale.id, pendingStatusChange.newStatus);
 
-            if (statusRes.success) {
-                setSalesList(prev => prev.map(s => s.id === pendingStatusChange.sale.id ? { ...s, status: pendingStatusChange.newStatus } : s));
-                alert('Estado actualizado exitosamente.');
-                setShowAuthModal(false);
-                setPendingStatusChange(null);
-                setAuthPinInput('');
-                setExpectedPin('');
-            } else {
-                alert('Error al actualizar el estado: ' + statusRes.error);
+                if (statusRes.success) {
+                    setSalesList(prev => prev.map(s => s.id === pendingStatusChange.sale.id ? { ...s, status: pendingStatusChange.newStatus } : s));
+                    alert('Estado actualizado exitosamente.');
+                    setShowAuthModal(false);
+                    setPendingStatusChange(null);
+                    setAuthPinInput('');
+                    setExpectedPin('');
+                } else {
+                    alert('Error al actualizar el estado: ' + statusRes.error);
+                }
             }
+        } finally {
+            setIsAuthorizing(false);
         }
     }
 
