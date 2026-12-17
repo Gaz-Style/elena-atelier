@@ -47,7 +47,7 @@ const COURSES = [
         duration: '3 sesiones · 6 horas',
         groupSize: 'Grupos reducidos',
         image: '/curso-confeccion.png',
-        badge: null,
+        badge: 'Próximamente',
         description: 'Domina las técnicas de confección para crear prendas con acabados impecables: mangas, cremalleras, bolsillos.',
         includes: [
             'Técnicas de corte profesional',
@@ -58,7 +58,7 @@ const COURSES = [
         ],
         ideal: 'Si ya sabes lo básico y quieres pasar a confeccionar prendas completas.',
         schedules: ['Horarios a coordinar según disponibilidad'],
-        available: true,
+        available: false,
     },
     {
         id: 'arreglos',

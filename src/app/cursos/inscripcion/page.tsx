@@ -27,7 +27,7 @@ const COURSES = [
         name: 'Costura & Confección',
         price: 105000,
         level: 'Intermedio',
-        available: true,
+        available: false,
         duration: '3 sesiones · 6 horas totales',
         sessions: [
             'Sesión 1 (2 h): Técnicas de corte profesional y lectura de patronaje básico a escala real.',
