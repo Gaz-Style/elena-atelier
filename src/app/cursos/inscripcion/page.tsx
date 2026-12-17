@@ -10,23 +10,22 @@ const COURSES = [
     {
         id: 'iniciacion',
         name: 'Iniciación a la Costura',
-        price: 49000,
-        originalPrice: 70000 as number | null,
+        price: 70000,
         level: 'Principiante',
         available: true,
-        duration: '2 sesiones · 4 horas totales',
+        duration: '3 sesiones · 6 horas totales',
         sessions: [
-            'Clase 1 (2 h): Conoce tu máquina recta, llenado de carrete, enhebrado y ejercicios de motricidad.',
-            'Clase 2 (2 h): Proyecto práctico final — confección de tu estuche forrado con cierre.',
+            'Sesión 1 (2 h): Uso de máquina de coser recta.',
+            'Sesión 2 (2 h): Funciones y partes principales.',
+            'Sesión 3 (2 h): Primer proyecto — Estuche con cierre.',
         ],
         includes: 'Materiales incluidos, Guía PDF del Atelier y uso de máquinas del taller (también puedes traer tu propia máquina).',
-        requirement: 'No requiere conocimientos previos. Es obligatorio cursar la Clase 1 antes de asistir a la Clase 2.',
+        requirement: 'No requiere conocimientos previos. Para quienes comienzan desde cero.',
     },
     {
         id: 'confeccion',
         name: 'Costura & Confección',
-        price: 73500,
-        originalPrice: 105000,
+        price: 105000,
         level: 'Intermedio',
         available: true,
         duration: '3 sesiones · 6 horas totales',
@@ -42,7 +41,6 @@ const COURSES = [
         id: 'asesoria',
         name: 'Asesoría Personalizada (1 hora)',
         price: 55000,
-        originalPrice: null,
         level: 'Todos los niveles',
         available: true,
         duration: '1 hora cronológica · Sesión individual 1 a 1',
@@ -55,8 +53,7 @@ const COURSES = [
     {
         id: 'arreglos',
         name: 'Arreglos & Sastrería',
-        price: 65000,
-        originalPrice: 80000,
+        price: 80000,
         level: 'Intermedio',
         available: false,
         duration: '2 sesiones · 4 horas totales',
@@ -68,7 +65,6 @@ const COURSES = [
         id: 'patronaje',
         name: 'Patronaje & Diseño',
         price: 120000,
-        originalPrice: null,
         level: 'Avanzado',
         available: false,
         duration: '4 sesiones · 8 horas totales',
@@ -79,8 +75,7 @@ const COURSES = [
     {
         id: 'pack',
         name: 'Pack Formación Completa',
-        price: 699999,
-        originalPrice: 1146000,
+        price: 1146000,
         level: 'Todos los niveles',
         available: false,
         duration: '12 meses de acceso continuo',
@@ -359,19 +354,9 @@ function InscripcionContent() {
                                         <p className="text-xs text-white/60 mt-0.5">{selectedCourse.duration}</p>
                                     </div>
                                     <div className="text-right">
-                                        {selectedCourse.originalPrice && (
-                                            <span className="text-xs text-white/30 line-through mr-2">
-                                                {formatCLP(selectedCourse.originalPrice)}
-                                            </span>
-                                        )}
                                         <span className="font-serif text-2xl text-brand-sand font-bold">
                                             {formatCLP(selectedCourse.price)}
                                         </span>
-                                        {selectedCourse.originalPrice && (
-                                            <span className="text-xs font-bold text-emerald-400 ml-2">
-                                                · {Math.round(((selectedCourse.originalPrice - selectedCourse.price) / selectedCourse.originalPrice) * 100)}% OFF
-                                            </span>
-                                        )}
                                     </div>
                                 </div>
 
@@ -580,16 +565,8 @@ function InscripcionContent() {
                             <div className="border-t border-white/10 pt-6 space-y-4">
                                 <div className="flex justify-between items-center text-sm">
                                     <span className="text-white/50">Valor del Curso</span>
-                                    <span className="text-white">{selectedCourse ? formatCLP(selectedCourse.originalPrice || selectedCourse.price) : ''}</span>
+                                    <span className="text-white">{selectedCourse ? formatCLP(selectedCourse.price) : ''}</span>
                                 </div>
-                                {selectedCourse?.originalPrice && (
-                                    <div className="flex justify-between items-center text-sm">
-                                        <span className="text-white/50">Descuento Promocional</span>
-                                        <span className="text-green-400 font-bold">
-                                            -{formatCLP(selectedCourse.originalPrice - selectedCourse.price)}
-                                        </span>
-                                    </div>
-                                )}
                                 <div className="flex justify-between items-center text-sm">
                                     <span className="text-white/50">
                                         {selectedCourse?.id === 'asesoria' ? 'Máquinas e Insumos Básicos' : 'Matrícula y Materiales'}
@@ -633,7 +610,7 @@ function InscripcionContent() {
                                                 <strong className="text-white/80">Atrasos:</strong> Con 30 minutos o más de atraso, la clase se considera realizada y no es recuperable.
                                             </li>
                                             <li>
-                                                <strong className="text-white/80">Devoluciones y vigencia:</strong> Una vez confirmado el pago o iniciado el curso (y en tarifas promocionales) no se realizan devoluciones. Vigencia de 6 meses para reservas abiertas o regalo.
+                                                <strong className="text-white/80">Devoluciones y vigencia:</strong> Una vez confirmado el pago o iniciado el curso no se realizan devoluciones. Vigencia de 6 meses para reservas abiertas o regalo.
                                             </li>
                                         </ul>
                                         <label className="flex items-start gap-2.5 pt-2 border-t border-white/10 cursor-pointer select-none">

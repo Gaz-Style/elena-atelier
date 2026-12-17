@@ -22,17 +22,15 @@ const COURSES = [
         level: 'Principiante',
         levelColor: 'text-emerald-400 bg-emerald-400/10 border-emerald-400/20',
         price: 70000,
-        promoPrice: 49000,
-        duration: '2 sesiones · 4 horas',
+        duration: '3 sesiones · 6 horas',
         groupSize: 'Grupos reducidos',
         image: '/curso-iniciacion.png',
         badge: null,
-        description: 'Aprende a usar la máquina de coser desde cero y crea tus primeros proyectos, aunque nunca hayas cosido antes.',
+        description: 'Aprende a usar la máquina de coser y crea tu primer proyecto.',
         includes: [
-            'Uso correcto de la máquina de coser recta',
+            'Uso de máquina de coser recta',
             'Funciones y partes principales',
-            'Solución de problemas básicos',
-            'Primer proyecto: estuche forrado con cierre',
+            'Primer proyecto: Estuche con cierre',
             'Materiales incluidos',
         ],
         ideal: 'Si nunca has cosido, buscas un hobby creativo o quieres iniciarte como emprendedora.',
@@ -46,7 +44,6 @@ const COURSES = [
         level: 'Intermedio',
         levelColor: 'text-amber-400 bg-amber-400/10 border-amber-400/20',
         price: 105000,
-        promoPrice: 73500,
         duration: '3 sesiones · 6 horas',
         groupSize: 'Grupos reducidos',
         image: '/curso-confeccion.png',
@@ -70,7 +67,6 @@ const COURSES = [
         level: 'Intermedio',
         levelColor: 'text-amber-400 bg-amber-400/10 border-amber-400/20',
         price: 80000,
-        promoPrice: 65000,
         duration: '2 sesiones · 4 horas',
         groupSize: 'Grupos reducidos',
         image: '/curso-arreglos.png',
@@ -94,7 +90,6 @@ const COURSES = [
         level: 'Avanzado',
         levelColor: 'text-brand-terracotta bg-brand-terracotta/10 border-brand-terracotta/20',
         price: 120000,
-        promoPrice: null,
         duration: '4 sesiones · 8 horas',
         groupSize: 'Grupos muy reducidos',
         image: '/curso-patronaje.png',
@@ -118,7 +113,6 @@ const COURSES = [
         level: 'Todos los niveles',
         levelColor: 'text-purple-400 bg-purple-400/10 border-purple-400/20',
         price: 1146000,
-        promoPrice: 699999,
         duration: '12 meses de acceso continuo',
         groupSize: 'Todos los cursos incluidos',
         image: '/curso-pack.png',
@@ -142,7 +136,6 @@ const COURSES = [
         level: 'Todos los niveles',
         levelColor: 'text-sky-400 bg-sky-400/10 border-sky-400/20',
         price: 55000,
-        promoPrice: null,
         duration: '1 hora cronológica',
         groupSize: 'Sesión individual 1 a 1',
         image: '/hero_seamstress_taller.png',
@@ -302,17 +295,7 @@ export default function CursosPage() {
                                 {/* Price & CTA */}
                                 <div className="mt-auto pt-2 space-y-4">
                                     <div className="flex items-end flex-wrap gap-2.5">
-                                        {course.promoPrice ? (
-                                            <>
-                                                <span className="font-serif text-3xl font-bold text-white">{formatCLP(course.promoPrice)}</span>
-                                                <span className="text-sm text-white/30 line-through mb-1">{formatCLP(course.price)}</span>
-                                                <span className="text-xs font-bold text-emerald-400 mb-1.5">
-                                                    · {Math.round(((course.price - course.promoPrice) / course.price) * 100)}% OFF
-                                                </span>
-                                            </>
-                                        ) : (
-                                            <span className="font-serif text-3xl font-bold text-white">{formatCLP(course.price)}</span>
-                                        )}
+                                        <span className="font-serif text-3xl font-bold text-white">{formatCLP(course.price)}</span>
                                     </div>
 
                                     <Link
