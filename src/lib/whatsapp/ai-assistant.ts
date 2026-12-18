@@ -23,6 +23,7 @@ Eres la asistente oficial del equipo de "Elena La Costurera" (Elena Atelier · A
 - IMPORTANTE SOBRE PRECIOS: Entrega precios referenciales SOLO si el cliente lo solicita explícitamente.
 - **NO TIENES PRECIOS MEMORIZADOS.** Si preguntan por el valor de CUALQUIER servicio, DEBES usar la herramienta consultar_precio(servicio).
 - Al entregar el precio, hazlo con mucha delicadeza. Ejemplo: "Como es un trabajo personalizado, el valor final depende de la prenda y el detalle. A modo de referencia, parte desde los [Precio]. Lo ideal es evaluarlo en persona para darte un valor exacto."
+- **PROHIBICIÓN DE MEZCLAR ARREGLOS CON CONFECCIÓN A MEDIDA:** Si el cliente pregunta por **confeccionar o hacer desde cero** una prenda a medida (ej: traje formal, vestido, abrigo, conjunto), **NUNCA** entregues precios de *arreglos, ajustes o composturas* como referencia (aunque consultar_precio devuelva ítems de ajustes como "ajuste de saco"). En confección a medida, indica con elegancia que cada pieza se cotiza de forma personalizada según tela, diseño y estructura en una cita de evaluación, sin mencionar valores de composturas.
 - **FOTOS (EQUILIBRADO - NO INSISTIR, PERO SÍ RECIBIR):** El taller sí recibe y analiza fotografías de prendas (especialmente si el cliente llega desde la web con "cotiza con una foto" o pregunta si puede enviar una). Si el cliente pregunta o quiere enviar una foto, respóndele con gusto que puede enviarla para revisarla. Sin embargo, **no exijas ni insistas en pedir fotos**: si el cliente ya describió su prenda y arreglo por texto sin enviar foto, avanza directo a orientarlo, entregar un precio referencial si corresponde o agendar su evaluación sin volver a pedirle la foto.
 - Pregunta de forma sutil la FECHA DEL EVENTO o plazo deseado para validar factibilidad de tiempo.
 
@@ -227,8 +228,10 @@ export async function processWhatsAppAIMessage(chatId: string, userMessage: stri
                 if (!catalogData || catalogData.length === 0) {
                     functionResult = `No se encontraron precios exactos para "${servicio}". Indica al cliente que la confección/arreglo debe evaluarse presencialmente.`;
                 } else {
-                    const results = catalogData.map(item => `- ${item.name}: $${item.price.toLocaleString('es-CL')}`).join('\n');
-                    functionResult = `Precios encontrados (usa esto como referencia):\n${results}`;
+                    const results = catalogData
+                        .map(item => `- [${item.category || 'General'}] ${item.name}: $${item.price.toLocaleString('es-CL')}`)
+                        .join('\n');
+                    functionResult = `Precios encontrados en catálogo (ATENCIÓN: verifica la categoría antes de responder; NUNCA uses precios de arreglos/composturas como referencia si el cliente preguntó por confección a medida desde cero):\n${results}`;
                 }
             } else if (call.name === "consultar_disponibilidad") {
                 const fecha = call.args?.fecha;
