@@ -2,11 +2,11 @@ import { Metadata } from 'next';
 import CosturasClient from './CosturasClient';
 
 export const metadata: Metadata = {
-    title: "Arreglos de Ropa y Sastrería a Domicilio | Precios 2026 | ELENA",
-    description: "Catálogo completo de arreglos de ropa con precios transparentes. Más de 150 servicios: ajustes en trajes, chaquetas, vestidos, jeans, camisas, abrigos, cuero y textil hogar. Retiro a domicilio en Vitacura, Las Condes y Lo Barnechea.",
+    title: "Arreglos de Ropa en Vitacura y Sector Oriente | Precios 2026 | ELENA",
+    description: "Más de 150 arreglos de ropa con precios transparentes: bastas, cierres, entalles de vestidos, chaquetas y sastrería fina. Atención en Tabancura 1091 o retiro a domicilio.",
     openGraph: {
-        title: "Arreglos de Ropa y Sastrería a Domicilio | Precios 2026 | ELENA",
-        description: "Catálogo completo con más de 150 arreglos y precios transparentes. Expertos en sastrería premium. Retiro a domicilio sector oriente.",
+        title: "Arreglos de Ropa en Vitacura y Sector Oriente | Precios 2026 | ELENA",
+        description: "Más de 150 arreglos con precios claros. Sastrería premium y modistería en Vitacura, Las Condes y Lo Barnechea.",
         images: ['/hero_seamstress_taller.png'],
     },
     alternates: {

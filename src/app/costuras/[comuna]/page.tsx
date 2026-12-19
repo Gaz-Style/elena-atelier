@@ -50,8 +50,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     let description = `Servicio de costurera y modista profesional en ${comuna}. Arreglos de ropa, vestidos, sastrería y calce perfecto con retiro a domicilio. Agenda tu cita en línea.`;
 
     if (slug === 'las-condes') {
-        title = `Costurera & Sastrería Las Condes | Arreglos Finos en Tabancura | Elena`;
-        description = `¿Arreglos de ropa o bastas en Las Condes? Atelier en Av. Tabancura 1091 (Of. 319) con estacionamiento. Calce anatómico, vestidos y sastrería. Cotiza por WhatsApp.`;
+        title = `Arreglos de Ropa en Las Condes | Costurera y Modista | ELENA`;
+        description = `Arreglos de ropa, bastas y sastrería fina en Las Condes con precios transparentes. Retiro a domicilio o atención a pasos de Las Condes (Tabancura 1091). Cotiza en línea.`;
     } else if (slug === 'lo-barnechea' || slug === 'la-dehesa' || slug === 'los-trapenses') {
         title = `Costurera & Sastrería ${comuna} | Arreglos a 3 min en Tabancura | Elena`;
         description = `Arreglos de ropa, bastas y sastrería a 3 min de La Dehesa por Costanera Norte. Atelier en Tabancura 1091 con estacionamiento o retiro a domicilio en ${comuna}.`;

@@ -7,6 +7,12 @@ const nextConfig: NextConfig = {
       bodySizeLimit: "15mb",
     },
   },
+  async redirects() {
+    return [
+      { source: '/arreglos', destination: '/costuras', permanent: true },
+      { source: '/contacto', destination: '/agenda', permanent: true },
+    ];
+  },
   async headers() {
     return [
       {

@@ -1,7 +1,7 @@
 import { MetadataRoute } from 'next';
 
 export default function sitemap(): MetadataRoute.Sitemap {
-    const baseUrl = 'https://elenalacosturera.cl';
+    const baseUrl = 'https://www.elenalacosturera.cl';
     const communes = ['vitacura', 'las-condes', 'lo-barnechea', 'providencia', 'la-reina', 'nunoa'];
     const costurasSectors = ['vitacura', 'las-condes', 'lo-barnechea', 'la-dehesa', 'los-trapenses', 'el-huinganal'];
 
@@ -105,14 +105,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
         {
             url: `${baseUrl}/cursos`,
             lastModified: new Date(),
-            changeFrequency: 'monthly',
-            priority: 0.6,
-        },
-        {
-            url: `${baseUrl}/presupuesto`,
-            lastModified: new Date(),
-            changeFrequency: 'monthly',
-            priority: 0.4,
+            changeFrequency: 'weekly',
+            priority: 0.85,
         },
     ];
 

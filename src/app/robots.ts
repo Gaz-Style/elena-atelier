@@ -5,8 +5,8 @@ export default function robots(): MetadataRoute.Robots {
         rules: {
             userAgent: '*',
             allow: '/',
-            disallow: ['/private/', '/admin/', '/portal/', '/taller/', '/maintenance/', '/pagar/', '/api/'],
+            disallow: ['/private/', '/admin/', '/portal/', '/taller/', '/maintenance/', '/pagar/', '/presupuesto/', '/api/'],
         },
-        sitemap: 'https://elenalacosturera.cl/sitemap.xml',
+        sitemap: 'https://www.elenalacosturera.cl/sitemap.xml',
     };
 }

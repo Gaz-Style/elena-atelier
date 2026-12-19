@@ -20,6 +20,7 @@ export default function Footer() {
               <li><Link href="/novias" className="hover:text-[#cda45e] transition-colors">Vestidos de Novia</Link></li>
               <li><Link href="/graduacion" className="hover:text-[#cda45e] transition-colors">Vestidos de Gala</Link></li>
               <li><Link href="/costuras" className="hover:text-[#cda45e] transition-colors">Taller de Costuras</Link></li>
+              <li><Link href="/cursos" className="hover:text-[#cda45e] transition-colors">Cursos de Costura</Link></li>
               <li><Link href="/faq" className="hover:text-[#cda45e] transition-colors">Centro de Conocimiento (FAQ)</Link></li>
               <li><Link href="/graduacion/registro-exclusividad" className="hover:text-[#cda45e] transition-colors">Registro Exclusividad</Link></li>
             </ul>
