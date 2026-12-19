@@ -10,12 +10,12 @@ const supabase = createClient(
 // OpenAI client will be initialized lazily inside the route handler
 
 const COURSES_INFO = {
-    iniciacion: { name: 'Iniciación a la Costura', price: 70000, level: 'Principiante', duration: '3 sesiones de 2 horas (6 horas)', includes: 'Uso de máquina de coser recta, funciones y partes principales, primer proyecto (estuche con cierre) y materiales incluidos' },
-    confeccion: { name: 'Costura & Confección', price: 105000, level: 'Intermedio', duration: '3 sesiones de 2 horas (6 horas)', includes: 'Materiales incluidos' },
-    arreglos: { name: 'Arreglos & Sastrería', price: 80000, level: 'Intermedio', duration: '2 sesiones de 2 horas', includes: 'Materiales incluidos' },
-    patronaje: { name: 'Patronaje & Diseño', price: 120000, level: 'Avanzado', duration: '4 sesiones de 2 horas', includes: 'Materiales incluidos' },
-    pack: { name: 'Pack Formación Completa', price: 1146000, level: 'Todos los niveles', duration: '12 meses de acceso', includes: 'Todos los cursos + materiales' },
-    asesoria: { name: 'Asesoría Personalizada (1 hora)', price: 55000, level: 'Todos los niveles', duration: '1 hora cronológica (1 a 1)', includes: 'Uso de máquinas e insumos básicos (no incluye telas, debe traer su propio proyecto)' },
+    iniciacion: { name: 'Iniciación a la Costura', price: 98000, duoPrice: 160000, level: 'Principiante', duration: '3 clases de 2 horas (6 horas totales) los días sábados', includes: 'Uso de máquina de coser recta, funciones y partes principales, primer proyecto (estuche con cierre), materiales incluidos y profesoras profesionales con trayectoria en los más prestigiosos atelieres de alta costura de Santiago' },
+    confeccion: { name: 'Costura & Confección', price: 105000, level: 'Intermedio', duration: '3 sesiones de 2 horas (6 horas)', includes: 'Materiales incluidos (Próximamente)' },
+    arreglos: { name: 'Arreglos & Sastrería', price: 80000, level: 'Intermedio', duration: '2 sesiones de 2 horas', includes: 'Materiales incluidos (Próximamente)' },
+    patronaje: { name: 'Patronaje & Diseño', price: 120000, level: 'Avanzado', duration: '4 sesiones de 2 horas', includes: 'Materiales incluidos (Próximamente)' },
+    pack: { name: 'Pack Formación Completa', price: 1146000, level: 'Todos los niveles', duration: '12 meses de acceso', includes: 'Todos los cursos + materiales (Próximamente)' },
+    asesoria: { name: 'Asesoría Personalizada (1 hora)', price: 70000, level: 'Avanzado', duration: '1 hora cronológica (1 a 1)', includes: 'Exclusivo para estudiantes avanzados que ya saben coser y necesitan despejar dudas de su propio proyecto. Uso de máquinas e insumos básicos (no incluye telas).' },
 };
 
 export async function POST(request: Request) {
@@ -38,9 +38,9 @@ INFORMACIÓN DEL CURSO QUE LE INTERESA:
 - Nombre: ${courseInfo.name}
 - Nivel: ${courseInfo.level}
 - Duración: ${courseInfo.duration}
-- Precio: ${typeof courseInfo.price === 'number' ? formatCLP(courseInfo.price) : courseInfo.price}
+- Precio: ${typeof courseInfo.price === 'number' ? formatCLP(courseInfo.price) : courseInfo.price}${'duoPrice' in courseInfo && courseInfo.duoPrice ? ` (o Pack 2 estudiantes / Madre e Hija: ${formatCLP(courseInfo.duoPrice)})` : ''}
 - Incluye: ${courseInfo.includes}
-- Horarios: Lunes a Sábado · AM (10:30-12:30) · PM (15:00-17:00) · Intensivos disponibles
+- Horarios: Sábados desde las 10:00 hasta las 20:00 hrs (bloques de 2 horas con clases de 45 min y break de 15 min: 10:00, 12:00, 14:00, 16:00 y 18:00 hrs)
 - Lugar: Tabancura 1091, Of. 319, Vitacura
 
 TU OBJETIVO:

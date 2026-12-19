@@ -10,17 +10,18 @@ const COURSES = [
     {
         id: 'iniciacion',
         name: 'Iniciación a la Costura',
-        price: 70000,
+        price: 98000,
+        duoPrice: 160000,
         level: 'Principiante',
         available: true,
-        duration: '3 sesiones · 6 horas totales',
+        duration: '3 sesiones · 6 horas totales · Sábados 10:00 a 20:00 hrs',
         sessions: [
-            'Sesión 1 (2 h): Uso de máquina de coser recta.',
-            'Sesión 2 (2 h): Funciones y partes principales.',
-            'Sesión 3 (2 h): Primer proyecto — Estuche con cierre.',
+            'Sesión 1 (2 h · 45 min + break 15 min): Uso de máquina de coser recta.',
+            'Sesión 2 (2 h · 45 min + break 15 min): Funciones y partes principales.',
+            'Sesión 3 (2 h · 45 min + break 15 min): Primer proyecto — Estuche con cierre.',
         ],
-        includes: 'Materiales incluidos, Guía PDF del Atelier y uso de máquinas del taller (también puedes traer tu propia máquina).',
-        requirement: 'No requiere conocimientos previos. Para quienes comienzan desde cero.',
+        includes: 'Materiales incluidos, Guía PDF del Atelier, uso de máquinas del taller y clases dictadas por profesoras profesionales de los más prestigiosos atelieres de alta costura de Santiago.',
+        requirement: 'No requiere conocimientos previos. Para quienes comienzan desde cero. Clases los días sábados (bloques entre 10:00 y 20:00 hrs).',
     },
     {
         id: 'confeccion',
@@ -40,15 +41,15 @@ const COURSES = [
     {
         id: 'asesoria',
         name: 'Asesoría Personalizada (1 hora)',
-        price: 55000,
-        level: 'Todos los niveles',
+        price: 70000,
+        level: 'Avanzado',
         available: true,
         duration: '1 hora cronológica · Sesión individual 1 a 1',
         sessions: [
-            'Sesión personalizada 100% enfocada en tu propio proyecto o duda puntual (moldes, calce, máquina o terminaciones).',
+            'Sesión personalizada 100% enfocada en despejar dudas puntuales de tu propio proyecto (moldes, calce, máquina o terminaciones).',
         ],
         includes: 'Uso de máquinas del atelier e insumos básicos (hilos, agujas, tiza). No incluye telas.',
-        requirement: 'Debes traer tu propio proyecto y telas. Horario a coordinar según disponibilidad del taller.',
+        requirement: 'Exclusivo para estudiantes avanzados que ya saben coser. Debes traer tu propio proyecto y telas.',
     },
     {
         id: 'arreglos',
@@ -106,6 +107,8 @@ function InscripcionContent() {
     const [leadId, setLeadId] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [acceptedTerms, setAcceptedTerms] = useState(false);
+    const [studentCount, setStudentCount] = useState<1 | 2>(1);
+    const [secondStudentName, setSecondStudentName] = useState('');
 
     // Chat state
     const [showChat, setShowChat] = useState(false);
@@ -125,6 +128,11 @@ function InscripcionContent() {
     });
 
     const selectedCourse = COURSES.find(c => c.id === form.course_id);
+    const finalPrice = selectedCourse
+        ? (selectedCourse.id === 'iniciacion' && studentCount === 2 && 'duoPrice' in selectedCourse && selectedCourse.duoPrice
+            ? selectedCourse.duoPrice
+            : selectedCourse.price)
+        : 0;
     const formatCLP = (n: number) => new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(n);
 
     useEffect(() => {
@@ -138,10 +146,20 @@ function InscripcionContent() {
         setSubmitting(true);
 
         try {
+            const extraStudentInfo = form.course_id === 'iniciacion'
+                ? `[Modalidad: ${studentCount === 2 ? `2 Estudiantes ($160.000) · 2da participante: ${secondStudentName || 'Por confirmar'}` : '1 Estudiante ($98.000)'}]`
+                : '';
+            const mergedMessage = [extraStudentInfo, form.message].filter(Boolean).join(' ');
             const res = await fetch('/api/cursos/lead', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ ...form, course_name: selectedCourse?.name }),
+                body: JSON.stringify({
+                    ...form,
+                    message: mergedMessage,
+                    course_name: form.course_id === 'iniciacion' && studentCount === 2
+                        ? `${selectedCourse?.name} (2 Estudiantes)`
+                        : selectedCourse?.name,
+                }),
             });
             const data = await res.json();
             if (data.success) {
@@ -355,8 +373,13 @@ function InscripcionContent() {
                                     </div>
                                     <div className="text-right">
                                         <span className="font-serif text-2xl text-brand-sand font-bold">
-                                            {formatCLP(selectedCourse.price)}
+                                            {formatCLP(finalPrice)}
                                         </span>
+                                        {selectedCourse.id === 'iniciacion' && (
+                                            <span className="block text-[10px] text-white/50">
+                                                {studentCount === 2 ? 'Pack 2 estudiantes' : '1 estudiante · 2 pers. $160.000'}
+                                            </span>
+                                        )}
                                     </div>
                                 </div>
 
@@ -444,6 +467,55 @@ function InscripcionContent() {
                                     </div>
                                 </div>
                             </div>
+
+                            {form.course_id === 'iniciacion' && (
+                                <div className="space-y-3 border border-brand-sand/20 bg-brand-sand/5 rounded-sm p-4">
+                                    <label className="text-[10px] uppercase tracking-widest font-bold text-brand-sand block">
+                                        Modalidad de Inscripción *
+                                    </label>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <button
+                                            type="button"
+                                            onClick={() => setStudentCount(1)}
+                                            className={`text-left p-3.5 rounded-sm border transition-all cursor-pointer ${
+                                                studentCount === 1
+                                                    ? 'border-brand-sand bg-brand-sand/15 text-white'
+                                                    : 'border-white/10 bg-white/5 text-white/60 hover:border-white/30'
+                                            }`}
+                                        >
+                                            <span className="text-xs font-bold block">1 Estudiante</span>
+                                            <span className="font-serif text-lg text-brand-sand font-bold">{formatCLP(98000)}</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setStudentCount(2)}
+                                            className={`text-left p-3.5 rounded-sm border transition-all cursor-pointer ${
+                                                studentCount === 2
+                                                    ? 'border-brand-sand bg-brand-sand/15 text-white'
+                                                    : 'border-white/10 bg-white/5 text-white/60 hover:border-white/30'
+                                            }`}
+                                        >
+                                            <span className="text-xs font-bold block">2 Estudiantes · Dúo / Madre e Hija</span>
+                                            <span className="font-serif text-lg text-brand-sand font-bold">{formatCLP(160000)}</span>
+                                            <span className="block text-[10px] text-emerald-400 font-semibold">Ahorras $36.000 ($80.000 c/u)</span>
+                                        </button>
+                                    </div>
+                                    {studentCount === 2 && (
+                                        <div className="pt-2 space-y-1.5">
+                                            <label className="text-[10px] uppercase tracking-widest font-bold text-white/60 block">
+                                                Nombre de la 2ª participante (ej. hija o acompañante)
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={secondStudentName}
+                                                onChange={e => setSecondStudentName(e.target.value)}
+                                                placeholder="Ej: Sofía González"
+                                                className="w-full bg-white/5 border border-white/15 focus:border-brand-sand rounded-sm px-4 py-2.5 text-sm text-white placeholder-white/25 outline-none transition-colors"
+                                            />
+                                        </div>
+                                    )}
+                                </div>
+                            )}
 
                             <div className="space-y-2">
                                 <label className="text-[10px] uppercase tracking-widest font-bold text-white/50">Tu Nivel de Costura Actual *</label>
@@ -537,7 +609,10 @@ function InscripcionContent() {
                             <div className="flex justify-between items-start border-b border-white/10 pb-6">
                                 <div className="space-y-1">
                                     <span className="text-[9px] uppercase tracking-[0.3em] text-brand-sand font-bold block">Digital Luxury Pass</span>
-                                    <h2 className="font-serif text-2xl text-white">{selectedCourse?.name}</h2>
+                                    <h2 className="font-serif text-2xl text-white">
+                                        {selectedCourse?.name}
+                                        {selectedCourse?.id === 'iniciacion' && studentCount === 2 ? ' (2 Estudiantes)' : ''}
+                                    </h2>
                                     <p className="text-[10px] font-mono text-white/40">ID: {(leadId || 'PENDING').substring(0, 8).toUpperCase()}</p>
                                 </div>
                                 <div className="px-3 py-1 bg-brand-sand/15 border border-brand-sand/30 rounded-sm text-[9px] uppercase tracking-widest text-brand-sand font-bold">
@@ -550,6 +625,9 @@ function InscripcionContent() {
                                 <div className="space-y-1">
                                     <span className="text-[9px] uppercase tracking-widest text-white/40 block">Titular del Pase</span>
                                     <p className="font-medium text-white">{form.full_name}</p>
+                                    {selectedCourse?.id === 'iniciacion' && studentCount === 2 && (
+                                        <p className="text-xs text-brand-sand">2ª Participante: {secondStudentName || 'Acompañante'}</p>
+                                    )}
                                     <p className="text-xs text-white/50">{form.email}</p>
                                     <p className="text-xs text-white/50">{form.phone}</p>
                                 </div>
@@ -565,7 +643,7 @@ function InscripcionContent() {
                             <div className="border-t border-white/10 pt-6 space-y-4">
                                 <div className="flex justify-between items-center text-sm">
                                     <span className="text-white/50">Valor del Curso</span>
-                                    <span className="text-white">{selectedCourse ? formatCLP(selectedCourse.price) : ''}</span>
+                                    <span className="text-white">{selectedCourse ? formatCLP(finalPrice) : ''}</span>
                                 </div>
                                 <div className="flex justify-between items-center text-sm">
                                     <span className="text-white/50">
@@ -578,7 +656,7 @@ function InscripcionContent() {
                                 <div className="flex justify-between items-center border-t border-white/10 pt-4">
                                     <span className="font-serif text-lg text-white">Total a Pagar</span>
                                     <span className="font-serif text-3xl text-brand-sand font-bold">
-                                        {selectedCourse ? formatCLP(selectedCourse.price) : ''}
+                                        {selectedCourse ? formatCLP(finalPrice) : ''}
                                     </span>
                                 </div>
                             </div>
@@ -629,7 +707,7 @@ function InscripcionContent() {
                                     {acceptedTerms ? (
                                         <PaymentClient
                                             orderId={`CUR_${(leadId || 'CURSO').replace(/[^a-zA-Z0-9]/g, '').slice(0, 12)}`}
-                                            total={selectedCourse.price}
+                                            total={finalPrice}
                                         />
                                     ) : (
                                         <div className="border border-white/10 bg-white/5 rounded-sm p-6 text-center text-xs text-white/50">

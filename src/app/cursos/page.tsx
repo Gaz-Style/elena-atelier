@@ -21,12 +21,14 @@ const COURSES = [
         subtitle: 'Para quienes comienzan desde cero',
         level: 'Principiante',
         levelColor: 'text-emerald-400 bg-emerald-400/10 border-emerald-400/20',
-        price: 70000,
+        price: 98000,
+        duoPrice: 160000,
         duration: '3 sesiones · 6 horas',
         groupSize: 'Grupos reducidos',
         image: '/curso-iniciacion.png',
-        badge: null,
-        description: 'Aprende a usar la máquina de coser y crea tu primer proyecto.',
+        badge: 'Inscripciones Abiertas',
+        featured: true,
+        description: 'Aprende a usar la máquina de coser desde cero con profesoras de los más prestigiosos atelieres de alta costura de Santiago y crea tu primer proyecto.',
         includes: [
             'Uso de máquina de coser recta',
             'Funciones y partes principales',
@@ -34,7 +36,7 @@ const COURSES = [
             'Materiales incluidos',
         ],
         ideal: 'Si nunca has cosido, buscas un hobby creativo o quieres iniciarte como emprendedora.',
-        schedules: ['Horarios a coordinar según disponibilidad'],
+        schedules: ['Sábados de 10:00 a 20:00 hrs (bloques de 2 h · break 15 min)'],
         available: true,
     },
     {
@@ -132,25 +134,25 @@ const COURSES = [
     {
         id: 'asesoria',
         title: 'Asesoría Personalizada',
-        subtitle: 'Sesión 1 a 1 para tu propio proyecto',
-        level: 'Todos los niveles',
-        levelColor: 'text-sky-400 bg-sky-400/10 border-sky-400/20',
-        price: 55000,
+        subtitle: 'Sesión 1 a 1 · Nivel Avanzado',
+        level: 'Avanzado',
+        levelColor: 'text-brand-terracotta bg-brand-terracotta/10 border-brand-terracotta/20',
+        price: 70000,
         duration: '1 hora cronológica',
         groupSize: 'Sesión individual 1 a 1',
         image: '/hero_seamstress_taller.png',
         badge: 'Agenda Abierta',
-        description: 'Trae tu propio proyecto o duda puntual (moldes, calce, máquina o terminaciones) y trabaja mano a mano con una especialista.',
+        description: 'Exclusivo para estudiantes avanzados que ya saben coser y necesitan despejar dudas puntuales de su propio proyecto (moldes, calce o terminaciones).',
         includes: [
             'Atención exclusiva 1 a 1 con modista',
             'Uso de máquinas del atelier e insumos básicos',
             'Guía en calce, moldes o terminaciones',
             'No incluye telas (trae tu proyecto)',
         ],
-        ideal: 'Ideal si estás atascada en una prenda, quieres ajustar un molde propio o resolver una duda técnica puntual.',
-        schedules: ['Horarios a coordinar según disponibilidad'],
+        ideal: 'Ideal si ya sabes coser y necesitas destrabar un molde propio o resolver una duda técnica avanzada.',
+        schedules: ['Sábados (10:00–20:00) o Lunes a Viernes a coordinar'],
         available: true,
-        featured: true,
+        featured: false,
     },
 ];
 
@@ -294,8 +296,13 @@ export default function CursosPage() {
 
                                 {/* Price & CTA */}
                                 <div className="mt-auto pt-2 space-y-4">
-                                    <div className="flex items-end flex-wrap gap-2.5">
+                                    <div className="flex items-baseline flex-wrap gap-x-3 gap-y-1">
                                         <span className="font-serif text-3xl font-bold text-white">{formatCLP(course.price)}</span>
+                                        {'duoPrice' in course && course.duoPrice && (
+                                            <span className="text-xs font-bold text-brand-sand uppercase tracking-wider">
+                                                · 2 personas {formatCLP(course.duoPrice as number)}
+                                            </span>
+                                        )}
                                     </div>
 
                                     <Link
