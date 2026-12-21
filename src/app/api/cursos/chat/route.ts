@@ -10,7 +10,7 @@ const supabase = createClient(
 // OpenAI client will be initialized lazily inside the route handler
 
 const COURSES_INFO = {
-    iniciacion: { name: 'Iniciación a la Costura', price: 98000, duoPrice: 160000, level: 'Principiante', duration: '3 clases de 2 horas (6 horas totales) los días sábados', includes: 'Uso de máquina de coser recta, funciones y partes principales, primer proyecto (estuche con cierre), materiales incluidos y profesoras profesionales con trayectoria en los más prestigiosos atelieres de alta costura de Santiago' },
+    iniciacion: { name: 'Iniciación a la Costura', price: 70000, duoPrice: 110000, level: 'Principiante', duration: '3 clases de 2 horas (6 horas totales) los días sábados', includes: 'Uso de máquina de coser recta, funciones y partes principales, primer proyecto (estuche con cierre), materiales incluidos y profesoras profesionales con trayectoria en los más prestigiosos atelieres de alta costura de Santiago' },
     confeccion: { name: 'Costura & Confección', price: 105000, level: 'Intermedio', duration: '3 sesiones de 2 horas (6 horas)', includes: 'Materiales incluidos (Próximamente)' },
     arreglos: { name: 'Arreglos & Sastrería', price: 80000, level: 'Intermedio', duration: '2 sesiones de 2 horas', includes: 'Materiales incluidos (Próximamente)' },
     patronaje: { name: 'Patronaje & Diseño', price: 120000, level: 'Avanzado', duration: '4 sesiones de 2 horas', includes: 'Materiales incluidos (Próximamente)' },

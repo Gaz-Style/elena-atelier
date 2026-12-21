@@ -34,7 +34,7 @@ export async function GET() {
    - Ruta recomendada: /costuras o /costuras/catalogo-completo
 
 5. **Cursos y Talleres Presenciales (Vitacura):**
-   - **Iniciación a la Costura (Abierto):** 3 clases de 2 horas (6 horas totales) los días sábados entre 10:00 y 20:00 hrs, con materiales incluidos y profesoras de atelieres de alta costura de Santiago ($98.000 individual / $160.000 para 2 personas).
+   - **Iniciación a la Costura (Abierto):** 3 clases de 2 horas (6 horas totales) los días sábados entre 10:00 y 20:00 hrs, con materiales incluidos y profesoras de atelieres de alta costura de Santiago ($70.000 individual / $110.000 para 2 personas).
    - **Asesoría Personalizada (Abierto · Nivel Avanzado):** $70.000/hora para estudiantes avanzados que ya saben coser.
    - Ruta recomendada: /cursos o /cursos/inscripcion?curso=iniciacion
 

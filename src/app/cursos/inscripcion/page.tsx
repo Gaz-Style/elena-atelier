@@ -10,8 +10,8 @@ const COURSES = [
     {
         id: 'iniciacion',
         name: 'Iniciación a la Costura',
-        price: 98000,
-        duoPrice: 160000,
+        price: 70000,
+        duoPrice: 110000,
         level: 'Principiante',
         available: true,
         duration: '3 sesiones · 6 horas totales · Sábados 10:00 a 20:00 hrs',
@@ -147,7 +147,7 @@ function InscripcionContent() {
 
         try {
             const extraStudentInfo = form.course_id === 'iniciacion'
-                ? `[Modalidad: ${studentCount === 2 ? `2 Estudiantes ($160.000) · 2da participante: ${secondStudentName || 'Por confirmar'}` : '1 Estudiante ($98.000)'}]`
+                ? `[Modalidad: ${studentCount === 2 ? `2 Estudiantes ($110.000) · 2da participante: ${secondStudentName || 'Por confirmar'}` : '1 Estudiante ($70.000)'}]`
                 : '';
             const mergedMessage = [extraStudentInfo, form.message].filter(Boolean).join(' ');
             const res = await fetch('/api/cursos/lead', {
@@ -377,7 +377,7 @@ function InscripcionContent() {
                                         </span>
                                         {selectedCourse.id === 'iniciacion' && (
                                             <span className="block text-[10px] text-white/50">
-                                                {studentCount === 2 ? 'Pack 2 estudiantes' : '1 estudiante · 2 pers. $160.000'}
+                                                {studentCount === 2 ? 'Pack 2 estudiantes' : '1 estudiante · 2 pers. $110.000'}
                                             </span>
                                         )}
                                     </div>
@@ -484,7 +484,7 @@ function InscripcionContent() {
                                             }`}
                                         >
                                             <span className="text-xs font-bold block">1 Estudiante</span>
-                                            <span className="font-serif text-lg text-brand-sand font-bold">{formatCLP(98000)}</span>
+                                            <span className="font-serif text-lg text-brand-sand font-bold">{formatCLP(70000)}</span>
                                         </button>
                                         <button
                                             type="button"
@@ -496,8 +496,8 @@ function InscripcionContent() {
                                             }`}
                                         >
                                             <span className="text-xs font-bold block">2 Estudiantes · Dúo / Madre e Hija</span>
-                                            <span className="font-serif text-lg text-brand-sand font-bold">{formatCLP(160000)}</span>
-                                            <span className="block text-[10px] text-emerald-400 font-semibold">Ahorras $36.000 ($80.000 c/u)</span>
+                                            <span className="font-serif text-lg text-brand-sand font-bold">{formatCLP(110000)}</span>
+                                            <span className="block text-[10px] text-emerald-400 font-semibold">Ahorras $30.000 ($55.000 c/u)</span>
                                         </button>
                                     </div>
                                     {studentCount === 2 && (
