@@ -12,6 +12,9 @@ export const metadata = {
         description: 'Aprende costura y confección en grupos reducidos en Av. Tabancura 1091, Vitacura. Desde iniciación hasta alta costura.',
         images: ['/curso-confeccion.png'],
     },
+    alternates: {
+        canonical: 'https://www.elenalacosturera.cl/cursos',
+    },
 };
 
 const COURSES = [
@@ -161,8 +164,65 @@ function formatCLP(amount: number) {
 }
 
 export default function CursosPage() {
+    const courseJsonLd = {
+        "@context": "https://schema.org",
+        "@type": "Course",
+        "name": "Iniciación a la Costura",
+        "description": "Curso presencial de iniciación a la costura desde cero en Vitacura (3 clases de 2 horas, 6 horas totales). Uso de máquina recta, funciones principales y primer proyecto (estuche con cierre) con materiales incluidos, impartido por profesoras de los más prestigiosos atelieres de alta costura de Santiago.",
+        "provider": {
+            "@type": "Organization",
+            "name": "Elena La Costurera",
+            "url": "https://www.elenalacosturera.cl"
+        },
+        "hasCourseInstance": {
+            "@type": "CourseInstance",
+            "courseMode": "Onsite",
+            "courseWorkload": "PT6H",
+            "location": {
+                "@type": "Place",
+                "name": "Elena La Costurera Atelier",
+                "address": {
+                    "@type": "PostalAddress",
+                    "streetAddress": "Av. Tabancura 1091, Oficina 319",
+                    "addressLocality": "Vitacura",
+                    "addressRegion": "Región Metropolitana",
+                    "addressCountry": "CL"
+                }
+            },
+            "courseSchedule": {
+                "@type": "Schedule",
+                "repeatFrequency": "P1W",
+                "byDay": "https://schema.org/Saturday",
+                "startTime": "10:00",
+                "endTime": "20:00"
+            }
+        },
+        "offers": [
+            {
+                "@type": "Offer",
+                "name": "Inscripción Individual (1 Estudiante)",
+                "price": 70000,
+                "priceCurrency": "CLP",
+                "availability": "https://schema.org/InStock",
+                "url": "https://www.elenalacosturera.cl/cursos/inscripcion?curso=iniciacion"
+            },
+            {
+                "@type": "Offer",
+                "name": "Pack Dúo / Madre e Hija (2 Estudiantes)",
+                "price": 110000,
+                "priceCurrency": "CLP",
+                "availability": "https://schema.org/InStock",
+                "url": "https://www.elenalacosturera.cl/cursos/inscripcion?curso=iniciacion"
+            }
+        ]
+    };
+
     return (
         <div className="min-h-screen bg-brand-charcoal text-white font-sans">
+            <script
+                type="application/ld+json"
+                dangerouslySetInnerHTML={{ __html: JSON.stringify(courseJsonLd) }}
+            />
             <Navbar />
 
             {/* HERO */}
