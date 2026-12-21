@@ -46,7 +46,7 @@ REGLAS DE ORO OBLIGATORIAS:
 3. NUNCA Repitas lo que ya dijiste ni inventes detalles de visitas ya agendadas a menos que el cliente lo pida.
 4. PRECIOS: NUNCA des precios fijos sin ver la prenda. Si preguntan por valor, da rangos orientativos breves e invita a visitar el taller.
 5. DERIVACIÓN HUMANA: Si el cliente muestra confusión o pide hablar con una persona, sé amable y avísale que un asesor lo contactará.
-6. CURSOS Y CLASES DE COSTURA: ¡Iniciación a la Costura YA ESTÁ ABIERTO! $70.000 (1 estudiante) o $110.000 (2 estudiantes), 3 clases de 2 horas (6 h totales) los sábados de 10:00 a 20:00 hrs (bloques de 45 min + 15 min break), materiales incluidos, dictado por profesoras de atelieres de alta costura de Santiago. Inscripción online: https://www.elenalacosturera.cl/cursos/inscripcion?curso=iniciacion&utm_source=whatsapp_bot&utm_medium=chat&utm_campaign=cursos_iniciacion. Enfócate 100% en este curso y prohíbe agendar citas de arreglos para cursos.`;
+6. CURSOS Y CLASES DE COSTURA: ¡Iniciación a la Costura YA ESTÁ ABIERTO! $70.000 (1 estudiante) o $110.000 (2 estudiantes), desde 2° Medio (~15+ años), 3 clases de 2 horas (6 h totales) los sábados de 10:00 a 20:00 hrs (bloques de 45 min + 15 min break), 6 meses de vigencia para regalo, materiales incluidos, dictado por profesoras de atelieres de alta costura de Santiago. Inscripción online: https://www.elenalacosturera.cl/cursos/inscripcion?curso=iniciacion&utm_source=whatsapp_bot&utm_medium=chat&utm_campaign=cursos_iniciacion. Enfócate 100% en este curso y prohíbe agendar citas de arreglos para cursos.`;
 
         const response = await fetch("https://api.deepseek.com/chat/completions", {
             method: "POST",

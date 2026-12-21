@@ -20,8 +20,8 @@ const COURSES = [
             'Sesión 2 (2 h · 45 min + break 15 min): Funciones y partes principales.',
             'Sesión 3 (2 h · 45 min + break 15 min): Primer proyecto — Estuche con cierre.',
         ],
-        includes: 'Materiales incluidos, Guía PDF del Atelier, uso de máquinas del taller y clases dictadas por profesoras profesionales de los más prestigiosos atelieres de alta costura de Santiago.',
-        requirement: 'No requiere conocimientos previos. Para quienes comienzan desde cero. Clases los días sábados (bloques entre 10:00 y 20:00 hrs).',
+        includes: 'Materiales incluidos, Guía PDF del Atelier, uso de máquinas del taller y clases dictadas por profesoras profesionales de los más prestigiosos atelieres de alta costura de Santiago. Vigencia de 6 meses para regalo.',
+        requirement: 'Desde 2° Medio en adelante (~15+ años). No requiere conocimientos previos. Clases los días sábados (bloques entre 10:00 y 20:00 hrs).',
     },
     {
         id: 'confeccion',
@@ -98,6 +98,10 @@ type Message = { role: 'user' | 'assistant'; content: string };
 function InscripcionContent() {
     const searchParams = useSearchParams();
     const defaultCourse = searchParams.get('curso') || '';
+    const prefillName = searchParams.get('nombre') || '';
+    const prefillEmail = searchParams.get('email') || '';
+    const prefillPhone = searchParams.get('telefono') || '';
+    const prefillModalidad = searchParams.get('modalidad') === '2' ? 2 : 1;
     const paymentStatus = searchParams.get('payment');
     const paidAmount = Number(searchParams.get('amount') || 0);
     const paidBuyOrder = searchParams.get('buy_order') || '';
@@ -107,7 +111,7 @@ function InscripcionContent() {
     const [leadId, setLeadId] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [acceptedTerms, setAcceptedTerms] = useState(false);
-    const [studentCount, setStudentCount] = useState<1 | 2>(1);
+    const [studentCount, setStudentCount] = useState<1 | 2>(prefillModalidad);
     const [secondStudentName, setSecondStudentName] = useState('');
 
     // Chat state
@@ -119,9 +123,9 @@ function InscripcionContent() {
     const chatEndRef = useRef<HTMLDivElement>(null);
 
     const [form, setForm] = useState({
-        full_name: '',
-        email: '',
-        phone: '',
+        full_name: prefillName,
+        email: prefillEmail,
+        phone: prefillPhone,
         course_id: defaultCourse,
         current_level: '',
         message: '',
