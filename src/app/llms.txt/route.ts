@@ -33,9 +33,10 @@ export async function GET() {
    - Bastas originales en jeans, cierres en parkas de pluma, entalles de cuero, abrigos y vestidos. Cotización rápida con foto por WhatsApp o evaluación presencial.
    - Ruta recomendada: /costuras o /costuras/catalogo-completo
 
-5. **Cursos y Talleres (Lista de Espera):**
-   - Las inscripciones actuales se encuentran cerradas; las personas interesadas pueden sumarse a la lista de espera prioritaria.
-   - Ruta recomendada: /cursos
+5. **Cursos y Talleres Presenciales (Vitacura):**
+   - **Iniciación a la Costura (Abierto):** 3 clases de 2 horas (6 horas totales) los días sábados entre 10:00 y 20:00 hrs, con materiales incluidos y profesoras de atelieres de alta costura de Santiago ($98.000 individual / $160.000 para 2 personas).
+   - **Asesoría Personalizada (Abierto · Nivel Avanzado):** $70.000/hora para estudiantes avanzados que ya saben coser.
+   - Ruta recomendada: /cursos o /cursos/inscripcion?curso=iniciacion
 
 ## Política y Proceso de Agendamiento
 - Para agendar evaluación presencial o costurera a domicilio, dirigirse a \`/agenda\` o escribir directamente vía WhatsApp (+56972812907).
