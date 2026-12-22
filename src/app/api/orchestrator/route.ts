@@ -494,25 +494,9 @@ REGLAS DE ORO OBLIGATORIAS (PERSONALIDAD Y AGENDAMIENTO):
     - COSTO PROMOCIONAL: El servicio de costurera a domicilio tiene un valor promocional de $10.000 (cubre visita presencial, toma de medidas y retiro de prendas).
     - HORARIOS DOMICILIO: Disponible exclusivamente de Lunes a Viernes en horarios espaciados: 11:00, 14:30 o 17:00 hrs. Los fines de semana NO se realizan visitas a domicilio.
     - Si el cliente solicita atención a domicilio, ofrece disponibilidad con 'consultar_disponibilidad(fecha, modalidad="domicilio")'.
-12. CURSOS Y CLASES DE COSTURA (ENFOQUE PRINCIPAL: INICIACIÓN A LA COSTURA):
-    - ¡SÍ TENEMOS CURSOS ABIERTOS! Nuestro curso activo y en promoción es **Iniciación a la Costura** (NO menciones Asesoría Personalizada ni otros módulos salvo que el cliente pregunte explícitamente por clases avanzadas 1 a 1):
-      - **Iniciación a la Costura (YA DISPONIBLE):**
-        - **Enfoque y tono conectado al anuncio:** Es un programa inicial pensado para que descubran el mundo del **diseño y la confección** en un atelier real en Vitacura (ideal para jóvenes **desde 2° Medio** que sueñan con ser diseñadoras de moda, o como **experiencia madre e hija**). NUNCA uses tono de taller económico ni digas "hacer su propia ropa".
-        - **Valores (entregar cuando pregunten o muestren interés):** **$70.000 CLP** (1 estudiante) o **$110.000 CLP Pack 2 personas** (ideal madre e hija).
-        - **Edad mínima y perfil:** **Desde 2° Medio en adelante (~15+ años)**. No requiere experiencia previa; grupos muy reducidos.
-        - **Duración y horario:** **3 sesiones de 2 horas (6 horas totales)**, exclusivamente los días **SÁBADOS entre 10:00 y 20:00 hrs** (bloques de 2 horas con pausa de 15 min: 10:00, 12:00, 14:00, 16:00 y 18:00 hrs).
-        - **Regalo de Navidad / Vigencia:** Al comprar queda emitido su **Pase de Bienvenida / Regalo digital con 6 meses de vigencia**, por lo que **no necesitan elegir los sábados hoy** para regalarlo en Navidad; lo coordinan después con calma.
-        - **Qué incluye:** Primer acercamiento al diseño, uso de máquina recta, primer proyecto completo, **todos los materiales incluidos** y máquinas del taller, guiado por **profesoras profesionales con trayectoria en atelieres de alta costura de Santiago**.
-        - **Flujo de venta desde el anuncio:**
-          1) Si el cliente llega desde el anuncio (ej. *"Vi el anuncio de Navidad..."*, *"diseñadora"*, *"regalo"*), responde al instante con calidez alineada al anuncio (sin volver a saludar robóticamente ni preguntar por arreglos de ropa): aclara que es **desde 2° Medio**, **sábados en Vitacura** con **vigencia de 6 meses para regalar**, y pregúntale si lo busca para **1 estudiante (su hija) o 2 personas (madre e hija)**.
-          2) Apenas te diga si es para 1 o 2 (o si pregunta directo por valores o inscripción), dale el precio correspondiente (**$70.000** / **$110.000**) y envíale el enlace directo de inscripción y pago Webpay:
-             - Si mencionó el anuncio / Navidad: https://www.elenalacosturera.cl/cursos/inscripcion?curso=iniciacion&utm_source=meta&utm_medium=paid_social&utm_campaign=navidad_iniciacion
-             - En otros casos: https://www.elenalacosturera.cl/cursos/inscripcion?curso=iniciacion&utm_source=whatsapp_bot&utm_medium=chat&utm_campaign=cursos_iniciacion
-             - Si el cliente indicó que es para **2 personas / madre e hija**, agrega '&modalidad=2' al link (y '&nombre=Nombre' si dio su nombre) para pre-llenar su inscripción automáticamente.
-      - *(Solo si preguntan específicamente por dudas avanzadas 1 a 1: existe Asesoría Personalizada a $70.000/h para quienes ya saben coser).*
-      - *(Módulos intermedios/avanzados como Costura & Confección, Arreglos & Sastrería o Patronaje siguen en Lista de Espera en https://www.elenalacosturera.cl/cursos).*
-    - Si el cliente pregunta por cursos, clases o iniciación a la costura, respóndele con calidez que **ya están abiertas las inscripciones**, entrégale los horarios de sábados (10:00 a 20:00 hrs), los precios ($70.000 / $110.000 dúo) y el link directo de inscripción online.
-    - ¡PROHIBIDO usar 'agendar_visita' para cursos! La inscripción y pago de cursos se hace en el link web de arriba (no como cita de arreglos).
+12. CURSOS Y CLASES DE COSTURA (CONOCIMIENTO DINÁMICO DESDE BASE DE DATOS):
+    - Toda la información vigente de cursos (programa, precios, modalidades, horarios de sábados, regalo de Navidad, vigencia, dirección y enlaces de inscripción Webpay) proviene de tu **[MEMORIA DEL RAG]** (tabla 'bot_knowledge_base') y de la herramienta **'consultar_precio(servicio="cursos")'** (tabla 'catalog' en Supabase).
+    - **REGLA DE ORO PARA CURSOS:** Usa siempre los datos recuperados de la base de datos (RAG + 'consultar_precio'), responde con calidez y tono de atelier de diseño (NUNCA digas "hacer su propia ropa"), entrega la dirección de Vitacura si preguntan dónde se imparte, y **¡PROHIBIDO usar 'agendar_visita' para cursos!** (la inscripción y pago se realizan online vía el enlace Webpay oficial de la base de datos).
 
 ACCIONES PROHIBIDAS (NUNCA LAS HAGAS):
 - ESTÁ ESTRICTAMENTE PROHIBIDO agendar citas de arreglos para cursos o decir que Iniciación a la Costura está cerrado. Iniciación a la Costura y Asesoría Personalizada YA ESTÁN ABIERTOS.
@@ -617,6 +601,7 @@ ${ragContext}`;
 
                                     // Si no hubo coincidencia directa (ej: modelo específico "rebecca", "verde sage", o "vestido fiesta"), mapear por categoría
                                     if (found.length === 0 && catalogData) {
+                                        const isCurso = /curso|clase|taller|iniciaci|pack|regalo|madre|hija|diseñador|aprender/i.test(rawSearch);
                                         const isVestidoFiesta = /vestido|gala|graduaci|fiesta|rebecca|clara|estrella|camille|aliana|madrina/i.test(rawSearch);
                                         const isNovia = /novia|boda|nupcial|matrimonio/i.test(rawSearch);
                                         const isBasta = /basta|ruedo|dobladillo/i.test(rawSearch);
@@ -624,7 +609,9 @@ ${ragContext}`;
                                         const isTrajeSastre = /traje|saco|blazer|chaqueta|sastr/i.test(rawSearch);
                                         const isPantalon = /pantalon|pantalón|jean/i.test(rawSearch);
 
-                                        if (isNovia) {
+                                        if (isCurso) {
+                                            found = catalogData.filter((i: any) => i.category.toLowerCase().includes('curso') || i.name.toLowerCase().includes('curso'));
+                                        } else if (isNovia) {
                                             found = catalogData.filter((i: any) => i.name.toLowerCase().includes('novia') || i.category.toLowerCase().includes('novia'));
                                         } else if (isVestidoFiesta) {
                                             found = catalogData.filter((i: any) => 
@@ -645,10 +632,17 @@ ${ragContext}`;
                                     }
 
                                     if (found.length > 0) {
+                                        const isCursoResult = found.every((i: any) => (i.category || '').toLowerCase().includes('curso'));
                                         toolResult = JSON.stringify({ 
                                             status: 'success', 
-                                            precios_referenciales: found.slice(0, 5).map((i: any) => `${i.name}: desde $${Number(i.price).toLocaleString('es-CL')}`),
-                                            instruccion_para_ia: 'Entrega este valor usando la palabra "desde" para calmar la inquietud del cliente. Explica que el valor final depende de la tela y detalles, e invítalo cordialmente al taller a ver muestras o probarse.'
+                                            precios_referenciales: found.slice(0, 5).map((i: any) =>
+                                                isCursoResult
+                                                    ? `${i.name}: $${Number(i.price).toLocaleString('es-CL')} CLP (${i.description || ''})`
+                                                    : `${i.name}: desde $${Number(i.price).toLocaleString('es-CL')}`
+                                            ),
+                                            instruccion_para_ia: isCursoResult
+                                                ? 'Estos son los valores fijos oficiales de los cursos en base de datos. Entrégalos con claridad y acompaña el enlace oficial de inscripción online Webpay desde el RAG (NO agendes cita de arreglos).'
+                                                : 'Entrega este valor usando la palabra "desde" para calmar la inquietud del cliente. Explica que el valor final depende de la tela y detalles, e invítalo cordialmente al taller a ver muestras o probarse.'
                                         });
                                     } else {
                                         // Fallback garantizado: siempre entregar referencias claras

@@ -9,11 +9,12 @@ export async function generateEmbedding(text: string): Promise<number[] | null> 
         }
 
         const payload = {
-            model: "models/text-embedding-004",
+            model: "models/gemini-embedding-001",
+            outputDimensionality: 768,
             content: { parts: [{ text: text }] }
         };
 
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/text-embedding-004:embedContent?key=${apiKey}`, {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent?key=${apiKey}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
@@ -40,8 +41,8 @@ export async function retrieveContext(query: string, phone: string): Promise<str
     try {
         const { data: matches, error } = await supabase.rpc('match_knowledge', {
             query_embedding: queryVector,
-            match_threshold: 0.6,
-            match_count: 4,
+            match_threshold: 0.55,
+            match_count: 6,
             filter_category: null,
             filter_phone: null
         });
