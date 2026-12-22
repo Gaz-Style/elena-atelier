@@ -128,6 +128,16 @@ export async function POST(req: Request) {
                         content = `[Formato de archivo o mensaje no soportado: ${message.type}]`;
                     }
 
+                    // Capturar contexto de anuncio Meta (Click-to-WhatsApp referral) para que el bot sepa de qué anuncio viene
+                    if (message.referral) {
+                        const refHeadline = message.referral.headline || '';
+                        const refBody = message.referral.body || '';
+                        const refInfo = [refHeadline, refBody].filter(Boolean).join(' — ').slice(0, 220);
+                        if (refInfo) {
+                            content = `[LLEGÓ DESDE ANUNCIO META: ${refInfo}]\n${content}`;
+                        }
+                    }
+
                     // 3. Save user message to database
                     const { error: msgError } = await supabase
                         .from('crm_whatsapp_messages')
