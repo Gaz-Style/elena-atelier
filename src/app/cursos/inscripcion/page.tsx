@@ -110,9 +110,7 @@ function InscripcionContent() {
     const [step, setStep] = useState(1);
     const [leadId, setLeadId] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
-    const [acceptedTerms, setAcceptedTerms] = useState(false);
     const [studentCount, setStudentCount] = useState<1 | 2>(prefillModalidad);
-    const [secondStudentName, setSecondStudentName] = useState('');
 
     // Chat state
     const [showChat, setShowChat] = useState(false);
@@ -126,8 +124,8 @@ function InscripcionContent() {
         full_name: prefillName,
         email: prefillEmail,
         phone: prefillPhone,
-        course_id: defaultCourse,
-        current_level: '',
+        course_id: defaultCourse || 'iniciacion',
+        current_level: 'none',
         message: '',
     });
 
@@ -146,12 +144,12 @@ function InscripcionContent() {
     // Step 1 submit: save lead → go directly to payment (step 2)
     const handleFormSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!form.full_name || !form.email || !form.phone || !form.course_id || !form.current_level) return;
+        if (!form.full_name || !form.email || !form.phone || !form.course_id) return;
         setSubmitting(true);
 
         try {
             const extraStudentInfo = form.course_id === 'iniciacion'
-                ? `[Modalidad: ${studentCount === 2 ? `2 Estudiantes ($110.000) · 2da participante: ${secondStudentName || 'Por confirmar'}` : '1 Estudiante ($70.000)'}]`
+                ? `[Modalidad: ${studentCount === 2 ? '2 Estudiantes ($110.000)' : '1 Estudiante ($70.000)'}]`
                 : '';
             const mergedMessage = [extraStudentInfo, form.message].filter(Boolean).join(' ');
             const res = await fetch('/api/cursos/lead', {
@@ -264,35 +262,18 @@ function InscripcionContent() {
     };
 
     return (
-        <div className="min-h-screen bg-brand-charcoal text-white font-sans">
-            {/* Header */}
-            <header className="border-b border-white/10 px-6 h-16 flex items-center justify-between sticky top-0 bg-brand-charcoal/95 backdrop-blur-sm z-10">
-                <Link href="/cursos" className="flex items-center gap-2 text-[10px] uppercase tracking-widest font-bold text-white/50 hover:text-brand-sand transition-colors">
-                    <ArrowLeft className="w-3.5 h-3.5" /> Volver a Cursos
-                </Link>
-                <div className="flex flex-col items-stretch w-max">
-                    <div className="flex justify-between font-serif text-lg font-black uppercase text-white leading-none tracking-widest">
-                        <span>E</span><span>L</span><span>E</span><span>N</span><span>A</span>
-                    </div>
-                    <div className="font-sans text-[0.5rem] font-bold uppercase text-brand-sand/60 mt-0.5 text-center tracking-[0.35em]">
-                        La Costurera
+        <div className="min-h-screen bg-brand-charcoal text-white font-sans pt-24 pb-16">
+            <main className="max-w-xl mx-auto px-6">
+                <div className="flex items-center justify-between mb-8">
+                    <Link href="/cursos" className="flex items-center gap-2 text-[10px] uppercase tracking-widest font-bold text-white/50 hover:text-brand-sand transition-colors">
+                        <ArrowLeft className="w-3.5 h-3.5" /> Volver a Cursos
+                    </Link>
+                    <div className="flex items-center gap-2 text-[10px] uppercase tracking-widest text-white/40 font-bold">
+                        <span className={step === 1 ? 'text-brand-sand' : ''}>1. Datos</span>
+                        <span>·</span>
+                        <span className={step === 2 ? 'text-brand-sand' : ''}>2. Pago</span>
                     </div>
                 </div>
-                {/* Steps indicator */}
-                <div className="flex items-center gap-2">
-                    {[1, 2].map(n => (
-                        <div key={n} className={`flex items-center justify-center w-7 h-7 rounded-full text-[10px] font-bold border transition-all ${
-                            step > n ? 'bg-brand-sand text-brand-charcoal border-brand-sand' 
-                            : step === n ? 'bg-brand-sand/20 text-brand-sand border-brand-sand/50' 
-                            : 'bg-white/5 text-white/30 border-white/10'
-                        }`}>
-                            {step > n ? <CheckCircle2 className="w-4 h-4" /> : n}
-                        </div>
-                    ))}
-                </div>
-            </header>
-
-            <main className="max-w-2xl mx-auto px-6 py-12">
 
                 {/* ═══════════════════════════════════════════ */}
                 {/* PAYMENT APPROVED SCREEN                    */}
@@ -448,8 +429,9 @@ function InscripcionContent() {
                                 />
                             </div>
 
+                            {!defaultCourse && (
                             <div className="space-y-2">
-                                <label className="text-[10px] uppercase tracking-widest font-bold text-white/50">Curso de Interés *</label>
+                                <label className="text-[10px] uppercase tracking-widest font-bold text-white/50">Curso *</label>
                                 <div className="relative">
                                     <select
                                         required
@@ -457,7 +439,6 @@ function InscripcionContent() {
                                         onChange={e => setForm(f => ({ ...f, course_id: e.target.value }))}
                                         className="w-full bg-white/5 border border-white/10 focus:border-brand-sand rounded-sm px-4 py-3 pr-10 text-sm text-white outline-none transition-colors appearance-none cursor-pointer"
                                     >
-                                        <option value="" className="bg-brand-charcoal text-white/40">-- Selecciona un curso --</option>
                                         {COURSES.map(c => (
                                             <option key={c.id} value={c.id} className="bg-brand-charcoal text-white">
                                                 {c.name} — {formatCLP(c.price)}{!c.available ? ' (Próximamente · Lista de espera)' : ''}
@@ -471,11 +452,12 @@ function InscripcionContent() {
                                     </div>
                                 </div>
                             </div>
+                            )}
 
                             {form.course_id === 'iniciacion' && (
                                 <div className="space-y-3 border border-brand-sand/20 bg-brand-sand/5 rounded-sm p-4">
                                     <label className="text-[10px] uppercase tracking-widest font-bold text-brand-sand block">
-                                        Modalidad de Inscripción *
+                                        Elige tu Modalidad *
                                     </label>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                         <button
@@ -499,67 +481,18 @@ function InscripcionContent() {
                                                     : 'border-white/10 bg-white/5 text-white/60 hover:border-white/30'
                                             }`}
                                         >
-                                            <span className="text-xs font-bold block">2 Estudiantes · Dúo / Madre e Hija</span>
+                                            <span className="text-xs font-bold block">2 Estudiantes · Madre e Hija</span>
                                             <span className="font-serif text-lg text-brand-sand font-bold">{formatCLP(110000)}</span>
                                             <span className="block text-[10px] text-emerald-400 font-semibold">Ahorras $30.000 ($55.000 c/u)</span>
                                         </button>
                                     </div>
-                                    {studentCount === 2 && (
-                                        <div className="pt-2 space-y-1.5">
-                                            <label className="text-[10px] uppercase tracking-widest font-bold text-white/60 block">
-                                                Nombre de la 2ª participante (ej. hija o acompañante)
-                                            </label>
-                                            <input
-                                                type="text"
-                                                value={secondStudentName}
-                                                onChange={e => setSecondStudentName(e.target.value)}
-                                                placeholder="Ej: Sofía González"
-                                                className="w-full bg-white/5 border border-white/15 focus:border-brand-sand rounded-sm px-4 py-2.5 text-sm text-white placeholder-white/25 outline-none transition-colors"
-                                            />
-                                        </div>
-                                    )}
                                 </div>
                             )}
 
-                            <div className="space-y-2">
-                                <label className="text-[10px] uppercase tracking-widest font-bold text-white/50">Tu Nivel de Costura Actual *</label>
-                                <div className="relative">
-                                    <select
-                                        required
-                                        value={form.current_level}
-                                        onChange={e => setForm(f => ({ ...f, current_level: e.target.value }))}
-                                        className="w-full bg-white/5 border border-white/10 focus:border-brand-sand rounded-sm px-4 py-3 pr-10 text-sm text-white outline-none transition-colors appearance-none cursor-pointer"
-                                    >
-                                        <option value="" className="bg-brand-charcoal text-white/40">-- Selecciona tu nivel --</option>
-                                        {LEVELS.map(l => (
-                                            <option key={l.value} value={l.value} className="bg-brand-charcoal text-white">
-                                                {l.label}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-4 text-white/50">
-                                        <svg className="fill-current h-4 w-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
-                                            <path d="M9.293 12.95l.707.707L15.657 8l-1.414-1.414L10 10.828 5.757 6.586 4.343 8z"/>
-                                        </svg>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="space-y-2">
-                                <label className="text-[10px] uppercase tracking-widest font-bold text-white/50">¿Alguna pregunta o comentario? (opcional)</label>
-                                <textarea
-                                    value={form.message}
-                                    onChange={e => setForm(f => ({ ...f, message: e.target.value }))}
-                                    placeholder="Ej: ¿Puedo ir con mi propia máquina? ¿Hay estacionamiento en el edificio?"
-                                    rows={3}
-                                    className="w-full bg-white/5 border border-white/10 focus:border-brand-sand rounded-sm px-4 py-3 text-sm text-white placeholder-white/20 outline-none transition-colors resize-none"
-                                />
-                            </div>
-
-                             <div className="pt-4">
+                             <div className="pt-2">
                                 <button
                                     type="submit"
-                                    disabled={submitting || !form.full_name || !form.email || !form.phone || !form.course_id || !form.current_level}
+                                    disabled={submitting || !form.full_name || !form.email || !form.phone || !form.course_id}
                                     className="w-full py-4.5 bg-brand-sand text-brand-charcoal font-black text-xs uppercase tracking-widest rounded-sm hover:bg-white hover:scale-[1.01] active:scale-[0.99] transition-all flex items-center justify-center gap-3 shadow-lg shadow-brand-sand/10 hover:shadow-white/10 disabled:opacity-40 disabled:scale-100 disabled:cursor-not-allowed cursor-pointer border border-brand-sand hover:border-white"
                                     style={{ height: '56px' }}
                                 >
@@ -567,7 +500,9 @@ function InscripcionContent() {
                                         <Loader2 className="w-5 h-5 animate-spin" />
                                     ) : (
                                         <>
-                                            {selectedCourse && !selectedCourse.available ? 'Unirme a Lista de Espera' : 'Continuar al Pago'}
+                                            {selectedCourse && !selectedCourse.available
+                                                ? 'Unirme a Lista de Espera'
+                                                : `Ir a Pagar · ${formatCLP(finalPrice)}`}
                                             <ArrowRight className="w-4 h-4 shrink-0" />
                                         </>
                                     )}
@@ -625,22 +560,10 @@ function InscripcionContent() {
                             </div>
 
                             {/* Pass Details */}
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
-                                <div className="space-y-1">
-                                    <span className="text-[9px] uppercase tracking-widest text-white/40 block">Titular del Pase</span>
-                                    <p className="font-medium text-white">{form.full_name}</p>
-                                    {selectedCourse?.id === 'iniciacion' && studentCount === 2 && (
-                                        <p className="text-xs text-brand-sand">2ª Participante: {secondStudentName || 'Acompañante'}</p>
-                                    )}
-                                    <p className="text-xs text-white/50">{form.email}</p>
-                                    <p className="text-xs text-white/50">{form.phone}</p>
-                                </div>
-                                <div className="space-y-1">
-                                    <span className="text-[9px] uppercase tracking-widest text-white/40 block">Nivel Asignado</span>
-                                    <p className="font-medium text-white">
-                                        {LEVELS.find(l => l.value === form.current_level)?.label}
-                                    </p>
-                                </div>
+                            <div className="text-sm space-y-1">
+                                <span className="text-[9px] uppercase tracking-widest text-white/40 block">Titular del Pase</span>
+                                <p className="font-medium text-white">{form.full_name}</p>
+                                <p className="text-xs text-white/50">{form.email} · {form.phone}</p>
                             </div>
 
                             {/* Payment breakdown */}
@@ -676,48 +599,13 @@ function InscripcionContent() {
                         <div className="space-y-4 pt-2">
                             {selectedCourse?.available ? (
                                 <>
-                                    <div className="border border-white/10 bg-white/5 rounded-sm p-4 space-y-2.5 text-xs text-white/70">
-                                        <p className="text-[10px] uppercase tracking-widest font-bold text-brand-sand">
-                                            Condiciones de Reserva y Asistencia
-                                        </p>
-                                        <ul className="space-y-1.5 list-disc pl-4 text-[11px] leading-relaxed text-white/60">
-                                            <li>
-                                                <strong className="text-white/80">Máquinas:</strong> Puedes usar las máquinas del atelier o traer la tuya.
-                                                {selectedCourse.id === 'asesoria' && ' En Asesoría Personalizada debes traer tu propio proyecto y telas.'}
-                                            </li>
-                                            <li>
-                                                <strong className="text-white/80">Inasistencias y reprogramación:</strong> Aviso mínimo con 24 horas de anticipación (máximo 1 reprogramación sujeta a cupo). Sin aviso previo la sesión no es recuperable ni reembolsable.
-                                            </li>
-                                            <li>
-                                                <strong className="text-white/80">Atrasos:</strong> Con 30 minutos o más de atraso, la clase se considera realizada y no es recuperable.
-                                            </li>
-                                            <li>
-                                                <strong className="text-white/80">Devoluciones y vigencia:</strong> Una vez confirmado el pago o iniciado el curso no se realizan devoluciones. Vigencia de 6 meses para reservas abiertas o regalo.
-                                            </li>
-                                        </ul>
-                                        <label className="flex items-start gap-2.5 pt-2 border-t border-white/10 cursor-pointer select-none">
-                                            <input
-                                                type="checkbox"
-                                                checked={acceptedTerms}
-                                                onChange={(e) => setAcceptedTerms(e.target.checked)}
-                                                className="mt-0.5 accent-brand-sand cursor-pointer"
-                                            />
-                                            <span className="text-[11px] text-white/80">
-                                                Leí y acepto las condiciones de asistencia, reprogramación y reserva.
-                                            </span>
-                                        </label>
-                                    </div>
-
-                                    {acceptedTerms ? (
-                                        <PaymentClient
-                                            orderId={`CUR_${(leadId || 'CURSO').replace(/[^a-zA-Z0-9]/g, '').slice(0, 12)}`}
-                                            total={finalPrice}
-                                        />
-                                    ) : (
-                                        <div className="border border-white/10 bg-white/5 rounded-sm p-6 text-center text-xs text-white/50">
-                                            Marca la casilla de condiciones arriba para habilitar los medios de pago (Webpay, MercadoPago y Transferencia).
-                                        </div>
-                                    )}
+                                    <PaymentClient
+                                        orderId={`CUR_${(leadId || 'CURSO').replace(/[^a-zA-Z0-9]/g, '').slice(0, 12)}`}
+                                        total={finalPrice}
+                                    />
+                                    <p className="text-[11px] leading-relaxed text-white/45 text-center px-2">
+                                        Al confirmar tu pago aceptas nuestras condiciones: vigencia de 6 meses para regalo o reserva abierta, reprogramación con 24 h de aviso y sin devoluciones una vez confirmado el cupo.
+                                    </p>
                                 </>
                             ) : (
                                 <Link
