@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { sendCourseProposalEmail } from '@/lib/email';
+import { sendCourseProposalEmail, sendAdminReminderEmail } from '@/lib/email';
 import { formatWhatsAppText } from '@/lib/ai/deepseek';
 import { FollowUpPayload } from '@/lib/followups';
 
@@ -74,17 +74,124 @@ export async function GET(request: Request) {
     const isBusinessHours = chileHour >= 9 && chileHour <= 20;
 
     try {
-        const { data: scheduledTasks, error } = await supabase
+        const waToken = process.env.WHATSAPP_API_TOKEN;
+        const waPhoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+
+        // 0. Cargar todas las tareas programadas (agent_role = 'marketing_seo', status = 'pending')
+        const { data: allScheduled, error } = await supabase
             .from('ai_agent_tasks')
             .select('id, payload, created_at')
-            .eq('agent_role', 'crm_followup')
-            .eq('status', 'scheduled')
+            .eq('agent_role', 'marketing_seo')
+            .eq('status', 'pending')
             .order('created_at', { ascending: true })
-            .limit(100);
+            .limit(150);
 
         if (error) throw error;
-        if (!scheduledTasks || scheduledTasks.length === 0) {
-            return NextResponse.json({ success: true, checked: 0, sent: 0, cancelled: 0 });
+
+        const adminTasks = (allScheduled || []).filter((t: any) => t.payload?.kind === 'admin_reminder');
+        const scheduledTasks = (allScheduled || []).filter((t: any) => t.payload?.kind === 'crm_followup');
+
+        // 0.1 Procesar recordatorios administrativos programados (ej. pagos críticos, facturas Vercel)
+        let adminSentCount = 0;
+
+        const dueAdminTasks = adminTasks.filter((t: any) => {
+            const sched = t.payload?.scheduled_for;
+            return sched && new Date(sched).getTime() <= now.getTime();
+        });
+
+        for (const aTask of dueAdminTasks) {
+            const ap = aTask.payload || {};
+            const results: string[] = [];
+
+            // A) Envío por Correo
+            if (ap.email) {
+                const mailRes = await sendAdminReminderEmail({
+                    to: ap.email,
+                    recipientName: ap.recipient_name || 'Mario Cruz',
+                    subject: ap.email_subject || 'Recordatorio Importante - Elena Atelier',
+                    title: ap.title || 'Recordatorio de Pago Pendiente',
+                    bodyLines: Array.isArray(ap.email_body_lines) ? ap.email_body_lines : [ap.whatsapp_text || 'Tienes un recordatorio pendiente.'],
+                    ctaLabel: ap.cta_label,
+                    ctaUrl: ap.cta_url,
+                    badgeText: ap.badge_text || 'ALERTA DE FACTURACIÓN',
+                });
+                results.push(mailRes?.success ? 'email_ok' : `email_err:${String(mailRes?.error || '').slice(0, 60)}`);
+            }
+
+            // B) Envío por WhatsApp (Plantilla aprobada para garantizar entrega fuera de 24h + texto enriquecido si hay ventana abierta)
+            if (ap.phone_number && waToken && waPhoneId) {
+                const digits = String(ap.phone_number).replace(/\D/g, '');
+                const toPhone = digits.startsWith('56') ? digits : digits.length === 9 ? `56${digits}` : `569${digits}`;
+
+                // B1. Plantilla Meta aprobada (alerta_pago_recibido) — entrega garantizada 24/7
+                let tplOk = false;
+                if (Array.isArray(ap.wa_template_params) && ap.wa_template_params.length === 5) {
+                    for (const lang of ['en', 'es_CL', 'es']) {
+                        const tplRes = await fetch(`https://graph.facebook.com/v21.0/${waPhoneId}/messages`, {
+                            method: 'POST',
+                            headers: { Authorization: `Bearer ${waToken}`, 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                messaging_product: 'whatsapp',
+                                to: toPhone,
+                                type: 'template',
+                                template: {
+                                    name: ap.wa_template_name || 'alerta_pago_recibido',
+                                    language: { code: lang },
+                                    components: [{
+                                        type: 'body',
+                                        parameters: ap.wa_template_params.map((t: string) => ({ type: 'text', text: String(t) })),
+                                    }],
+                                },
+                            }),
+                        });
+                        const tplData = await tplRes.json().catch(() => ({}));
+                        if (tplRes.ok) {
+                            tplOk = true;
+                            results.push(`wa_tpl_ok(${lang})`);
+                            break;
+                        }
+                        if (tplData?.error?.code === 132001 || tplData?.error?.error_subcode === 2494011) continue;
+                        results.push(`wa_tpl_err:${tplData?.error?.code || tplRes.status}`);
+                        break;
+                    }
+                }
+
+                // B2. Mensaje de texto directo con el detalle completo y link clickeable
+                if (ap.whatsapp_text) {
+                    const txtRes = await fetch(`https://graph.facebook.com/v21.0/${waPhoneId}/messages`, {
+                        method: 'POST',
+                        headers: { Authorization: `Bearer ${waToken}`, 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            messaging_product: 'whatsapp',
+                            to: toPhone,
+                            type: 'text',
+                            text: { preview_url: true, body: formatWhatsAppText(ap.whatsapp_text) },
+                        }),
+                    });
+                    if (txtRes.ok) {
+                        results.push('wa_text_ok');
+                    } else if (!tplOk) {
+                        const txtErr = await txtRes.text();
+                        results.push(`wa_text_err:${txtRes.status}:${txtErr.slice(0, 60)}`);
+                    }
+                }
+            }
+
+            const anySuccess = results.some((r) => r.includes('_ok'));
+            await supabase
+                .from('ai_agent_tasks')
+                .update({
+                    status: anySuccess ? 'completed' : 'failed',
+                    result: { outcome: anySuccess ? 'sent' : 'failed', channels: results },
+                    error_log: results.join(' | ').slice(0, 300),
+                    processed_at: now.toISOString(),
+                })
+                .eq('id', aTask.id);
+            if (anySuccess) adminSentCount++;
+        }
+
+        if (scheduledTasks.length === 0) {
+            return NextResponse.json({ success: true, checked: 0, sent: 0, cancelled: 0, admin_sent: adminSentCount });
         }
 
         const dueTasks = scheduledTasks
@@ -97,9 +204,6 @@ export async function GET(request: Request) {
         let sentCount = 0;
         let cancelledCount = 0;
         let deferredCount = 0;
-
-        const waToken = process.env.WHATSAPP_API_TOKEN;
-        const waPhoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
 
         for (const task of dueTasks) {
             const p = task.payload as FollowUpPayload;
@@ -120,7 +224,7 @@ export async function GET(request: Request) {
                 if (leadRow?.status === 'pagado' || leadRow?.status === 'opt_out') {
                     await supabase
                         .from('ai_agent_tasks')
-                        .update({ status: 'cancelled', error_log: `skip_lead_${leadRow.status}`, processed_at: now.toISOString() })
+                        .update({ status: 'completed', result: { outcome: 'cancelled', reason: `skip_lead_${leadRow.status}` }, error_log: `skip_lead_${leadRow.status}`, processed_at: now.toISOString() })
                         .eq('id', task.id);
                     cancelledCount++;
                     continue;
@@ -138,7 +242,7 @@ export async function GET(request: Request) {
                 if (chatRow?.session_status === 'human_handoff') {
                     await supabase
                         .from('ai_agent_tasks')
-                        .update({ status: 'cancelled', error_log: 'skip_human_handoff', processed_at: now.toISOString() })
+                        .update({ status: 'completed', result: { outcome: 'cancelled', reason: 'skip_human_handoff' }, error_log: 'skip_human_handoff', processed_at: now.toISOString() })
                         .eq('id', task.id);
                     cancelledCount++;
                     continue;
@@ -151,7 +255,7 @@ export async function GET(request: Request) {
                 ) {
                     await supabase
                         .from('ai_agent_tasks')
-                        .update({ status: 'cancelled', error_log: 'skip_customer_replied', processed_at: now.toISOString() })
+                        .update({ status: 'completed', result: { outcome: 'cancelled', reason: 'skip_customer_replied' }, error_log: 'skip_customer_replied', processed_at: now.toISOString() })
                         .eq('id', task.id);
                     cancelledCount++;
                     continue;
@@ -172,7 +276,7 @@ export async function GET(request: Request) {
                     if (recentCita && recentCita.length > 0) {
                         await supabase
                             .from('ai_agent_tasks')
-                            .update({ status: 'cancelled', error_log: 'skip_already_booked', processed_at: now.toISOString() })
+                            .update({ status: 'completed', result: { outcome: 'cancelled', reason: 'skip_already_booked' }, error_log: 'skip_already_booked', processed_at: now.toISOString() })
                             .eq('id', task.id);
                         cancelledCount++;
                         continue;
@@ -188,7 +292,7 @@ export async function GET(request: Request) {
                 if (hoursSinceInteraction >= 23.5) {
                     await supabase
                         .from('ai_agent_tasks')
-                        .update({ status: 'cancelled', error_log: 'skip_meta_24h_window_expired', processed_at: now.toISOString() })
+                        .update({ status: 'completed', result: { outcome: 'cancelled', reason: 'skip_meta_24h_window_expired' }, error_log: 'skip_meta_24h_window_expired', processed_at: now.toISOString() })
                         .eq('id', task.id);
                     cancelledCount++;
                     continue;
@@ -290,6 +394,7 @@ export async function GET(request: Request) {
             sent: sentCount,
             cancelled: cancelledCount,
             deferred: deferredCount,
+            admin_sent: adminSentCount,
         });
     } catch (err: any) {
         console.error('[Cron FollowUps] Error:', err);

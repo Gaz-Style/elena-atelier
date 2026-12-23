@@ -18,10 +18,11 @@ export async function GET(request: Request) {
     const timeoutDate = new Date();
     timeoutDate.setMinutes(timeoutDate.getMinutes() - 3);
 
-    // Fetch tareas colgadas
+    // Fetch tareas colgadas (solo del closer de WhatsApp, nunca seguimientos programados)
     const { data: stuckTasks, error: fetchError } = await supabase
         .from('ai_agent_tasks')
         .select('id, payload')
+        .eq('agent_role', 'whatsapp_closer')
         .in('status', ['pending', 'processing'])
         .lt('created_at', timeoutDate.toISOString());
 

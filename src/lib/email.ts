@@ -665,5 +665,94 @@ export const sendCourseProposalEmail = async (params: {
   }
 };
 
+/**
+ * Envía recordatorio administrativo / facturación (ej. pago Vercel Pro)
+ */
+export const sendAdminReminderEmail = async (params: {
+  to: string;
+  recipientName: string;
+  subject: string;
+  title: string;
+  bodyLines: string[];
+  ctaLabel?: string;
+  ctaUrl?: string;
+  badgeText?: string;
+}) => {
+  const {
+    to,
+    recipientName,
+    subject,
+    title,
+    bodyLines,
+    ctaLabel,
+    ctaUrl,
+    badgeText = 'RECORDATORIO ADMINISTRATIVO',
+  } = params;
+
+  const paragraphsHtml = bodyLines
+    .map(
+      (line) =>
+        `<p style="margin:0 0 12px;font-size:15px;line-height:1.65;color:#1f2937;">${line}</p>`
+    )
+    .join('');
+
+  const ctaHtml =
+    ctaLabel && ctaUrl
+      ? `<tr>
+          <td align="center" style="padding:10px 32px 26px;">
+            <a href="${ctaUrl}" style="display:inline-block;padding:14px 28px;background-color:#dc2626;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;letter-spacing:1px;text-transform:uppercase;border-radius:8px;">
+              ${ctaLabel}
+            </a>
+          </td>
+        </tr>`
+      : '';
+
+  const html = `<!DOCTYPE html>
+<html lang="es">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+<body style="margin:0;padding:0;background-color:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" border="0" style="padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table width="600" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;width:100%;background-color:#ffffff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;">
+          <tr>
+            <td style="padding:24px 32px;background-color:#111827;color:#ffffff;">
+              <div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#fbbf24;font-weight:700;">${badgeText}</div>
+              <h1 style="margin:8px 0 0;font-size:22px;line-height:1.3;color:#ffffff;font-weight:700;">${title}</h1>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px 32px 14px;">
+              <p style="margin:0 0 16px;font-size:15px;color:#111827;">Hola <strong>${recipientName}</strong>,</p>
+              ${paragraphsHtml}
+            </td>
+          </tr>
+          ${ctaHtml}
+          <tr>
+            <td style="padding:16px 32px;border-top:1px solid #e5e7eb;background-color:#f9fafb;font-size:12px;color:#6b7280;">
+              Recordatorio automático del sistema · Elena La Costurera (elenalacosturera.cl)
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  try {
+    const info = await transporter.sendMail({
+      from: `"Alertas Elena Atelier" <${fromAddress}>`,
+      to,
+      subject,
+      html,
+    });
+    return { success: true, messageId: info.messageId };
+  } catch (error) {
+    console.error('Error sending admin reminder email:', error);
+    return { success: false, error };
+  }
+};
+
 
 
