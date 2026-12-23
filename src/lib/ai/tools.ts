@@ -474,8 +474,8 @@ export async function executeAtelierTool(name: string, args: any, extraData?: an
                 enlace_personalizado_1_clic: meta.openForPayment ? checkoutUrl : null,
                 instruccion: meta.openForPayment
                     ? (emailSent
-                        ? 'Lead guardado y correo de resumen enviado con éxito. Confirma con elegancia usando su nombre, avísale que le llegó el resumen a su correo y entrégale el enlace_personalizado_1_clic para completar el pago Webpay directo sin volver a llenar formularios.'
-                        : 'Lead guardado con éxito. Entrega el enlace_personalizado_1_clic y, si aún falta su correo, ofrécele enviárselo por email para tener el Pase de Regalo y programa a mano.')
+                        ? 'Lead guardado y correo de resumen enviado con éxito. Confirma de forma cálida y natural usando su nombre, avísale que ya le llegó el detalle a su correo y entrégale el enlace_personalizado_1_clic para cuando quiera completar el pago por Webpay.'
+                        : 'Lead guardado con éxito. Entrega el enlace_personalizado_1_clic de forma sencilla y cercana; si aún falta su correo, ofrécele enviárselo por email para que tenga el detalle del curso a mano (sin mencionar "Pase de Regalo digital").')
                     : 'Lead registrado exitosamente en la Lista de Espera Prioritaria. Confirma que le avisaremos apenas abramos cupos para ese programa y sugiere Iniciación a la Costura si desea comenzar ya.',
             });
         }

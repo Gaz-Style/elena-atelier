@@ -531,16 +531,16 @@ export const sendCourseProposalEmail = async (params: {
   let badgeLabel = 'Reserva de Interés · Atelier Vitacura';
   let headlineHtml = `Tu programa de <span style="font-style:italic;color:#f5e1a4;">${courseName}</span>`;
   let introText = isGift
-    ? 'Tal como conversamos por WhatsApp, te enviamos el resumen completo del programa y tu enlace directo listo para completar la inscripción y recibir al instante el Pase de Regalo digital (con 6 meses de vigencia).'
-    : 'Tal como conversamos por WhatsApp, te enviamos el detalle completo de tu experiencia en nuestro atelier de Vitacura junto con tu enlace personalizado para asegurar tu cupo en 1 clic.';
+    ? 'Tal como conversamos por WhatsApp, te enviamos el resumen completo del curso y el enlace directo para realizar la inscripción cuando quieras. Recuerda que el cupo queda reservado con 6 meses de vigencia, así que no necesitas definir los sábados hoy.'
+    : 'Tal como conversamos por WhatsApp, te enviamos el detalle completo del curso en nuestro atelier de Vitacura junto con el enlace para completar tu inscripción cuando gustes.';
   let subject = `✨ ${firstName}, aquí está el programa y tu enlace de inscripción · ${courseName}`;
 
   if (followUpStep === 3) {
     badgeLabel = 'Cupos Reducidos · Sábados en Vitacura';
     headlineHtml = `¿Aún te gustaría asegurar tu lugar, <span style="font-style:italic;color:#f5e1a4;">${firstName}</span>?`;
     introText = isGift
-      ? 'Pasábamos a recordarte que tu enlace personalizado sigue activo. Recuerda que no necesitas elegir los sábados hoy: el Pase de Regalo digital llega al instante y tiene 6 meses de vigencia.'
-      : 'Pasábamos a contarte que tu enlace personalizado sigue listo. Nuestros grupos son muy reducidos para acompañar a cada alumna paso a paso — y puedes coordinar tus bloques de sábado con 6 meses de flexibilidad.';
+      ? 'Pasábamos a recordarte que el enlace de inscripción sigue activo. Recuerda que no necesitas elegir los sábados hoy: al inscribirte te llega la confirmación al correo y tiene 6 meses de vigencia para coordinar con calma.'
+      : 'Pasábamos a contarte que tu enlace de inscripción sigue listo. Nuestros grupos son muy reducidos para acompañar a cada alumna paso a paso, y puedes coordinar tus bloques de sábado con 6 meses de flexibilidad.';
     subject = `✨ ${firstName}, tu enlace de inscripción sigue activo · Elena Atelier`;
   } else if (followUpStep === 4) {
     badgeLabel = isSummerSeason ? 'Temporada Verano 2027 · Vitacura' : 'Experiencia de Atelier · Vitacura';
@@ -609,7 +609,7 @@ export const sendCourseProposalEmail = async (params: {
                       </tr>
                       <tr>
                         <td style="padding:6px 0;color:rgba(245,242,235,0.5);">Incluye</td>
-                        <td align="right" style="padding:6px 0;color:#ffffff;">Materiales, máquinas y Pase Digital (6 meses)</td>
+                        <td align="right" style="padding:6px 0;color:#ffffff;">Materiales, máquinas y 6 meses de vigencia</td>
                       </tr>
                       <tr>
                         <td style="padding:6px 0;color:rgba(245,242,235,0.5);">Dirección</td>

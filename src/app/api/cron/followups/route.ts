@@ -32,23 +32,23 @@ function buildWhatsAppFollowUpMessage(p: FollowUpPayload): string {
         if (p.step === 1) {
             if (p.checkout_url && p.email) {
                 return formatWhatsAppText(
-                    `${greeting} ✨ Pasábamos a saber si pudiste revisar el resumen y tu enlace de inscripción para *${p.course_name || 'Iniciación a la Costura'}*.\n\nSi te quedó alguna duda sobre los bloques de los sábados${p.is_gift ? ' o el Pase de Regalo digital' : ''}, cuéntanos y te ayudamos ahora mismo.`
+                    `${greeting}, ¿cómo estás? Pasábamos a saber si pudiste revisar el detalle y el enlace de inscripción para *${p.course_name || 'Iniciación a la Costura'}*.\n\nSi te quedó alguna duda sobre los horarios de los sábados${p.is_gift ? ' o cómo funciona para regalar' : ''}, escríbenos por aquí y te ayudamos.`
                 );
             }
             return formatWhatsAppText(
-                `${greeting} ✨ Quedamos atentas por si te gustaría asegurar tu cupo en *${p.course_name || 'Iniciación a la Costura'}* (Individual *$70.000* o Pack 2 personas *$110.000*, ahorro de $30.000).\n\nSi nos compartes tu *nombre y correo*, te enviamos la ficha del programa y tu enlace de pago listo en 1 clic.`
+                `${greeting}, ¿cómo estás? Quedamos atentas por si te gustaría reservar cupo en *${p.course_name || 'Iniciación a la Costura'}* (Individual *$70.000* o para 2 personas *$110.000*, ahorran $30.000).\n\nSi nos dejas tu *nombre y correo*, te enviamos el detalle del curso y el enlace para inscribirte cuando decidas.`
             );
         }
 
         // Step 2 (T+20h, último toque dentro de ventana 24h)
         const angle = isPostChristmas
-            ? 'Nuestros grupos de sábado son muy reducidos y tu inscripción tiene *6 meses de vigencia* para coordinar tus fechas con calma.'
-            : 'Recuerda que al inscribirte recibes al instante el *Pase de Regalo digital* con *6 meses de vigencia*, así que no necesitas elegir los sábados hoy.';
+            ? 'Nuestros grupos de sábado son muy reducidos y tu inscripción tiene *6 meses de vigencia* para coordinar las fechas con calma.'
+            : 'Recuerda que al inscribirte queda el cupo reservado con *6 meses de vigencia* y te llega la confirmación al correo, así que no necesitas elegir los sábados hoy.';
         const cta = p.checkout_url
-            ? `\n\nAquí tienes nuevamente tu enlace directo para finalizar cuando gustes:\n${p.checkout_url}`
-            : '\n\nSi deseas reservar, respóndenos con tu *nombre y correo* y te dejamos todo listo en 1 minuto.';
+            ? `\n\nTe dejo nuevamente el enlace directo por si quieres inscribirte:\n${p.checkout_url}`
+            : '\n\nSi deseas reservar, nos puedes dejar tu *nombre y correo* y te enviamos el enlace.';
 
-        return formatWhatsAppText(`${greeting}, un último recordatorio con mucho cariño sobre *${p.course_name || 'Iniciación a la Costura'}*.\n\n${angle}${cta}`);
+        return formatWhatsAppText(`${greeting}, solo un recordatorio con cariño sobre *${p.course_name || 'Iniciación a la Costura'}*.\n\n${angle}${cta}`);
     }
 
     // Arreglos / Novias follow-up
