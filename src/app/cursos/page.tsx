@@ -4,12 +4,16 @@ import Link from 'next/link';
 import { Check, Clock, Users, Award, ChevronRight, Sparkles, Star } from 'lucide-react';
 
 export const metadata = {
-    title: 'Curso de Costura y Confección en Vitacura | Clases Presenciales | Elena Atelier',
-    description: 'Curso de costura y confección presencial en Vitacura, Santiago. Clases de costura en grupos reducidos desde cero hasta patronaje y alta costura con materiales incluidos.',
+    title: 'Cursos de Costura en Vitacura | Clases desde Cero | Elena',
+    description: 'Aprende a coser desde cero en Vitacura. Clases presenciales los sábados en grupos reducidos con materiales incluidos. ¡Inscripciones abiertas!',
     keywords: 'curso de costura y confección, clases costura, cursos costura vitacura, cursos sastrería santiago, academia de costura, aprender coser santiago',
     openGraph: {
-        title: 'Curso de Costura y Confección en Vitacura | Elena Atelier',
-        description: 'Aprende costura y confección en grupos reducidos en Av. Tabancura 1091, Vitacura. Desde iniciación hasta alta costura.',
+        title: 'Cursos de Costura en Vitacura | Clases desde Cero | Elena Atelier',
+        description: 'Clases presenciales los sábados en Av. Tabancura 1091, Vitacura. Grupos reducidos y materiales incluidos.',
+        images: ['/curso-confeccion.png'],
+    },
+    twitter: {
+        card: 'summary_large_image',
         images: ['/curso-confeccion.png'],
     },
     alternates: {
@@ -240,7 +244,7 @@ export default function CursosPage() {
                 <div className="relative z-10 max-w-7xl mx-auto px-6 md:px-12 pb-20 pt-40">
                     <p className="text-[10px] uppercase tracking-[0.4em] text-brand-sand mb-6 font-bold">Vitacura, Santiago · Cursos Presenciales</p>
                     <h1 className="font-serif text-5xl md:text-7xl text-white mb-6 leading-none">
-                        Aprende el Arte<br />
+                        Aprende el Arte{' '}<br />
                         <span className="text-brand-sand">de Coser.</span>
                     </h1>
                     <p className="text-white/60 text-lg max-w-xl leading-relaxed mb-10">

@@ -5,8 +5,17 @@ import BackLink from '@/components/BackLink';
 import PortfolioClient from './PortfolioClient';
 
 export const metadata = {
-  title: 'Portafolio | Elena La Costurera',
-  description: 'Explora nuestro archivo de trabajos: alta costura, restauración de prendas, y diseño a medida.',
+  title: 'Portafolio de Alta Costura y Vestidos | Elena Atelier',
+  description: 'Explora nuestro archivo real de vestidos de novia, gala, restauración de prendas y sastrería a medida en Vitacura.',
+  openGraph: {
+    title: 'Portafolio de Alta Costura y Vestidos | Elena Atelier',
+    description: 'Archivo real de vestidos de novia, gala, restauración y diseño a medida.',
+    images: [{ url: '/trabajos/model_desnuda_color.png', width: 1200, height: 630, alt: 'Portafolio Elena Atelier' }],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    images: ['/trabajos/model_desnuda_color.png'],
+  },
 };
 
 export default function PortfolioPage() {

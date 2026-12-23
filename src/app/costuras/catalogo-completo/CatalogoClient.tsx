@@ -279,7 +279,21 @@ const catalogoArreglos: CategoriaArreglo[] = [
     },
 ];
 
-export default function CatalogoClient({ dbCatalog = [] }: { dbCatalog?: UnifiedCatalogItem[] }) {
+interface CatalogoClientProps {
+    dbCatalog?: UnifiedCatalogItem[];
+    badgeText?: string;
+    titlePrefix?: string;
+    titleHighlight?: string;
+    subtitleText?: string;
+}
+
+export default function CatalogoClient({
+    dbCatalog = [],
+    badgeText = 'Tarifario Oficial 2026 — Sector Oriente',
+    titlePrefix = 'Lista de Precios de',
+    titleHighlight = 'Arreglos y Costuras',
+    subtitleText,
+}: CatalogoClientProps) {
     const [searchTerm, setSearchTerm] = useState('');
 
     // Sincronizar precios en vivo desde la base de datos unificada cuando haya coincidencia
@@ -340,13 +354,15 @@ export default function CatalogoClient({ dbCatalog = [] }: { dbCatalog?: Unified
                         <ArrowLeft className="w-3.5 h-3.5" /> Volver a Costuras
                     </Link>
                     <div className="space-y-1">
-                        <span className="text-[10px] md:text-xs text-[#C17F5F] uppercase tracking-widest font-bold">Inventario Oficial 2026 — Sector Oriente</span>
+                        <span className="text-[10px] md:text-xs text-[#C17F5F] uppercase tracking-widest font-bold">{badgeText}</span>
                         <h1 className="font-serif text-2xl sm:text-3xl md:text-5xl text-white font-extrabold leading-tight">
-                            Lista de Precios & <span className="italic text-[#E29D7A]">Catálogo de Arreglos</span>
+                            {titlePrefix}{' '}<span className="italic text-[#E29D7A]">{titleHighlight}</span>
                         </h1>
                     </div>
                     <p className="text-xs md:text-base text-white/70 max-w-3xl font-light leading-relaxed">
-                        Explora los <strong className="text-white font-semibold">141+ arreglos técnicos</strong> disponibles. Retiro y entrega a domicilio en <strong className="text-[#E29D7A]">Vitacura, Las Condes, Lo Barnechea, La Dehesa y Los Trapenses</strong>.
+                        {subtitleText || (
+                            <>Explora los <strong className="text-white font-semibold">141+ arreglos técnicos</strong> disponibles. Retiro y entrega a domicilio en <strong className="text-[#E29D7A]">Vitacura, Las Condes, Lo Barnechea, La Dehesa y Los Trapenses</strong>.</>
+                        )}
                     </p>
                 </div>
 

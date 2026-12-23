@@ -48,7 +48,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         description: `Diseño de vestidos de novia a medida, alta costura y upcycling nupcial en ${comuna}. Experiencia exclusiva de atelier. Agenda tu cita de diseño.`,
         openGraph: {
             title: `Vestidos de Novia & Alta Costura en ${comuna} | ELENA`,
-            description: `Diseño exclusivo de vestidos de novia a medida con atención y pruebas en ${comuna}.`,
+            description: `Diseño exclusivo de vestidos de novia a medida con atención y pruebas para clientas de ${comuna}.`,
+            images: [{ url: '/trabajos/novias/iglesia/Sofi_novia_1.png', width: 1200, height: 630, alt: `Vestidos de Novia en ${comuna} - Elena Atelier` }],
+        },
+        twitter: {
+            card: 'summary_large_image',
+            images: ['/trabajos/novias/iglesia/Sofi_novia_1.png'],
+        },
+        alternates: {
+            canonical: `https://www.elenalacosturera.cl/novias/${resolvedParams.comuna}`,
         },
     };
 }

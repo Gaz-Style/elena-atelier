@@ -2,11 +2,15 @@ import { Metadata } from 'next';
 import CosturasClient from './CosturasClient';
 
 export const metadata: Metadata = {
-    title: "Arreglos de Ropa en Vitacura y Sector Oriente | Precios 2026 | ELENA",
-    description: "Más de 150 arreglos de ropa con precios transparentes: bastas, cierres, entalles de vestidos, chaquetas y sastrería fina. Atención en Tabancura 1091 o retiro a domicilio.",
+    title: "Arreglos de Ropa y Costurera en Vitacura | Desde $8.000",
+    description: "Más de 150 arreglos de ropa con precios publicados: bastas, cierres y sastrería fina. Atención en Tabancura 1091 o retiro a domicilio.",
     openGraph: {
-        title: "Arreglos de Ropa en Vitacura y Sector Oriente | Precios 2026 | ELENA",
-        description: "Más de 150 arreglos con precios claros. Sastrería premium y modistería en Vitacura, Las Condes y Lo Barnechea.",
+        title: "Arreglos de Ropa y Costurera en Vitacura | Elena Atelier",
+        description: "Más de 150 arreglos con precios claros. Sastrería fina y modista en Vitacura, Las Condes y Lo Barnechea.",
+        images: ['/hero_seamstress_taller.png'],
+    },
+    twitter: {
+        card: 'summary_large_image',
         images: ['/hero_seamstress_taller.png'],
     },
     alternates: {

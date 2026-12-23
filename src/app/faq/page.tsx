@@ -5,8 +5,17 @@ import { ChevronRight, HelpCircle, BookOpen, Clock, MapPin, Award, Scissors, Arr
 import LocationMap from '@/components/LocationMap';
 
 export const metadata: Metadata = {
-    title: 'Guía de Servicios y Preguntas Frecuentes | Elena La Costurera',
-    description: 'Conoce la historia de Elena Atelier, descubre nuestro glosario de términos de alta costura y resuelve todas tus dudas sobre nuestro servicio de sastrería a domicilio en Santiago.',
+    title: 'Preguntas Frecuentes y Guía de Costura | Elena Atelier',
+    description: 'Resuelve tus dudas sobre arreglos a domicilio, plazos de entrega, bastas invisibles y alta costura en Vitacura, Las Condes y Lo Barnechea.',
+    openGraph: {
+        title: 'Preguntas Frecuentes y Guía de Costura | Elena Atelier',
+        description: 'Todo sobre nuestro servicio de arreglos a domicilio, plazos y alta costura en Santiago.',
+        images: [{ url: '/hero_seamstress_taller.png', width: 1200, height: 630, alt: 'Guía y Preguntas Frecuentes Elena Atelier' }],
+    },
+    twitter: {
+        card: 'summary_large_image',
+        images: ['/hero_seamstress_taller.png'],
+    },
     alternates: {
         canonical: 'https://www.elenalacosturera.cl/faq'
     }

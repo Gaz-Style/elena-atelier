@@ -30,8 +30,8 @@ export const metadata: Metadata = {
   alternates: {
     canonical: './',
   },
-  title: "ELENA La Costurera | Atelier de Alta Costura & Confección a Medida en Vitacura",
-  description: "Atelier exclusivo de Alta Costura y arreglos de ropa fina ubicado en Av. Tabancura 1091 (Oficina 319), Vitacura, Santiago. Especialistas en vestidos de novia, gala, graduaciones y sastrería a medida con atención presencial y envíos.",
+  title: "ELENA Atelier | Alta Costura y Arreglos en Vitacura",
+  description: "Atelier de alta costura y arreglos de ropa fina en Av. Tabancura 1091, Vitacura. Novias, gala, sastrería a medida y retiro a domicilio en Sector Oriente.",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,

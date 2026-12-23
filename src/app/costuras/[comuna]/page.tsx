@@ -46,15 +46,18 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const slug = resolvedParams.comuna;
     const comuna = formatTitle(slug);
 
-    let title = `Costurera & Modista en ${comuna} | Arreglos de Ropa | ELENA`;
-    let description = `Servicio de costurera y modista profesional en ${comuna}. Arreglos de ropa, vestidos, sastrería y calce perfecto con retiro a domicilio. Agenda tu cita en línea.`;
+    let title = `Costurera en ${comuna} | Arreglos desde $8.000 | Elena`;
+    let description = `Arreglos de ropa, bastas y sastrería fina en ${comuna} con precios transparentes. Retiro a domicilio o atelier en Tabancura 1091. Cotiza por WhatsApp.`;
 
-    if (slug === 'las-condes') {
-        title = `Arreglos de Ropa en Las Condes | Costurera y Modista | ELENA`;
-        description = `Arreglos de ropa, bastas y sastrería fina en Las Condes con precios transparentes. Retiro a domicilio o atención a pasos de Las Condes (Tabancura 1091). Cotiza en línea.`;
+    if (slug === 'vitacura') {
+        title = `Costurera en Vitacura | Arreglos y Sastrería | Elena`;
+        description = `Atelier en Av. Tabancura 1091 con estacionamiento y retiro a domicilio en Vitacura. Bastas desde $8.000, vestidos y sastrería fina. Cotiza hoy.`;
+    } else if (slug === 'las-condes') {
+        title = `Costurera en Las Condes | Arreglos desde $8.000 | Elena`;
+        description = `Modista y arreglos de ropa en Las Condes con precios publicados. Retiro a domicilio o atención a 5 min en Tabancura 1091. Cotiza en 1 clic.`;
     } else if (slug === 'lo-barnechea' || slug === 'la-dehesa' || slug === 'los-trapenses') {
-        title = `Costurera & Sastrería ${comuna} | Arreglos a 3 min en Tabancura | Elena`;
-        description = `Arreglos de ropa, bastas y sastrería a 3 min de La Dehesa por Costanera Norte. Atelier en Tabancura 1091 con estacionamiento o retiro a domicilio en ${comuna}.`;
+        title = `Costurera en ${comuna} | A 3 min en Tabancura | Elena`;
+        description = `Arreglos de ropa, bastas y sastrería a 3 min de ${comuna} por Costanera Norte. Atelier con estacionamiento o retiro a domicilio. Ver precios.`;
     }
 
     return {

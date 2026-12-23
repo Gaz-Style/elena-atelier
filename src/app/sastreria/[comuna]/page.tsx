@@ -46,10 +46,25 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const resolvedParams = await params;
     const comuna = formatTitle(resolvedParams.comuna);
 
-    const title = `Sastrería a Medida en ${comuna} | Bespoke & Alteraciones | ELENA`;
-    const description = `Servicio de sastrería a medida y bespoke en ${comuna}. Ajuste de trajes, entalle perfecto y modista de alta costura a domicilio o en nuestro atelier. Agenda tu cita.`;
+    const title = `Sastrería a Medida en ${comuna} | Entalle y Trajes | ELENA`;
+    const description = `Sastrería fina y ajuste de trajes en ${comuna}. Entalle de chaquetas, pantalones y modista a domicilio o en Tabancura 1091.`;
 
-    return { title, description };
+    return {
+        title,
+        description,
+        openGraph: {
+            title,
+            description,
+            images: ['/hero_seamstress_taller.png'],
+        },
+        twitter: {
+            card: 'summary_large_image',
+            images: ['/hero_seamstress_taller.png'],
+        },
+        alternates: {
+            canonical: `https://www.elenalacosturera.cl/sastreria/${resolvedParams.comuna}`,
+        },
+    };
 }
 
 function getWhatsAppSastreriaUrl(comuna: string) {

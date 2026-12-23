@@ -36,7 +36,7 @@ export default function RestauracionPage() {
                         El Oficio del Detalle
                     </span>
                     <h1 className="font-serif text-5xl md:text-7xl lg:text-8xl leading-tight uppercase tracking-tight text-white">
-                        Tu Ropa,<br />
+                        Tu Ropa,{' '}<br />
                         <span className="italic text-brand-sand font-serif normal-case tracking-normal">Tu Historia</span>
                     </h1>
                     <p className="font-sans text-base md:text-xl text-white/80 max-w-2xl mx-auto leading-relaxed">

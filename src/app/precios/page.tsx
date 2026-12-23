@@ -2,8 +2,8 @@ import { Metadata } from 'next';
 import CatalogoClient from '@/app/costuras/catalogo-completo/CatalogoClient';
 
 export const metadata: Metadata = {
-    title: "Lista de Precios de Costuras, Arreglos y Sastrería en Chile 2026 | Elena Atelier",
-    description: "Lista oficial de precios de costuras, arreglos de ropa y sastrería fina en Chile 2026. Tarifas transparentes desde $8.000 con retiro a domicilio en Vitacura, Las Condes y Lo Barnechea.",
+    title: "Precios de Arreglos de Ropa y Costuras 2026 | Elena Atelier",
+    description: "Tarifas transparentes de arreglos de ropa y sastrería desde $8.000 CLP. Bastas, cierres y entalles con retiro a domicilio en Sector Oriente.",
     keywords: [
         "lista de precios de arreglos de ropa en chile",
         "lista de precios de costuras en chile 2026",
@@ -16,12 +16,16 @@ export const metadata: Metadata = {
         "sastrería precios"
     ],
     openGraph: {
-        title: "Lista de Precios de Costuras, Arreglos y Sastrería en Chile 2026 | Elena Atelier",
-        description: "Tarifas transparentes con 141+ arreglos de alta sastrería y composturas en Santiago. Retiro a domicilio en Vitacura, Las Condes y Lo Barnechea.",
+        title: "Precios de Arreglos de Ropa y Costuras 2026 | Elena Atelier",
+        description: "Tarifas transparentes desde $8.000 CLP para bastas, cierres y alta sastrería en Vitacura, Las Condes y Lo Barnechea.",
         images: ['/hero_seamstress_taller.png'],
         url: 'https://www.elenalacosturera.cl/precios',
         locale: 'es_CL',
         type: 'website',
+    },
+    twitter: {
+        card: 'summary_large_image',
+        images: ['/hero_seamstress_taller.png'],
     },
     alternates: {
         canonical: 'https://www.elenalacosturera.cl/precios',

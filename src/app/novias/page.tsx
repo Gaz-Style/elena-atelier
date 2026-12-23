@@ -36,7 +36,7 @@ export default function BridalLandingPage() {
                             Novias 2026-2027 · Confección & Upcycling de Autor
                         </span>
                         <h1 className="font-serif text-5xl md:text-7xl lg:text-8xl leading-tight text-white uppercase tracking-tight">
-                            Novias de<br />
+                            Novias de{' '}<br />
                             <span className="italic text-brand-sand font-serif normal-case tracking-normal">Alta Costura</span>
                         </h1>
                         <p className="font-serif italic text-xl md:text-2xl text-white/90 max-w-2xl mx-auto">

@@ -1,8 +1,10 @@
 'use client';
  
 import React, { useState } from 'react';
-import { Star, CheckCircle2, MessageSquare, ArrowRight, Loader2, Sparkles, Heart } from 'lucide-react';
+import Link from 'next/link';
+import { Star, CheckCircle2, MessageSquare, ArrowRight, Loader2, Sparkles, Heart, ExternalLink } from 'lucide-react';
 import { submitPrivateFeedbackAction, submitPositiveFeedbackKpiAction } from './actions';
+import AnimatedTestimonials from '@/components/AnimatedTestimonials';
  
 export default function ReviewPage() {
     const [rating, setRating] = useState<number>(0);
@@ -111,13 +113,26 @@ export default function ReviewPage() {
         >
 
             {/* Header / Brand Logo */}
-            <header className="w-full max-w-[560px] mx-auto pt-8 pb-4 text-center z-10 flex flex-col items-center">
-                <img src="/logotipo.png" alt="Elena La Costurera Logo" width={200} height={64} className="h-16 w-auto object-contain invert" />
-                <p className="text-[10px] uppercase tracking-[0.3em] text-white/40 mt-4">Alta Costura & Sastrería de Autor</p>
+            <header className="w-full max-w-[680px] mx-auto pt-8 pb-4 text-center z-10 flex flex-col items-center space-y-3">
+                <Link href="/">
+                    <img src="/logotipo.png" alt="Elena La Costurera Logo" width={200} height={64} className="h-16 w-auto object-contain invert" />
+                </Link>
+                <p className="text-[10px] uppercase tracking-[0.3em] text-white/40">Alta Costura & Sastrería de Autor · Vitacura</p>
+                <h1 className="font-serif text-3xl md:text-4xl text-white tracking-tight pt-2">
+                    Opiniones y Experiencias de <span className="italic text-[#E29D7A]">Nuestras Clientas</span>
+                </h1>
+                <p className="text-sm text-white/65 max-w-lg font-light">
+                    Conoce testimonios reales sobre nuestros arreglos de ropa, sastrería fina y alta costura, o comparte cómo fue tu visita al atelier.
+                </p>
             </header>
 
+            {/* Testimonios reales para visitantes orgánicos */}
+            <div className="w-full max-w-[780px] mx-auto z-10 mt-2">
+                <AnimatedTestimonials />
+            </div>
+
             {/* Main Interactive Card */}
-            <main className="flex-1 flex items-center justify-center max-w-[560px] w-full mx-auto py-10 z-10">
+            <main className="flex-1 flex flex-col items-center justify-center max-w-[560px] w-full mx-auto py-8 z-10 space-y-6">
                 <div className="w-full bg-[#242424]/60 backdrop-blur-md border border-white/10 p-10 rounded-sm shadow-2xl relative overflow-hidden transition-all duration-300">
                     
                     {/* STEP 1: Select Rating */}
@@ -154,6 +169,17 @@ export default function ReviewPage() {
                             <p className="text-xs text-white/30 uppercase tracking-widest">
                                 Selecciona de 1 a 5 estrellas para continuar
                             </p>
+
+                            <div className="pt-2 border-t border-white/10">
+                                <a
+                                    href={googleReviewUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-2 text-xs text-[#E29D7A] hover:text-white transition-colors underline underline-offset-4"
+                                >
+                                    O publicar directamente tu reseña en Google Maps <ExternalLink className="w-3.5 h-3.5" />
+                                </a>
+                            </div>
                         </div>
                     )}
 
@@ -327,6 +353,17 @@ export default function ReviewPage() {
                                             </>
                                         )}
                                     </button>
+                                </div>
+
+                                <div className="pt-3 text-center border-t border-white/10">
+                                    <a
+                                        href={googleReviewUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1.5 text-xs text-white/60 hover:text-[#E29D7A] transition-colors underline underline-offset-4"
+                                    >
+                                        También puedes publicar tu opinión en Google Maps <ExternalLink className="w-3.5 h-3.5" />
+                                    </a>
                                 </div>
                             </form>
                         </div>

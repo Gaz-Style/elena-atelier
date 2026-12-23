@@ -5,8 +5,8 @@ import { getCatalog } from '@/app/admin/catalog/actions';
 export const revalidate = 60;
 
 export const metadata: Metadata = {
-    title: "Catálogo Completo de Arreglos de Ropa y Sastrería | Precios 2026 | Elena Atelier",
-    description: "Inventario técnico oficial con 141+ arreglos de alta sastrería a domicilio en Vitacura, Las Condes, Lo Barnechea y La Dehesa. Especialistas en acortar mangas desde tajalí, entalle de vestidos de novia, basta ruedo original y cuero.",
+    title: "Catálogo Técnico de 150+ Arreglos y Sastrería | Elena",
+    description: "Explora 150+ servicios técnicos de sastrería fina: mangas desde tajalí, basta original, cuero y vestidos de gala en Vitacura y a domicilio.",
     keywords: [
         "arreglos de ropa vitacura",
         "sastreria a domicilio lo barnechea",
@@ -17,9 +17,17 @@ export const metadata: Metadata = {
         "arreglo chaquetas cuero vitacura"
     ],
     openGraph: {
-        title: "Catálogo Completo de Arreglos de Ropa & Sastrería | Elena Atelier",
-        description: "Inventario técnico oficial con 141+ arreglos de alta sastrería a domicilio en Vitacura, Las Condes, Lo Barnechea y La Dehesa.",
+        title: "Catálogo Técnico de 150+ Arreglos y Sastrería | Elena Atelier",
+        description: "Inventario técnico oficial con 150+ arreglos de alta sastrería a domicilio en Vitacura, Las Condes, Lo Barnechea y La Dehesa.",
         images: ['/hero_seamstress_taller.png'],
+        url: 'https://www.elenalacosturera.cl/costuras/catalogo-completo',
+    },
+    twitter: {
+        card: 'summary_large_image',
+        images: ['/hero_seamstress_taller.png'],
+    },
+    alternates: {
+        canonical: 'https://www.elenalacosturera.cl/costuras/catalogo-completo',
     },
 };
 
@@ -88,7 +96,13 @@ export default async function CatalogoCompletoPage() {
                 type="application/ld+json"
                 dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdData) }}
             />
-            <CatalogoClient dbCatalog={dbCatalog} />
+            <CatalogoClient
+                dbCatalog={dbCatalog}
+                badgeText="Catálogo Técnico Oficial — 150+ Servicios"
+                titlePrefix="Catálogo Completo de"
+                titleHighlight="Sastrería y Arreglos Técnicos"
+                subtitleText="Consulta cada intervención técnica de nuestro taller: acorte de mangas desde tajalí, reconstrucción de pretinas, cuero, vestidos multicapas y basta original."
+            />
         </>
     );
 }
