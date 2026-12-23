@@ -1,9 +1,12 @@
 'use client';
 
-import React, { useEffect, useState, Suspense } from 'react';
+import React, { useEffect, useState, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter, useParams } from 'next/navigation';
 import { CheckCircle2, XCircle, Loader2, ArrowLeft } from 'lucide-react';
 import { updateOrderStatusToPaidAction } from '@/app/admin/pos/actions';
+import { trackGAEvent } from '@/components/GoogleAnalytics';
+import { trackEvent } from '@/components/FacebookPixel';
+import { trackTikTokEvent } from '@/components/TikTokPixel';
 
 function CallbackContent() {
     const searchParams = useSearchParams();
@@ -13,6 +16,7 @@ function CallbackContent() {
     
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const hasTrackedPurchase = useRef(false);
 
     const status = searchParams.get('status');
     const payment_id = searchParams.get('payment_id');
@@ -22,6 +26,25 @@ function CallbackContent() {
         const processPayment = async () => {
             if (status === 'approved' || statusFromUrl === 'approved') {
                 const buyOrder = `order_${orderId.replace(/[^a-zA-Z0-9_]/g, '')}`;
+                if (!hasTrackedPurchase.current) {
+                    hasTrackedPurchase.current = true;
+                    const eventId = `purchase_mp_${payment_id || buyOrder}`;
+                    trackGAEvent('purchase', 'Ecommerce', buyOrder, undefined, {
+                        transaction_id: payment_id || buyOrder,
+                        currency: 'CLP',
+                        payment_type: 'Mercado Pago',
+                    });
+                    trackEvent('Purchase', {
+                        currency: 'CLP',
+                        content_name: `Orden ${buyOrder}`,
+                        content_category: 'Pago Mercado Pago',
+                    }, eventId);
+                    trackTikTokEvent('CompletePayment', {
+                        currency: 'CLP',
+                        content_name: `Orden ${buyOrder}`,
+                        content_type: 'product',
+                    }, eventId);
+                }
                 try {
                     await updateOrderStatusToPaidAction(buyOrder);
                     setLoading(false);
@@ -39,7 +62,7 @@ function CallbackContent() {
         };
 
         processPayment();
-    }, [status, statusFromUrl, orderId]);
+    }, [status, statusFromUrl, orderId, payment_id]);
 
     if (loading) {
         return (

@@ -8,7 +8,7 @@ export const metadata: Metadata = {
     title: 'Guía de Servicios y Preguntas Frecuentes | Elena La Costurera',
     description: 'Conoce la historia de Elena Atelier, descubre nuestro glosario de términos de alta costura y resuelve todas tus dudas sobre nuestro servicio de sastrería a domicilio en Santiago.',
     alternates: {
-        canonical: 'https://www.elenalatosturera.cl/faq'
+        canonical: 'https://www.elenalacosturera.cl/faq'
     }
 };
 

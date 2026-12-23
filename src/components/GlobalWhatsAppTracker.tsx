@@ -5,6 +5,12 @@ import { trackEvent } from '@/components/FacebookPixel';
 import { trackTikTokEvent } from '@/components/TikTokPixel';
 import { trackGAEvent } from '@/components/GoogleAnalytics';
 
+function readCookie(name: string): string | undefined {
+  if (typeof document === 'undefined') return undefined;
+  const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
+  return match ? decodeURIComponent(match[1]) : undefined;
+}
+
 export default function GlobalWhatsAppTracker() {
   useEffect(() => {
     const handleGlobalClick = (e: MouseEvent) => {
@@ -31,6 +37,12 @@ export default function GlobalWhatsAppTracker() {
           let leadSource = 'General Web';
           if (originPath.includes('/graduacion')) leadSource = 'Graduación';
           else if (originPath.includes('/novias')) leadSource = 'Novias';
+          else if (originPath.includes('/cursos')) leadSource = 'Cursos';
+          else if (originPath.includes('/sastreria')) leadSource = 'Sastrería';
+          else if (originPath.includes('/precios')) leadSource = 'Precios';
+          else if (originPath.includes('/agenda')) leadSource = 'Agenda';
+          else if (originPath.includes('/restauracion')) leadSource = 'Restauración';
+          else if (originPath.includes('/b2b')) leadSource = 'B2B';
           else if (originPath.includes('/portafolio')) leadSource = 'Portafolio Alta Costura';
           else if (originPath.includes('/vip')) leadSource = 'Programa VIP';
           else if (originPath.includes('/costuras')) leadSource = 'Arreglos de Ropa';
@@ -49,15 +61,21 @@ export default function GlobalWhatsAppTracker() {
           };
 
           trackEvent(eventName, pixelData, sharedEventId);
-          trackTikTokEvent(eventName, pixelData);
+          trackTikTokEvent(eventName, pixelData, sharedEventId);
           trackGAEvent(eventName, 'WhatsApp', eventLabel);
 
-          // Server-side Event Relay (Meta CAPI & TikTok Events API)
+          // Server-side Event Relay (Meta CAPI & TikTok Events API) with keepalive for outbound navigation
           fetch('/api/tracking', {
               method: 'POST',
+              keepalive: true,
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                   eventName: eventName,
+                  userData: {
+                      fbp: readCookie('_fbp'),
+                      fbc: readCookie('_fbc'),
+                      url: window.location.href,
+                  },
                   customData: {
                       ...pixelData,
                       event_id: sharedEventId,

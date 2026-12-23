@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, Suspense } from 'react';
+import { useEffect, useRef, Suspense } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import Script from 'next/script';
 
@@ -25,9 +25,15 @@ export const trackEvent = (name: string, options = {}, eventId?: string) => {
 function PixelTracker() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const isFirstRender = useRef(true);
 
   useEffect(() => {
     if (!FB_PIXEL_ID) return;
+    // The inline fb-pixel <Script> already fires the initial PageView on load
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
+    }
     pageview();
   }, [pathname, searchParams]);
 

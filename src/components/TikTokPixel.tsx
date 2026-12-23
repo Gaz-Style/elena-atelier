@@ -12,9 +12,13 @@ export const ttPageview = () => {
   }
 };
 
-export const trackTikTokEvent = (name: string, options = {}) => {
+export const trackTikTokEvent = (name: string, options = {}, eventId?: string) => {
   if (typeof window !== 'undefined' && (window as any).ttq) {
-    (window as any).ttq.track(name, options);
+    if (eventId) {
+      (window as any).ttq.track(name, options, { event_id: eventId });
+    } else {
+      (window as any).ttq.track(name, options);
+    }
   }
 };
 

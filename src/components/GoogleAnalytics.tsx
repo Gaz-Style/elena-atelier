@@ -1,16 +1,36 @@
 'use client';
 
-import { useEffect, Suspense } from 'react';
+import { useEffect, useRef, Suspense } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import Script from 'next/script';
 
 export const GA_TRACKING_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
 
+const EXCLUDED_PATH_PREFIXES = ['/admin', '/taller', '/portal', '/pagar'];
+const PAYMENT_REFERRER_PATTERN = /(^|\.)(transbank\.cl|mercadopago\.cl|mercadopago\.com|mercadolibre\.cl|webpay\.cl)$/i;
+
+function isExcludedPath(pathname: string | null | undefined): boolean {
+  if (!pathname) return false;
+  return EXCLUDED_PATH_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+}
+
+function isPaymentGatewayReferrer(): boolean {
+  if (typeof document === 'undefined' || !document.referrer) return false;
+  try {
+    const host = new URL(document.referrer).hostname.toLowerCase();
+    return PAYMENT_REFERRER_PATTERN.test(host);
+  } catch {
+    return false;
+  }
+}
+
 export const pageview = (url: string) => {
   if (typeof window !== 'undefined' && (window as any).gtag) {
-    (window as any).gtag('config', GA_TRACKING_ID, {
-      page_path: url,
-    });
+    const config: Record<string, any> = { page_path: url };
+    if (isPaymentGatewayReferrer()) {
+      config.ignore_referrer = true;
+    }
+    (window as any).gtag('config', GA_TRACKING_ID, config);
   }
 };
 
@@ -32,7 +52,7 @@ export const trackGAEvent = (
   params?: Record<string, any>
 ) => {
   if (typeof window !== 'undefined') {
-    if (window.location.pathname.startsWith('/admin')) {
+    if (isExcludedPath(window.location.pathname)) {
       return;
     }
     const utms = getStoredUTMs();
@@ -57,12 +77,13 @@ export const trackGAEvent = (
 function AnalyticsTracker() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const isFirstRender = useRef(true);
 
   useEffect(() => {
     if (!GA_TRACKING_ID) return;
     
-    // Ignore tracking for internal admin portal routes
-    if (pathname && pathname.startsWith('/admin')) {
+    // Ignore tracking for internal/private and payment link routes
+    if (isExcludedPath(pathname)) {
       return;
     }
 
@@ -92,6 +113,12 @@ function AnalyticsTracker() {
       }
     }
 
+    // The inline gtag('config') <Script> already sends the initial page_view on load
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
+    }
+
     pageview(url);
   }, [pathname, searchParams]);
 
@@ -115,9 +142,16 @@ export default function GoogleAnalytics() {
             window.dataLayer = window.dataLayer || [];
             function gtag(){dataLayer.push(arguments);}
             gtag('js', new Date());
-            gtag('config', '${GA_TRACKING_ID}', {
-              page_path: window.location.pathname,
-            });
+            var __eaGaCfg = { page_path: window.location.pathname };
+            try {
+              if (document.referrer) {
+                var __eaRefHost = new URL(document.referrer).hostname.toLowerCase();
+                if (/(^|\\.)(transbank\\.cl|mercadopago\\.cl|mercadopago\\.com|mercadolibre\\.cl|webpay\\.cl)$/i.test(__eaRefHost)) {
+                  __eaGaCfg.ignore_referrer = true;
+                }
+              }
+            } catch (e) {}
+            gtag('config', '${GA_TRACKING_ID}', __eaGaCfg);
           `,
         }}
       />

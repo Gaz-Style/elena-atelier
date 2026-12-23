@@ -39,12 +39,18 @@ function saveUtmData(utmData: UtmPayload) {
   } catch {}
 }
 
+const IGNORED_PAYMENT_REFERRERS = /(^|\.)(transbank\.cl|mercadopago\.cl|mercadopago\.com|mercadolibre\.cl|webpay\.cl)$/i;
+
 function inferFromReferrer(pathname: string): UtmPayload {
   const rawRef = document.referrer;
   if (rawRef) {
     try {
       const host = new URL(rawRef).hostname.toLowerCase();
-      if (!host.includes('elenalacosturera.cl') && !host.includes('localhost')) {
+      if (
+        !host.includes('elenalacosturera.cl') &&
+        !host.includes('localhost') &&
+        !IGNORED_PAYMENT_REFERRERS.test(host)
+      ) {
         const matched = REFERRER_RULES.find((r) => r.test.test(host));
         if (matched) {
           return { utm_source: matched.source, utm_medium: matched.medium, utm_campaign: pathname, utm_term: '' };

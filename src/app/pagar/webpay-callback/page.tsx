@@ -5,6 +5,9 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import { CheckCircle2, XCircle, Loader2, ArrowLeft, ShoppingBag } from 'lucide-react';
 import { commitWebpayTransaction } from '@/lib/transbank';
 import { updateOrderStatusToPaidAction } from '@/app/admin/pos/actions';
+import { trackGAEvent } from '@/components/GoogleAnalytics';
+import { trackEvent } from '@/components/FacebookPixel';
+import { trackTikTokEvent } from '@/components/TikTokPixel';
 
 function CallbackContent() {
     const searchParams = useSearchParams();
@@ -13,10 +16,38 @@ function CallbackContent() {
     const [paymentData, setPaymentData] = useState<any | null>(null);
     const [error, setError] = useState<string | null>(null);
     const hasExecutedFallback = useRef(false);
+    const hasTrackedPurchase = useRef(false);
 
     const status = searchParams.get('status');
     const token_ws = searchParams.get('token_ws');
     const tbk_token = searchParams.get('TBK_TOKEN');
+
+    useEffect(() => {
+        if (!paymentData || paymentData.response_code !== 0 || hasTrackedPurchase.current) return;
+        hasTrackedPurchase.current = true;
+        const buyOrder = paymentData.buy_order || 'N/A';
+        const amount = Number(paymentData.amount) || 0;
+        const eventId = `purchase_${buyOrder}`;
+
+        trackGAEvent('purchase', 'Ecommerce', buyOrder, amount, {
+            transaction_id: buyOrder,
+            currency: 'CLP',
+            value: amount,
+            payment_type: 'Webpay Plus',
+        });
+        trackEvent('Purchase', {
+            value: amount,
+            currency: 'CLP',
+            content_name: `Orden ${buyOrder}`,
+            content_category: 'Pago Webpay',
+        }, eventId);
+        trackTikTokEvent('CompletePayment', {
+            value: amount,
+            currency: 'CLP',
+            content_name: `Orden ${buyOrder}`,
+            content_type: 'product',
+        }, eventId);
+    }, [paymentData]);
 
     useEffect(() => {
         // --- 1. RUTA PRINCIPAL SEGURA: Redirigido desde Route Handler Server-Side (/api/webpay/callback) ---

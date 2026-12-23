@@ -5,6 +5,9 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowRight, ArrowLeft, Loader2, Send, CheckCircle2, User, Sparkles, MessageCircle, X } from 'lucide-react';
 import PaymentClient from '@/app/pagar/[id]/PaymentClient';
+import { trackGAEvent } from '@/components/GoogleAnalytics';
+import { trackEvent } from '@/components/FacebookPixel';
+import { trackTikTokEvent } from '@/components/TikTokPixel';
 
 const COURSES = [
     {
@@ -119,6 +122,32 @@ function InscripcionContent() {
     const [messages, setMessages] = useState<Message[]>([]);
     const [aiGreetingSent, setAiGreetingSent] = useState(false);
     const chatEndRef = useRef<HTMLDivElement>(null);
+    const hasTrackedCoursePurchase = useRef(false);
+
+    useEffect(() => {
+        if (paymentStatus !== 'approved' || hasTrackedCoursePurchase.current) return;
+        hasTrackedCoursePurchase.current = true;
+        const orderRef = paidBuyOrder || `curso_${Date.now()}`;
+        const eventId = `purchase_${orderRef}`;
+        trackGAEvent('purchase', 'Cursos', orderRef, paidAmount, {
+            transaction_id: orderRef,
+            currency: 'CLP',
+            value: paidAmount,
+            payment_type: 'Webpay Plus',
+        });
+        trackEvent('Purchase', {
+            value: paidAmount,
+            currency: 'CLP',
+            content_name: `Curso ${orderRef}`,
+            content_category: 'Cursos',
+        }, eventId);
+        trackTikTokEvent('CompletePayment', {
+            value: paidAmount,
+            currency: 'CLP',
+            content_name: `Curso ${orderRef}`,
+            content_type: 'product',
+        }, eventId);
+    }, [paymentStatus, paidBuyOrder, paidAmount]);
 
     const [form, setForm] = useState({
         full_name: prefillName,

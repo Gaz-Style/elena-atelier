@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { commitWebpayTransaction } from '@/lib/transbank';
+import { sendServerEvent } from '@/lib/serverTracking';
 
 /**
  * Route Handler para Callback Server-Side de Transbank Webpay Plus
@@ -70,10 +71,42 @@ async function handleWebpayCallback(request: NextRequest) {
 
             console.log(`[Webpay API Callback] ✅ Pago autorizado con éxito en servidor. BuyOrder: ${buyOrder}, Monto: ${amount}`);
 
+            const clientIp = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || request.headers.get('x-real-ip') || '127.0.0.1';
+            const clientUa = request.headers.get('user-agent') || 'unknown';
+            const fbp = request.cookies.get('_fbp')?.value;
+            const fbc = request.cookies.get('_fbc')?.value;
+            const trackWebpayPurchase = async (category: string, contentName: string, extraUser: { email?: string; phone?: string } = {}) => {
+                try {
+                    await sendServerEvent(
+                        'Purchase',
+                        {
+                            email: extraUser.email,
+                            phone: extraUser.phone,
+                            ip: clientIp,
+                            userAgent: clientUa,
+                            fbp,
+                            fbc,
+                            url: `${baseUrl}/pagar/webpay-callback`,
+                        },
+                        {
+                            event_id: `purchase_${buyOrder}`,
+                            transaction_id: buyOrder,
+                            value: Number(amount) || 0,
+                            currency: 'CLP',
+                            content_name: contentName,
+                            content_category: category,
+                        }
+                    );
+                } catch (trackErr) {
+                    console.error('[Webpay API Callback] Error enviando Purchase server-side:', trackErr);
+                }
+            };
+
             // A. Si es orden de Novias / Fiesta (BRDL_)
             if (buyOrder.startsWith('BRDL_') || buyOrder.startsWith('bridal_') || buyOrder.includes('_C')) {
                 const parts = buyOrder.split('_C');
                 const rawId = parts[0].replace('BRDL_', '').replace('bridal_', '');
+                await trackWebpayPurchase('Novias / Fiesta', `Proyecto ${buyOrder}`);
 
                 // Buscar el proyecto real para obtener su UUID completo
                 try {
@@ -181,8 +214,16 @@ async function handleWebpayCallback(request: NextRequest) {
                                     paymentMethod: 'Webpay Plus',
                                     sourceLabel: 'Inscripción Curso Pagada',
                                 }),
+                                trackWebpayPurchase('Cursos', leadRow.course_name || `Curso ${buyOrder}`, {
+                                    email: leadRow.email || undefined,
+                                    phone: leadRow.phone || undefined,
+                                }),
                             ]);
+                        } else {
+                            await trackWebpayPurchase('Cursos', `Curso ${buyOrder}`);
                         }
+                    } else {
+                        await trackWebpayPurchase('Cursos', `Curso ${buyOrder}`);
                     }
                 } catch (courseErr) {
                     console.error('[Webpay API Callback] Error actualizando course_leads:', courseErr);
@@ -195,13 +236,15 @@ async function handleWebpayCallback(request: NextRequest) {
 
             // C. Si es orden de Presupuesto (/presupuesto)
             if (buyOrder.startsWith('session_web_') || request.nextUrl.searchParams.get('source') === 'presupuesto') {
+                await trackWebpayPurchase('Presupuesto Web', `Presupuesto ${buyOrder}`);
                 return NextResponse.redirect(
                     `${baseUrl}/presupuesto/pago-exitoso?status=approved&buy_order=${encodeURIComponent(buyOrder)}&amount=${amount}&auth_code=${encodeURIComponent(authCode)}&payment_type=${encodeURIComponent(paymentType)}&card=${encodeURIComponent(cardNumber)}&installments=${installments}`,
                     { status: 303 }
                 );
             }
 
-            // C. Orden estándar pública (/pagar/[id] o POS)
+            // D. Orden estándar pública (/pagar/[id] o POS)
+            await trackWebpayPurchase('Pago Webpay', `Orden ${buyOrder}`);
             return NextResponse.redirect(
                 `${baseUrl}/pagar/webpay-callback?status=approved&buy_order=${encodeURIComponent(buyOrder)}&amount=${amount}&auth_code=${encodeURIComponent(authCode)}&payment_type=${encodeURIComponent(paymentType)}&card=${encodeURIComponent(cardNumber)}&installments=${installments}`,
                 { status: 303 }

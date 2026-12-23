@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
 import { sendOrderConfirmationEmailByOrderIdAction } from '@/app/admin/pos/actions';
+import { sendServerEvent } from '@/lib/serverTracking';
 
 const ENABLE_CLIENT_PAYMENT_WHATSAPP = true;
 
@@ -86,6 +87,23 @@ async function updateDatabaseAndNotify(
             }
             
             await logSystemEvent(supabase, 'INFO', `Pago de Novia Procesado`, { projectId, cuotaIndex, paymentId });
+
+            try {
+                await sendServerEvent(
+                    'Purchase',
+                    { url: 'https://www.elenalacosturera.cl/portal-novias' },
+                    {
+                        event_id: `purchase_mp_${paymentId}`,
+                        transaction_id: String(paymentId),
+                        value: Number(amount || 0),
+                        currency: 'CLP',
+                        content_name: `Proyecto Novia ${projectId} (Cuota ${cuotaIndex + 1})`,
+                        content_category: 'Novias / Alta Costura',
+                    }
+                );
+            } catch (trackErr) {
+                console.error('Error enviando Purchase CAPI (Novia MP):', trackErr);
+            }
         }
         return true;
     }
@@ -229,6 +247,35 @@ async function updateDatabaseAndNotify(
             console.error('Excepcion al enviar correo de confirmación de pago desde el webhook:', emailErr);
             await logSystemEvent(supabase, 'ERROR', 'Excepcion enviando correo confirmacion webhook', { error: String(emailErr), externalRef });
         }
+    }
+
+    // 2.5 Enviar evento Purchase server-side (Meta CAPI / TikTok Events API / GA4 MP)
+    try {
+        const { data: orderForTrack } = await supabase
+            .from('production_orders')
+            .select('description, customers(email, phone)')
+            .eq('pos_order_id', baseOrderId)
+            .limit(1)
+            .maybeSingle();
+        const custTrack: any = Array.isArray(orderForTrack?.customers) ? orderForTrack?.customers[0] : orderForTrack?.customers;
+        await sendServerEvent(
+            'Purchase',
+            {
+                email: custTrack?.email || undefined,
+                phone: custTrack?.phone || undefined,
+                url: `https://www.elenalacosturera.cl/pagar/${baseOrderId}`,
+            },
+            {
+                event_id: `purchase_mp_${paymentId}`,
+                transaction_id: String(paymentId),
+                value: safeAmount > 0 ? safeAmount : Number(amount || 0),
+                currency: 'CLP',
+                content_name: orderForTrack?.description || `Orden ${baseOrderId}`,
+                content_category: 'Pago Mercado Pago',
+            }
+        );
+    } catch (trackErr) {
+        console.error('Error enviando Purchase server-side (MP Webhook):', trackErr);
     }
 
     // 3. Notificaciones automáticas por WhatsApp

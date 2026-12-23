@@ -2,111 +2,141 @@ import { MetadataRoute } from 'next';
 
 export default function sitemap(): MetadataRoute.Sitemap {
     const baseUrl = 'https://www.elenalacosturera.cl';
-    const communes = ['vitacura', 'las-condes', 'lo-barnechea', 'providencia', 'la-reina', 'nunoa'];
-    const costurasSectors = ['vitacura', 'las-condes', 'lo-barnechea', 'la-dehesa', 'los-trapenses', 'el-huinganal'];
+    const lastModified = new Date('2026-12-23T00:00:00.000Z');
+    const communes = [
+        'vitacura',
+        'las-condes',
+        'lo-barnechea',
+        'providencia',
+        'la-reina',
+        'nunoa',
+        'chicureo',
+        'maipu',
+        'la-florida',
+        'penalolen',
+        'san-miguel',
+        'huechuraba',
+    ];
+    const costurasSectors = [
+        'vitacura',
+        'las-condes',
+        'lo-barnechea',
+        'la-dehesa',
+        'los-trapenses',
+        'el-huinganal',
+        'el-golf',
+        'san-carlos-de-apoquindo',
+        'san-damian',
+        'los-dominicos',
+        'santa-maria-de-manquehue',
+        'lo-curro',
+    ];
+    const sastreriaComunas = [
+        'vitacura',
+        'las-condes',
+        'lo-barnechea',
+        'la-dehesa',
+        'el-golf',
+        'sanhattan',
+        'san-carlos-de-apoquindo',
+    ];
 
     const staticRoutes: MetadataRoute.Sitemap = [
         {
             url: baseUrl,
-            lastModified: new Date(),
+            lastModified,
             changeFrequency: 'monthly',
             priority: 1,
         },
         {
             url: `${baseUrl}/agenda`,
-            lastModified: new Date(),
+            lastModified,
             changeFrequency: 'weekly',
             priority: 0.9,
         },
         {
             url: `${baseUrl}/novias`,
-            lastModified: new Date(),
+            lastModified,
             changeFrequency: 'weekly',
             priority: 0.95,
         },
         {
             url: `${baseUrl}/sastreria`,
-            lastModified: new Date(),
+            lastModified,
             changeFrequency: 'weekly',
             priority: 0.9,
         },
         {
-            url: `${baseUrl}/servicios`,
-            lastModified: new Date(),
-            changeFrequency: 'monthly',
-            priority: 0.8,
-        },
-        {
             url: `${baseUrl}/costuras`,
-            lastModified: new Date(),
+            lastModified,
             changeFrequency: 'weekly',
             priority: 0.85,
         },
         {
             url: `${baseUrl}/precios`,
-            lastModified: new Date(),
+            lastModified,
             changeFrequency: 'weekly',
             priority: 0.95,
         },
         {
             url: `${baseUrl}/costuras/catalogo-completo`,
-            lastModified: new Date(),
+            lastModified,
             changeFrequency: 'weekly',
             priority: 0.95,
         },
         {
             url: `${baseUrl}/restauracion`,
-            lastModified: new Date(),
+            lastModified,
             changeFrequency: 'monthly',
             priority: 0.8,
         },
         {
             url: `${baseUrl}/graduacion`,
-            lastModified: new Date(),
+            lastModified,
             changeFrequency: 'monthly',
             priority: 0.85,
         },
         {
+            url: `${baseUrl}/graduacion/registro-exclusividad`,
+            lastModified,
+            changeFrequency: 'monthly',
+            priority: 0.8,
+        },
+        {
             url: `${baseUrl}/opiniones`,
-            lastModified: new Date(),
+            lastModified,
             changeFrequency: 'monthly',
             priority: 0.7,
         },
         {
             url: `${baseUrl}/portafolio`,
-            lastModified: new Date(),
+            lastModified,
             changeFrequency: 'weekly',
             priority: 0.9,
         },
         {
             url: `${baseUrl}/portafolio/novias/sofia-tres-vestidos-matrimonio-las-condes`,
-            lastModified: new Date(),
+            lastModified,
             changeFrequency: 'monthly',
             priority: 0.95,
         },
         {
             url: `${baseUrl}/faq`,
-            lastModified: new Date(),
+            lastModified,
             changeFrequency: 'monthly',
-            priority: 0.6,
-        },
-        {
-            url: `${baseUrl}/vip`,
-            lastModified: new Date(),
-            changeFrequency: 'monthly',
-            priority: 0.6,
+            priority: 0.7,
         },
         {
             url: `${baseUrl}/registro`,
-            lastModified: new Date(),
+            lastModified,
             changeFrequency: 'monthly',
             priority: 0.5,
         },
         {
             url: `${baseUrl}/cursos`,
-            lastModified: new Date(),
+            lastModified,
             changeFrequency: 'weekly',
-            priority: 0.85,
+            priority: 0.9,
         },
     ];
 
@@ -117,15 +147,15 @@ export default function sitemap(): MetadataRoute.Sitemap {
         // 1. Ruta de Graduación por Comuna
         dynamicRoutes.push({
             url: `${baseUrl}/graduacion/${commune}`,
-            lastModified: new Date(),
+            lastModified,
             changeFrequency: 'weekly',
-            priority: 0.7,
+            priority: 0.75,
         });
 
         // 2. Ruta de Novias por Comuna
         dynamicRoutes.push({
             url: `${baseUrl}/novias/${commune}`,
-            lastModified: new Date(),
+            lastModified,
             changeFrequency: 'weekly',
             priority: 0.8,
         });
@@ -135,9 +165,19 @@ export default function sitemap(): MetadataRoute.Sitemap {
         // 3. Ruta de Costuras por Sector Premium
         dynamicRoutes.push({
             url: `${baseUrl}/costuras/${sector}`,
-            lastModified: new Date(),
+            lastModified,
             changeFrequency: 'weekly',
             priority: 0.9, // Máxima prioridad por la alta transaccionalidad local
+        });
+    });
+
+    sastreriaComunas.forEach(comuna => {
+        // 4. Ruta de Sastrería a Medida por Comuna/Sector
+        dynamicRoutes.push({
+            url: `${baseUrl}/sastreria/${comuna}`,
+            lastModified,
+            changeFrequency: 'weekly',
+            priority: 0.85,
         });
     });
 
