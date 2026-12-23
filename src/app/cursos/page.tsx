@@ -10,11 +10,11 @@ export const metadata = {
     openGraph: {
         title: 'Cursos de Costura en Vitacura | Clases desde Cero | Elena Atelier',
         description: 'Clases presenciales los sábados en Av. Tabancura 1091, Vitacura. Grupos reducidos y materiales incluidos.',
-        images: ['/curso-confeccion.png'],
+        images: [{ url: '/og/cursos.jpg', width: 1200, height: 630, alt: 'Cursos de Costura Elena Atelier Vitacura' }],
     },
     twitter: {
         card: 'summary_large_image',
-        images: ['/curso-confeccion.png'],
+        images: ['/og/cursos.jpg'],
     },
     alternates: {
         canonical: 'https://www.elenalacosturera.cl/cursos',

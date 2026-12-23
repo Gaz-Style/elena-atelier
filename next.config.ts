@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ["transbank-sdk", "nodemailer"],
+  images: {
+    formats: ["image/avif", "image/webp"],
+  },
   experimental: {
     serverActions: {
       bodySizeLimit: "15mb",

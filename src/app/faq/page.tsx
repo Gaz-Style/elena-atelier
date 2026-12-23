@@ -10,11 +10,11 @@ export const metadata: Metadata = {
     openGraph: {
         title: 'Preguntas Frecuentes y Guía de Costura | Elena Atelier',
         description: 'Todo sobre nuestro servicio de arreglos a domicilio, plazos y alta costura en Santiago.',
-        images: [{ url: '/hero_seamstress_taller.png', width: 1200, height: 630, alt: 'Guía y Preguntas Frecuentes Elena Atelier' }],
+        images: [{ url: '/og/taller.jpg', width: 1200, height: 630, alt: 'Guía y Preguntas Frecuentes Elena Atelier' }],
     },
     twitter: {
         card: 'summary_large_image',
-        images: ['/hero_seamstress_taller.png'],
+        images: ['/og/taller.jpg'],
     },
     alternates: {
         canonical: 'https://www.elenalacosturera.cl/faq'

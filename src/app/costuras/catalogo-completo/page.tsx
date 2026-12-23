@@ -19,12 +19,12 @@ export const metadata: Metadata = {
     openGraph: {
         title: "Catálogo Técnico de 150+ Arreglos y Sastrería | Elena Atelier",
         description: "Inventario técnico oficial con 150+ arreglos de alta sastrería a domicilio en Vitacura, Las Condes, Lo Barnechea y La Dehesa.",
-        images: ['/hero_seamstress_taller.png'],
+        images: [{ url: '/og/taller.jpg', width: 1200, height: 630, alt: 'Catálogo Técnico de Arreglos Elena Atelier' }],
         url: 'https://www.elenalacosturera.cl/costuras/catalogo-completo',
     },
     twitter: {
         card: 'summary_large_image',
-        images: ['/hero_seamstress_taller.png'],
+        images: ['/og/taller.jpg'],
     },
     alternates: {
         canonical: 'https://www.elenalacosturera.cl/costuras/catalogo-completo',

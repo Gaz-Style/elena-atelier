@@ -49,11 +49,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         openGraph: {
             title: `Vestidos de Novia & Alta Costura en ${comuna} | ELENA`,
             description: `Diseño exclusivo de vestidos de novia a medida con atención y pruebas para clientas de ${comuna}.`,
-            images: [{ url: '/trabajos/novias/iglesia/Sofi_novia_1.png', width: 1200, height: 630, alt: `Vestidos de Novia en ${comuna} - Elena Atelier` }],
+            images: [{ url: '/og/novias.jpg', width: 1200, height: 630, alt: `Vestidos de Novia en ${comuna} - Elena Atelier` }],
         },
         twitter: {
             card: 'summary_large_image',
-            images: ['/trabajos/novias/iglesia/Sofi_novia_1.png'],
+            images: ['/og/novias.jpg'],
         },
         alternates: {
             canonical: `https://www.elenalacosturera.cl/novias/${resolvedParams.comuna}`,

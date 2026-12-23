@@ -6,11 +6,11 @@ export const metadata: Metadata = {
     openGraph: {
         title: 'Agendar Cita en Taller Vitacura | Elena Atelier',
         description: 'Reserva tu visita presencial en nuestro Atelier de Vitacura.',
-        images: [{ url: '/hero_seamstress_taller.png', width: 1200, height: 630, alt: 'Agendar Cita en Elena Atelier Vitacura' }],
+        images: [{ url: '/og/taller.jpg', width: 1200, height: 630, alt: 'Agendar Cita en Elena Atelier Vitacura' }],
     },
     twitter: {
         card: 'summary_large_image',
-        images: ['/hero_seamstress_taller.png'],
+        images: ['/og/taller.jpg'],
     },
 };
 

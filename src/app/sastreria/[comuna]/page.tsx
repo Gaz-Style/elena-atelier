@@ -55,11 +55,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         openGraph: {
             title,
             description,
-            images: ['/hero_seamstress_taller.png'],
+            images: [{ url: '/og/taller.jpg', width: 1200, height: 630, alt: `Sastrería a Medida en ${comuna} - Elena Atelier` }],
         },
         twitter: {
             card: 'summary_large_image',
-            images: ['/hero_seamstress_taller.png'],
+            images: ['/og/taller.jpg'],
         },
         alternates: {
             canonical: `https://www.elenalacosturera.cl/sastreria/${resolvedParams.comuna}`,

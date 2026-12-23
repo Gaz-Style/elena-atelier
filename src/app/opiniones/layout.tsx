@@ -6,11 +6,11 @@ export const metadata: Metadata = {
     openGraph: {
         title: 'Opiniones y Experiencias de Clientas | Elena Atelier',
         description: 'Testimonios reales sobre nuestro atelier de alta costura y sastrería en Vitacura.',
-        images: [{ url: '/hero_seamstress_taller.png', width: 1200, height: 630, alt: 'Opiniones de Clientas Elena Atelier Vitacura' }],
+        images: [{ url: '/og/taller.jpg', width: 1200, height: 630, alt: 'Opiniones de Clientas Elena Atelier Vitacura' }],
     },
     twitter: {
         card: 'summary_large_image',
-        images: ['/hero_seamstress_taller.png'],
+        images: ['/og/taller.jpg'],
     },
     alternates: {
         canonical: 'https://www.elenalacosturera.cl/opiniones',

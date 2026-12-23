@@ -18,14 +18,14 @@ export const metadata: Metadata = {
     openGraph: {
         title: "Precios de Arreglos de Ropa y Costuras 2026 | Elena Atelier",
         description: "Tarifas transparentes desde $8.000 CLP para bastas, cierres y alta sastrería en Vitacura, Las Condes y Lo Barnechea.",
-        images: ['/hero_seamstress_taller.png'],
+        images: [{ url: '/og/taller.jpg', width: 1200, height: 630, alt: 'Precios de Arreglos de Ropa Elena Atelier' }],
         url: 'https://www.elenalacosturera.cl/precios',
         locale: 'es_CL',
         type: 'website',
     },
     twitter: {
         card: 'summary_large_image',
-        images: ['/hero_seamstress_taller.png'],
+        images: ['/og/taller.jpg'],
     },
     alternates: {
         canonical: 'https://www.elenalacosturera.cl/precios',

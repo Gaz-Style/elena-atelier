@@ -10,11 +10,11 @@ export const metadata = {
   openGraph: {
     title: 'Portafolio de Alta Costura y Vestidos | Elena Atelier',
     description: 'Archivo real de vestidos de novia, gala, restauración y diseño a medida.',
-    images: [{ url: '/trabajos/model_desnuda_color.png', width: 1200, height: 630, alt: 'Portafolio Elena Atelier' }],
+    images: [{ url: '/og/home.jpg', width: 1200, height: 630, alt: 'Portafolio Elena Atelier' }],
   },
   twitter: {
     card: 'summary_large_image',
-    images: ['/trabajos/model_desnuda_color.png'],
+    images: ['/og/home.jpg'],
   },
 };
 
