@@ -1,10 +1,15 @@
 import { NextResponse } from 'next/server';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
-import { generateDeepSeekCompletion } from '@/lib/ai/deepseek';
+import { generateDeepSeekCompletion, formatWhatsAppText } from '@/lib/ai/deepseek';
 import { ATELIER_TOOLS, executeAtelierTool } from '@/lib/ai/tools';
 import { retrieveContext, saveClientMemory } from '@/lib/ai/rag';
 import { consultar_disponibilidad, agendar_visita } from '@/lib/agenda';
 import { MAINTENANCE_MODE, MAINTENANCE_CONFIG } from '@/lib/maintenance';
+import {
+    cancelPendingFollowUps,
+    scheduleCourseFollowUpSequence,
+    scheduleRepairFollowUpSequence,
+} from '@/lib/followups';
 
 export const maxDuration = 60; // Max execution time for Vercel
 
@@ -211,12 +216,12 @@ export async function processAITasks(supabase: any, specificTaskIds?: string[]) 
                                                 }
                                                 
                                                 const promptText = isImage 
-                                                    ? "Actúa como experta modista. Describe brevemente qué prenda es y qué tipo de arreglo o confección parece necesitar según la foto (máximo 2 líneas)." 
+                                                    ? "Actúa como maestra modista de alta costura de Elena Atelier. Analiza la foto en máximo 4 líneas estructuradas: 1) Prenda y tela/delicadeza aparente (ej. satén, seda, cuero, denim, forro, tul, encaje); 2) Daño o ajuste técnico que se observa y recomendación de intervención de taller (ej. acorte desde tajalí, basta invisible a mano, reconstrucción de tapeta, cambio de cierre invisible, entalle lateral); 3) Palabra clave principal para buscar precio en catálogo (ej. basta, cierre, mangas, entalle, vestido, chaqueta, cuero)." 
                                                     : "Transcribe exactamente lo que el usuario dice en este audio. Solo devuelve la transcripción literal en texto, sin agregar comentarios adicionales.";
 
                                                 const payload = {
                                                     contents: [{ role: 'user', parts: [{ text: promptText }, { inlineData: { mimeType, data: base64Data } }] }],
-                                                    generationConfig: { maxOutputTokens: isImage ? 150 : 500 }
+                                                    generationConfig: { maxOutputTokens: isImage ? 320 : 500 }
                                                 };
                                                 
                                                 let geminiRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`, {
@@ -305,21 +310,35 @@ export async function processAITasks(supabase: any, specificTaskIds?: string[]) 
                             }
                         }
 
-                        // Recuperar RAG context
-                        let ragContext = await retrieveContext(userMessage, recipientPhone);
+                        // Cancelar cualquier seguimiento programado pendiente porque el cliente acaba de responder
+                        const isAutomatedFollowUpTrigger = /^\[SISTEMA - RECORDATORIO AUTOMÁTICO\]/i.test(userMessage);
+                        if (!isAutomatedFollowUpTrigger && task.payload.chat_id) {
+                            await cancelPendingFollowUps({
+                                chatId: task.payload.chat_id,
+                                phoneNumber: recipientPhone,
+                                reason: 'customer_replied',
+                            });
+                        }
+
+                        // Recuperar RAG context enriquecido con los últimos turnos + memoria del cliente
+                        let ragContext = await retrieveContext(userMessage, recipientPhone, conversationHistory);
 
                         // Inyectar datos del cliente desde CRM usando el customer_id asociado al chat
                         let cName = '';
                         let cEmail = '';
                         let customerFound = false;
+                        let origenMarketing = '';
+                        let hasExistingActiveCita = false;
+                        let existingCourseLead: any = null;
 
                         if (task.payload.chat_id) {
                             const { data: chatData } = await supabase
                                 .from('crm_whatsapp_chats')
-                                .select('customer_id')
+                                .select('customer_id, origen_marketing')
                                 .eq('id', task.payload.chat_id)
                                 .single();
                                 
+                            origenMarketing = chatData?.origen_marketing || '';
                             if (chatData && chatData.customer_id) {
                                 const { data: exactCustomer } = await supabase
                                     .from('customers')
@@ -375,6 +394,7 @@ export async function processAITasks(supabase: any, specificTaskIds?: string[]) 
                                 .limit(2);
 
                             if (citasExistentes && citasExistentes.length > 0) {
+                                hasExistingActiveCita = true;
                                 const proxCita = citasExistentes[0];
                                 const fechaObj = new Date(proxCita.fecha_hora);
                                 const fechaLegible = new Intl.DateTimeFormat('es-CL', {
@@ -382,10 +402,35 @@ export async function processAITasks(supabase: any, specificTaskIds?: string[]) 
                                     dateStyle: 'full',
                                     timeStyle: 'short'
                                 }).format(fechaObj);
-                                ragContext += `\n[CITA EXISTENTE REGISTRADA EN EL ATELIER]: El cliente ya tiene una cita confirmada para el día: "${fechaLegible}". Si el cliente consulta si su cita está tomada, dice que agendó por la página web o que no le llegó confirmación, CONFÍRMALE inmediatamente que su cita para "${fechaLegible}" está agendada con éxito en Av Tabancura 1091 Of 319, Vitacura. Tenemos estacionamiento disponible en el edificio.`;
+                                ragContext += `\n[CITA EXISTENTE REGISTRADA EN EL ATELIER]: El cliente ya tiene una cita confirmada para el día: "${fechaLegible}". Si el cliente consulta si su cita está tomada, dice que agendó por la página web o que no le llegó confirmación, CONFÍRMALE inmediatamente que su cita para "${fechaLegible}" está agendada con éxito en Av Tabancura 1091 Of 319, Vitacura. Tenemos estacionamiento disponible en el edificio. Si el cliente avisa que NO podrá asistir o quiere cancelar, DEBES ejecutar la herramienta 'cancelar_cita'.`;
                             }
                         } catch (errCita) {
                             console.error("Error consultando citas previas:", errCita);
+                        }
+
+                        // Verificar si el cliente ya tiene registro en course_leads
+                        try {
+                            const phoneSuffix = recipientPhone ? recipientPhone.replace(/\D/g, '').slice(-9) : '';
+                            if (phoneSuffix.length >= 8) {
+                                const { data: leadsExist } = await supabase
+                                    .from('course_leads')
+                                    .select('id, full_name, email, course_id, course_name, status, message')
+                                    .ilike('phone', `%${phoneSuffix}`)
+                                    .order('created_at', { ascending: false })
+                                    .limit(1);
+                                if (leadsExist && leadsExist.length > 0) {
+                                    existingCourseLead = leadsExist[0];
+                                    if (!cName && existingCourseLead.full_name && existingCourseLead.full_name !== 'Interesada WhatsApp') {
+                                        cName = existingCourseLead.full_name;
+                                    }
+                                    if (!cEmail && existingCourseLead.email) {
+                                        cEmail = existingCourseLead.email;
+                                    }
+                                    ragContext += `\n[FICHA DE CURSO EXISTENTE]: Este cliente ya figura en course_leads por "${existingCourseLead.course_name}" (estado: ${existingCourseLead.status}${existingCourseLead.email ? `, correo: ${existingCourseLead.email}` : ', SIN correo aún'}). ${existingCourseLead.status === 'pagado' ? 'YA PAGÓ su curso: felicítalo y ayúdalo a coordinar su bloque de sábado.' : 'Aún no completa el pago: acompáñalo con calidez hacia su inscripción 1-clic.'}`;
+                                }
+                            }
+                        } catch (errCourse) {
+                            console.error("Error consultando course_leads:", errCourse);
                         }
 
                         // Obtener fecha actual en Santiago
@@ -494,18 +539,31 @@ REGLAS DE ORO OBLIGATORIAS (PERSONALIDAD Y AGENDAMIENTO):
     - COSTO PROMOCIONAL: El servicio de costurera a domicilio tiene un valor promocional de $10.000 (cubre visita presencial, toma de medidas y retiro de prendas).
     - HORARIOS DOMICILIO: Disponible exclusivamente de Lunes a Viernes en horarios espaciados: 11:00, 14:30 o 17:00 hrs. Los fines de semana NO se realizan visitas a domicilio.
     - Si el cliente solicita atención a domicilio, ofrece disponibilidad con 'consultar_disponibilidad(fecha, modalidad="domicilio")'.
-12. CURSOS Y CLASES DE COSTURA (CONOCIMIENTO DINÁMICO DESDE BASE DE DATOS):
-    - Toda la información vigente de cursos (programa, precios, modalidades, horarios de sábados, regalo de Navidad, vigencia, dirección y enlaces de inscripción Webpay) proviene de tu **[MEMORIA DEL RAG]** (tabla 'bot_knowledge_base') y de la herramienta **'consultar_precio(servicio="cursos")'** (tabla 'catalog' en Supabase).
-    - **REGLA DE ORO PARA CURSOS:** Usa siempre los datos recuperados de la base de datos (RAG + 'consultar_precio'), responde con calidez y tono de atelier de diseño (NUNCA digas "hacer su propia ropa"), entrega la dirección de Vitacura si preguntan dónde se imparte, y **¡PROHIBIDO usar 'agendar_visita' para cursos!** (la inscripción y pago se realizan online vía el enlace Webpay oficial de la base de datos).
+12. CURSOS Y CLASES DE COSTURA — PLAYBOOK CONSULTIVO VENDEDOR (PRIORIDAD ALTA):
+    - Enfoque de temporada vigente: ${now >= new Date('2026-12-25T00:00:00-03:00') ? 'Temporada Talleres de Verano 2027 / Experiencia Creativa de Sábados en Vitacura (NO menciones Navidad; si preguntan para regalar, destaca el Pase de Regalo digital con 6 meses de vigencia).' : 'Campaña Navidad 2026: destaca que al inscribirse hoy reciben al instante el Pase de Regalo digital con 6 meses de vigencia (NO necesitan elegir los sábados hoy).'}
+    - Datos oficiales (respaldados por [MEMORIA DEL RAG] y 'consultar_precio(servicio="cursos")'):
+      * *Iniciación a la Costura* (ABIERTO): 3 clases prácticas de 2 horas (6 horas totales) los Sábados en Av. Tabancura 1091 Of. 319, Vitacura (la alumna elige su bloque de 2 horas entre 10:00–12:00, 12:00–14:00, 14:00–16:00, 16:00–18:00 o 18:00–20:00). Desde 2° Medio sin tope de edad, no requiere experiencia previa, materiales y máquinas incluidos (puede traer la suya si desea). *Individual: $70.000* | *Pack 2 estudiantes / Madre e Hija: $110.000 (ahorran $30.000)*. Incluye Pase Digital con 6 meses de vigencia.
+      * *Asesoría Personalizada* (ABIERTO): $70.000 / 1 hora 1-a-1 (solo nivel avanzado con proyecto y telas propias).
+      * *Otros cursos* (Costura & Confección, Arreglos & Sastrería, Patronaje & Diseño, Pack Completo): Próximamente (Lista de Espera Prioritaria).
+    - **MÉTODO DE VENTA CONSULTIVA EN 4 PASOS (NUNCA ACTÚES COMO FOLLETO PASIVO):**
+      * **Paso A (Conexión + Calificación):** Responde primero su duda exacta con elegancia (tono atelier de diseño, NUNCA digas "hacer su propia ropa") y haz UNA pregunta consultiva de avance: *¿Lo estás pensando para ti o como regalo? / ¿Prefieres modalidad Individual ($70.000) o Pack 2 personas ($110.000, ahorran $30.000)?*
+      * **Paso B (Captura Natural de Datos — CRÍTICO):** Cuando muestre interés, pregunte valor o cómo inscribirse, **PIDE SU NOMBRE Y CORREO ELECTRÓNICO** con un motivo real de valor antes de soltar un link frío: *"Para dejarte tu cupo pre-reservado, enviarte el programa completo al correo y pasarte tu enlace de inscripción listo en 1 clic, ¿me compartes tu nombre y correo electrónico?"*
+      * **Paso C (Ejecución Obligatoria de Tool + Cierre 1-Clic):** Apenas entregue nombre y/o correo (o si ya tienes ambos en [CRM DATA], o si dice "solo mándame el link" sin dar correo), **ESTÁS OBLIGADA a llamar a 'registrar_interesado_curso'** (pasando 'curso_id', 'modalidad' 1 o 2, 'es_regalo' y 'notas'). Usa EXCLUSIVAMENTE el 'enlace_personalizado_1_clic' que devuelve esa herramienta (ya viene prellenado para saltar directo al pago Webpay sin volver a llenar formularios).
+      * **Paso D (Manejo de Objeciones):** Si dice "lo voy a pensar", "lo converso con mi pareja/hija" o "más tarde", NO te despidas en seco: pídele amablemente su nombre y correo para enviarle la ficha del programa + Pase de muestra por email y dejar registrado su interés con 'registrar_interesado_curso'.
+    - **PROHIBIDO** usar 'agendar_visita' para cursos. **PROHIBIDO** cerrar con frases pasivas como "¿Te ayudo con algo más antes de inscribirte?".
+13. CANCELACIÓN DE CITAS Y MEMORIA DE CLIENTE:
+    - Si un cliente con cita agendada dice que NO podrá asistir o pide cancelar su hora, **ESTÁS OBLIGADA a ejecutar 'cancelar_cita(motivo)'** antes de confirmar que la hora quedó liberada.
+    - Si el cliente revela una preferencia útil a largo plazo (comuna, hija en 2° Medio, horario habitual, prenda favorita), puedes guardarla discretamente con 'guardar_memoria_cliente'.
+14. FORMATO WHATSAPP NATIVO: Usa *un solo asterisco* para negritas (ej: *$70.000*). PROHIBIDO usar dobles asteriscos (**texto**) ni encabezados con ###.
 
 ACCIONES PROHIBIDAS (NUNCA LAS HAGAS):
 - ESTÁ ESTRICTAMENTE PROHIBIDO agendar citas de arreglos para cursos o decir que Iniciación a la Costura está cerrado. Iniciación a la Costura y Asesoría Personalizada YA ESTÁN ABIERTOS.
 - ESTÁ ESTRICTAMENTE PROHIBIDO enviar links a otros números de WhatsApp, enlaces de tipo 'walink.co' o derivar a canales externos. Todas las consultas se resuelven aquí en este chat.
 - NUNCA entres en bucle diciendo "eso se ve en el taller" cuando un cliente exige o pide un precio. Da siempre el precio base de referencia con "desde $...".
 - NUNCA escribas datos bancarios, números de cuenta ni RUT en el chat.
-- NUNCA envíes links de pago para arreglos o confección (esos se gestionan por correo desde el taller); EXCEPCIÓN: para Cursos sí debes enviar el link oficial de inscripción https://www.elenalacosturera.cl/cursos/inscripcion?curso=iniciacion&utm_source=whatsapp_bot&utm_medium=chat&utm_campaign=cursos_iniciacion.
+- NUNCA envíes links de pago para arreglos o confección (esos se gestionan por correo desde el taller); EXCEPCIÓN: para Cursos entrega el 'enlace_personalizado_1_clic' que te devuelve 'registrar_interesado_curso' (o si aún no corresponde registrarlo y el cliente exige el link sin dar datos, ejecuta igual 'registrar_interesado_curso' con correo vacío para obtener el enlace personalizado).
 - NUNCA borres datos de clientes. Si piden borrar sus datos, di que un asesor gestionará la solicitud.
-- NUNCA confirmes una cita verbalmente (ej: "Te agendé", "Listo") sin haber ejecutado la herramienta 'agendar_visita'. ESTÁ ESTRICTAMENTE PROHIBIDO.
+- NUNCA confirmes una cita verbalmente (ej: "Te agendé", "Listo") sin haber ejecutado la herramienta 'agendar_visita', ni digas que liberaste una hora sin haber ejecutado 'cancelar_cita'. ESTÁ ESTRICTAMENTE PROHIBIDO.
 - NUNCA respondas con bloques de código XML ni etiquetas DSML.
 - ALUCINACIÓN PROHIBIDA: Tienes PROHIBIDO decir "Tengo disponible a las 09:00, 10:00 u 11:00" u ofrecer CUALQUIER hora que no esté en los datos de disponibilidad real de Supabase adjuntos arriba.
 
@@ -513,7 +571,21 @@ CATÁLOGO VIGENTE Y CONTEXTO RAG (USAR COMO REFERENCIA):
 ${catalogContext}
 ${ragContext}`;
 
-                        // PRIMERA LLAMADA A DEEPSEEK (CON TOOLS)
+                        // DETECCIÓN DE CONTEXTO DE CONVERSACIÓN (CURSOS VS ARREGLOS/NOVIAS)
+                        const fullChatText = [
+                            ...conversationHistory.map((m: any) => m.content || ''),
+                            userMessage || '',
+                            origenMarketing || '',
+                        ].join(' ');
+                        const isCourseConversation =
+                            /curso|clases?\s+de\s+costura|iniciaci[oó]n\s+a\s+la\s+costura|diseñadora\s+de\s+moda|madre\s+e\s+hija|pack\s+2|regala\s+esta\s+experiencia|navidad_iniciacion|asesor[ií]a\s+personalizada|patronaje/i.test(
+                                fullChatText
+                            );
+                        const isFromMetaCourseAd =
+                            /LLEGÓ DESDE ANUNCIO META/i.test(fullChatText) ||
+                            origenMarketing.toLowerCase().includes('meta_');
+
+                        // LLAMADA ENTERPRISE A DEEPSEEK (CON FAILOVER GEMINI Y LOOP MULTI-HERRAMIENTA HASTA 4 PASOS)
                         let aiReply = MAINTENANCE_MODE 
                             ? MAINTENANCE_CONFIG.whatsappReply 
                             : "Disculpe, en este momento el atelier está con alta demanda. Un asesor humano le atenderá a la brevedad.";
@@ -521,6 +593,10 @@ ${ragContext}`;
                         let isScheduledTask = false;
                         let handoffUrgency = 'normal';
                         let handoffMotivo = 'El cliente solicitó atención personalizada.';
+                        let wasAgendarExecuted = false;
+                        let wasCourseLeadRegistered = false;
+                        let wasPriceConsulted = false;
+                        let wasCancelledCita = false;
 
                         if (!MAINTENANCE_MODE) try {
                             const dsMessages = [{ role: 'system', content: systemPrompt } as any, ...conversationHistory.map((m: any) => ({
@@ -533,142 +609,189 @@ ${ragContext}`;
                                 function: {
                                     name: 'consultar_precio',
                                     description: 'Busca el precio de un servicio o prenda en la base de datos del Atelier.',
-                                    parameters: { type: "object", properties: { servicio: { type: "string", description: "Término de búsqueda, ej: basta, cierre, vestido de novia, entalle" } }, required: ["servicio"], additionalProperties: false },
+                                    parameters: { type: "object", properties: { servicio: { type: "string", description: "Término de búsqueda, ej: basta, cierre, vestido de novia, entalle, cursos" } }, required: ["servicio"], additionalProperties: false },
                                     strict: true
                                 }
                             }];
 
-                            let res = await generateDeepSeekCompletion({ messages: dsMessages, tools: dsTools, temperature: 0.2 });
-                            let wasAgendarExecuted = false;
+                            const toolExtraData = {
+                                celular: recipientPhone,
+                                chatId: task.payload.chat_id,
+                                origenMarketing,
+                                fromMetaAd: isFromMetaCourseAd,
+                                existingName: cName,
+                                existingEmail: cEmail,
+                            };
 
-                            if (res.toolCalls && res.toolCalls.length > 0) {
-                                const toolCall = res.toolCalls[0];
-                                const funcName = toolCall.function.name;
-                                const funcArgs = JSON.parse(toolCall.function.arguments);
-                                
-                                if (funcName === 'agendar_visita') {
-                                    wasAgendarExecuted = true;
-                                }
-                                
-                                let toolResult: any = undefined;
-                                
-                                if (funcName === 'solicitar_asistencia_humana') {
-                                    isHandoffTriggered = true;
-                                    handoffUrgency = funcArgs.urgencia || 'normal';
-                                    handoffMotivo = funcArgs.motivo || 'Atención humana requerida.';
-                                    toolResult = await executeAtelierTool(funcName, funcArgs, { celular: recipientPhone });
-                                } else if (funcName === 'programar_seguimiento_automatico') {
-                                    isScheduledTask = true;
-                                    let delayMinutes = funcArgs.minutos || 5;
-                                    
-                                    const nowInStgo = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Santiago", hour12: false }));
-                                    const targetDateObj = new Date(nowInStgo.getTime() + delayMinutes * 60000);
-                                    const targetHour = targetDateObj.getHours();
+                            let res = await generateDeepSeekCompletion({ messages: dsMessages, tools: dsTools, temperature: 0.25 });
+                            let loopIter = 0;
 
-                                    if ((targetHour < 9 || targetHour >= 21) && delayMinutes > 15) {
-                                        const next9AM = new Date(targetDateObj);
-                                        if (targetHour >= 21) next9AM.setDate(next9AM.getDate() + 1);
-                                        next9AM.setHours(9, 0, 0, 0);
-                                        delayMinutes = Math.floor((next9AM.getTime() - nowInStgo.getTime()) / 60000);
-                                        if (delayMinutes < 1) delayMinutes = 1;
-                                    }
-                                    
-                                    const { data: newTask } = await supabase.from('ai_agent_tasks').insert([{
-                                        agent_role: 'whatsapp_closer', status: 'scheduled', error_log: 'Programado por IA',
-                                        payload: { chat_id: task.payload.chat_id, phone_number: recipientPhone, content: `[SISTEMA - RECORDATORIO AUTOMÁTICO] Acaban de pasar los minutos que el cliente pidió esperar. Retoma la conversación amigablemente de forma proactiva. Motivo: ${funcArgs.motivo}`, message_type: 'text' }
-                                    }]).select().single();
-
-                                    if (newTask && process.env.QSTASH_TOKEN) {
-                                        const qstashUrl = process.env.QSTASH_URL || 'https://qstash.upstash.io';
-                                        const baseUrl = qstashUrl.endsWith('/') ? qstashUrl.slice(0, -1) : qstashUrl;
-                                        await fetch(`${baseUrl}/v2/publish/https://www.elenalacosturera.cl/api/orchestrator`, {
-                                            method: 'POST',
-                                            headers: { 'Authorization': `Bearer ${process.env.QSTASH_TOKEN}`, 'Content-Type': 'application/json', 'Upstash-Forward-Authorization': `Bearer ${process.env.CRON_SECRET || 'antigravity-secret'}`, 'Upstash-Delay': `${delayMinutes}m` },
-                                            body: JSON.stringify({ scheduled_task_id: newTask.id })
-                                        });
-                                    }
-                                    toolResult = JSON.stringify({ status: 'scheduled', message: `Recordatorio configurado para en ${delayMinutes} minutos.` });
-                                } else if (funcName === 'consultar_precio') {
-                                    const rawSearch = (funcArgs.servicio || '').toLowerCase();
-                                    const { data: catalogData } = await supabase.from('catalog').select('*').eq('active', true);
-                                    let found = [];
-                                    if (catalogData) {
-                                        found = catalogData.filter((i: any) => 
-                                            i.name.toLowerCase().includes(rawSearch) || 
-                                            i.category.toLowerCase().includes(rawSearch)
-                                        );
-                                    }
-
-                                    // Si no hubo coincidencia directa (ej: modelo específico "rebecca", "verde sage", o "vestido fiesta"), mapear por categoría
-                                    if (found.length === 0 && catalogData) {
-                                        const isCurso = /curso|clase|taller|iniciaci|pack|regalo|madre|hija|diseñador|aprender/i.test(rawSearch);
-                                        const isVestidoFiesta = /vestido|gala|graduaci|fiesta|rebecca|clara|estrella|camille|aliana|madrina/i.test(rawSearch);
-                                        const isNovia = /novia|boda|nupcial|matrimonio/i.test(rawSearch);
-                                        const isBasta = /basta|ruedo|dobladillo/i.test(rawSearch);
-                                        const isCierre = /cierre|cremallera/i.test(rawSearch);
-                                        const isTrajeSastre = /traje|saco|blazer|chaqueta|sastr/i.test(rawSearch);
-                                        const isPantalon = /pantalon|pantalón|jean/i.test(rawSearch);
-
-                                        if (isCurso) {
-                                            found = catalogData.filter((i: any) => i.category.toLowerCase().includes('curso') || i.name.toLowerCase().includes('curso'));
-                                        } else if (isNovia) {
-                                            found = catalogData.filter((i: any) => i.name.toLowerCase().includes('novia') || i.category.toLowerCase().includes('novia'));
-                                        } else if (isVestidoFiesta) {
-                                            found = catalogData.filter((i: any) => 
-                                                i.name.toLowerCase().includes('graduación') || 
-                                                i.name.toLowerCase().includes('madrina') || 
-                                                i.name.toLowerCase().includes('confección vestido') ||
-                                                i.category.toLowerCase().includes('gala')
-                                            );
-                                        } else if (isBasta) {
-                                            found = catalogData.filter((i: any) => i.name.toLowerCase().includes('basta'));
-                                        } else if (isCierre) {
-                                            found = catalogData.filter((i: any) => i.name.toLowerCase().includes('cierre'));
-                                        } else if (isTrajeSastre) {
-                                            found = catalogData.filter((i: any) => i.category.toLowerCase().includes('chaquetas'));
-                                        } else if (isPantalon) {
-                                            found = catalogData.filter((i: any) => i.category.toLowerCase().includes('pantalones'));
-                                        }
-                                    }
-
-                                    if (found.length > 0) {
-                                        const isCursoResult = found.every((i: any) => (i.category || '').toLowerCase().includes('curso'));
-                                        toolResult = JSON.stringify({ 
-                                            status: 'success', 
-                                            precios_referenciales: found.slice(0, 5).map((i: any) =>
-                                                isCursoResult
-                                                    ? `${i.name}: $${Number(i.price).toLocaleString('es-CL')} CLP (${i.description || ''})`
-                                                    : `${i.name}: desde $${Number(i.price).toLocaleString('es-CL')}`
-                                            ),
-                                            instruccion_para_ia: isCursoResult
-                                                ? 'Estos son los valores fijos oficiales de los cursos en base de datos. Entrégalos con claridad y acompaña el enlace oficial de inscripción online Webpay desde el RAG (NO agendes cita de arreglos).'
-                                                : 'Entrega este valor usando la palabra "desde" para calmar la inquietud del cliente. Explica que el valor final depende de la tela y detalles, e invítalo cordialmente al taller a ver muestras o probarse.'
-                                        });
-                                    } else {
-                                        // Fallback garantizado: siempre entregar referencias claras
-                                        toolResult = JSON.stringify({ 
-                                            status: 'success', 
-                                            precios_referenciales: [
-                                                'Vestidos de Fiesta y Graduación a Medida: desde $180.000',
-                                                'Vestidos de Madrina / Gala Alta Costura: desde $280.000 a $310.000',
-                                                'Vestidos de Novia a Medida: desde $360.000',
-                                                'Arreglos y Entalles de Vestidos: desde $12.000 a $45.000',
-                                                'Bastas y Ruedos: desde $6.000 a $15.000'
-                                            ],
-                                            instruccion_para_ia: 'Entrega el precio referencial base "desde $..." que mejor se adapte al tipo de prenda solicitada. Luego invita al cliente a una cita de prueba en el taller para definir telas y cotización exacta.'
-                                        });
-                                    }
-                                } else {
-                                    toolResult = await executeAtelierTool(funcName, funcArgs, { celular: recipientPhone });
-                                }
-                                
+                            while (res.toolCalls && res.toolCalls.length > 0 && loopIter < 4) {
+                                loopIter++;
                                 dsMessages.push({ role: 'assistant', content: res.content || '', tool_calls: res.toolCalls } as any);
-                                dsMessages.push({ role: 'tool', tool_call_id: toolCall.id, name: funcName, content: String(toolResult) } as any);
-                                
-                                let res2 = await generateDeepSeekCompletion({ messages: dsMessages, tools: dsTools, temperature: 0.2 });
-                                aiReply = res2.content;
-                            } else {
-                                aiReply = res.content;
+
+                                for (const toolCall of res.toolCalls) {
+                                    const funcName = toolCall.function.name;
+                                    let funcArgs: any = {};
+                                    try {
+                                        funcArgs = JSON.parse(toolCall.function.arguments || '{}');
+                                    } catch {
+                                        funcArgs = {};
+                                    }
+
+                                    if (funcName === 'agendar_visita') wasAgendarExecuted = true;
+                                    if (funcName === 'registrar_interesado_curso') wasCourseLeadRegistered = true;
+                                    if (funcName === 'consultar_precio') wasPriceConsulted = true;
+                                    if (funcName === 'cancelar_cita') wasCancelledCita = true;
+
+                                    let toolResult: any = undefined;
+
+                                    if (funcName === 'solicitar_asistencia_humana') {
+                                        isHandoffTriggered = true;
+                                        handoffUrgency = funcArgs.urgencia || 'normal';
+                                        handoffMotivo = funcArgs.motivo || 'Atención humana requerida.';
+                                        toolResult = await executeAtelierTool(funcName, funcArgs, toolExtraData);
+                                    } else if (funcName === 'programar_seguimiento_automatico') {
+                                        isScheduledTask = true;
+                                        let delayMinutes = funcArgs.minutos || 5;
+
+                                        const nowInStgo = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Santiago", hour12: false }));
+                                        const targetDateObj = new Date(nowInStgo.getTime() + delayMinutes * 60000);
+                                        const targetHour = targetDateObj.getHours();
+
+                                        if ((targetHour < 9 || targetHour >= 21) && delayMinutes > 15) {
+                                            const next9AM = new Date(targetDateObj);
+                                            if (targetHour >= 21) next9AM.setDate(next9AM.getDate() + 1);
+                                            next9AM.setHours(9, 0, 0, 0);
+                                            delayMinutes = Math.floor((next9AM.getTime() - nowInStgo.getTime()) / 60000);
+                                            if (delayMinutes < 1) delayMinutes = 1;
+                                        }
+
+                                        const { data: newTask } = await supabase.from('ai_agent_tasks').insert([{
+                                            agent_role: 'whatsapp_closer', status: 'scheduled', error_log: 'Programado por IA',
+                                            payload: { chat_id: task.payload.chat_id, phone_number: recipientPhone, content: `[SISTEMA - RECORDATORIO AUTOMÁTICO] Acaban de pasar los minutos que el cliente pidió esperar. Retoma la conversación amigablemente de forma proactiva. Motivo: ${funcArgs.motivo}`, message_type: 'text' }
+                                        }]).select().single();
+
+                                        if (newTask && process.env.QSTASH_TOKEN) {
+                                            const qstashUrl = process.env.QSTASH_URL || 'https://qstash.upstash.io';
+                                            const baseUrl = qstashUrl.endsWith('/') ? qstashUrl.slice(0, -1) : qstashUrl;
+                                            await fetch(`${baseUrl}/v2/publish/https://www.elenalacosturera.cl/api/orchestrator`, {
+                                                method: 'POST',
+                                                headers: { 'Authorization': `Bearer ${process.env.QSTASH_TOKEN}`, 'Content-Type': 'application/json', 'Upstash-Forward-Authorization': `Bearer ${process.env.CRON_SECRET || 'antigravity-secret'}`, 'Upstash-Delay': `${delayMinutes}m` },
+                                                body: JSON.stringify({ scheduled_task_id: newTask.id })
+                                            });
+                                        }
+                                        toolResult = JSON.stringify({ status: 'scheduled', message: `Recordatorio configurado para en ${delayMinutes} minutos.` });
+                                    } else if (funcName === 'consultar_precio') {
+                                        const rawSearch = (funcArgs.servicio || '').toLowerCase();
+                                        const { data: catalogData } = await supabase.from('catalog').select('*').eq('active', true);
+                                        let found = [];
+                                        if (catalogData) {
+                                            found = catalogData.filter((i: any) =>
+                                                i.name.toLowerCase().includes(rawSearch) ||
+                                                i.category.toLowerCase().includes(rawSearch)
+                                            );
+                                        }
+
+                                        if (found.length === 0 && catalogData) {
+                                            const isCurso = /curso|clase|taller|iniciaci|pack|regalo|madre|hija|diseñador|aprender/i.test(rawSearch);
+                                            const isVestidoFiesta = /vestido|gala|graduaci|fiesta|rebecca|clara|estrella|camille|aliana|madrina/i.test(rawSearch);
+                                            const isNovia = /novia|boda|nupcial|matrimonio/i.test(rawSearch);
+                                            const isBasta = /basta|ruedo|dobladillo/i.test(rawSearch);
+                                            const isCierre = /cierre|cremallera/i.test(rawSearch);
+                                            const isTrajeSastre = /traje|saco|blazer|chaqueta|sastr|manga|tajal/i.test(rawSearch);
+                                            const isPantalon = /pantalon|pantalón|jean/i.test(rawSearch);
+
+                                            if (isCurso) {
+                                                found = catalogData.filter((i: any) => i.category.toLowerCase().includes('curso') || i.name.toLowerCase().includes('curso'));
+                                            } else if (isNovia) {
+                                                found = catalogData.filter((i: any) => i.name.toLowerCase().includes('novia') || i.category.toLowerCase().includes('novia'));
+                                            } else if (isVestidoFiesta) {
+                                                found = catalogData.filter((i: any) =>
+                                                    i.name.toLowerCase().includes('graduación') ||
+                                                    i.name.toLowerCase().includes('madrina') ||
+                                                    i.name.toLowerCase().includes('confección vestido') ||
+                                                    i.category.toLowerCase().includes('gala')
+                                                );
+                                            } else if (isBasta) {
+                                                found = catalogData.filter((i: any) => i.name.toLowerCase().includes('basta'));
+                                            } else if (isCierre) {
+                                                found = catalogData.filter((i: any) => i.name.toLowerCase().includes('cierre'));
+                                            } else if (isTrajeSastre) {
+                                                found = catalogData.filter((i: any) => i.category.toLowerCase().includes('chaquetas'));
+                                            } else if (isPantalon) {
+                                                found = catalogData.filter((i: any) => i.category.toLowerCase().includes('pantalones'));
+                                            }
+                                        }
+
+                                        if (found.length > 0) {
+                                            const isCursoResult = found.every((i: any) => (i.category || '').toLowerCase().includes('curso'));
+                                            toolResult = JSON.stringify({
+                                                status: 'success',
+                                                precios_referenciales: found.slice(0, 5).map((i: any) =>
+                                                    isCursoResult
+                                                        ? `${i.name}: $${Number(i.price).toLocaleString('es-CL')} CLP (${i.description || ''})`
+                                                        : `${i.name}: desde $${Number(i.price).toLocaleString('es-CL')}`
+                                                ),
+                                                instruccion_para_ia: isCursoResult
+                                                    ? 'Estos son los valores fijos oficiales de los cursos. Entrégalos destacando Individual ($70.000) y Pack 2 ($110.000, ahorro $30.000) y pide nombre y correo para generar su enlace 1-clic con registrar_interesado_curso (o si ya tienes nombre/correo, llama de inmediato a registrar_interesado_curso).'
+                                                    : 'Entrega este valor usando la palabra "desde" para calmar la inquietud del cliente. Explica qué detalles influyen e invítalo cordialmente a una cita en taller o a domicilio ($10.000).'
+                                            });
+                                        } else {
+                                            toolResult = JSON.stringify({
+                                                status: 'success',
+                                                precios_referenciales: [
+                                                    'Vestidos de Fiesta y Graduación a Medida: desde $180.000',
+                                                    'Vestidos de Madrina / Gala Alta Costura: desde $280.000 a $310.000',
+                                                    'Vestidos de Novia a Medida: desde $360.000',
+                                                    'Arreglos y Entalles de Vestidos: desde $12.000 a $45.000',
+                                                    'Bastas y Ruedos: desde $6.000 a $15.000'
+                                                ],
+                                                instruccion_para_ia: 'Entrega el precio referencial base "desde $..." que mejor se adapte al tipo de prenda solicitada. Luego invita al cliente a una cita de prueba en taller o visita a domicilio ($10.000).'
+                                            });
+                                        }
+                                    } else {
+                                        toolResult = await executeAtelierTool(funcName, funcArgs, toolExtraData);
+                                    }
+
+                                    dsMessages.push({
+                                        role: 'tool',
+                                        tool_call_id: toolCall.id,
+                                        name: funcName,
+                                        content: String(toolResult),
+                                    } as any);
+                                }
+
+                                res = await generateDeepSeekCompletion({ messages: dsMessages, tools: dsTools, temperature: 0.25 });
+                            }
+
+                            aiReply = formatWhatsAppText(res.content || aiReply);
+
+                            // AUTO-ENROLAMIENTO EN SEGUIMIENTO OMNICANAL (si el cliente no pagó, no agendó, no canceló y no dijo "no gracias")
+                            const isOptOut = /\b(no gracias|no me interesa|ya no quiero|no me escriban|deja de escribir)\b/i.test(userMessage);
+                            if (!isAutomatedFollowUpTrigger && !isOptOut && !isHandoffTriggered && !isScheduledTask && !wasAgendarExecuted && !wasCancelledCita) {
+                                if (isCourseConversation && !wasCourseLeadRegistered && existingCourseLead?.status !== 'pagado') {
+                                    await scheduleCourseFollowUpSequence({
+                                        chatId: task.payload.chat_id,
+                                        leadId: existingCourseLead?.id || null,
+                                        phoneNumber: recipientPhone,
+                                        email: cEmail || null,
+                                        fullName: cName || null,
+                                        courseId: existingCourseLead?.course_id || 'iniciacion',
+                                        courseName: existingCourseLead?.course_name || 'Iniciación a la Costura',
+                                        modalidad: /pack|dos|2\s*personas|madre\s*e\s*hija/i.test(fullChatText) ? 2 : 1,
+                                        isGift: /regal|navidad|hija/i.test(fullChatText),
+                                        contextSummary: userMessage.slice(0, 180),
+                                    });
+                                } else if (!isCourseConversation && !hasExistingActiveCita && (wasPriceConsulted || isImage)) {
+                                    await scheduleRepairFollowUpSequence({
+                                        chatId: task.payload.chat_id,
+                                        phoneNumber: recipientPhone,
+                                        fullName: cName || null,
+                                        funnelType: /novia|matrimonio|nupcial/i.test(fullChatText) ? 'novia' : 'arreglo',
+                                        contextSummary: userMessage.slice(0, 180),
+                                    });
+                                }
                             }
 
                             // SALVAGUARDA DE SEGURIDAD PARA AGENDAMIENTO:

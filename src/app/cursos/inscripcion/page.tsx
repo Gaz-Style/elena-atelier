@@ -101,6 +101,7 @@ type Message = { role: 'user' | 'assistant'; content: string };
 function InscripcionContent() {
     const searchParams = useSearchParams();
     const defaultCourse = searchParams.get('curso') || '';
+    const prefillLeadId = searchParams.get('lead_id') || '';
     const prefillName = searchParams.get('nombre') || '';
     const prefillEmail = searchParams.get('email') || '';
     const prefillPhone = searchParams.get('telefono') || '';
@@ -110,8 +111,10 @@ function InscripcionContent() {
     const paidBuyOrder = searchParams.get('buy_order') || '';
     const paidAuthCode = searchParams.get('auth_code') || '';
 
-    const [step, setStep] = useState(1);
-    const [leadId, setLeadId] = useState<string | null>(null);
+    // Si llega desde el enlace 1-clic del bot con lead_id + nombre + correo, saltar directo al Paso 2 (Webpay)
+    const canJumpDirectlyToPayment = Boolean(prefillLeadId && prefillName && prefillEmail && paymentStatus !== 'approved');
+    const [step, setStep] = useState(canJumpDirectlyToPayment ? 2 : 1);
+    const [leadId, setLeadId] = useState<string | null>(prefillLeadId || null);
     const [submitting, setSubmitting] = useState(false);
     const [studentCount, setStudentCount] = useState<1 | 2>(prefillModalidad);
 

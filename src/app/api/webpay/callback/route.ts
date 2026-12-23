@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { commitWebpayTransaction } from '@/lib/transbank';
 import { sendServerEvent } from '@/lib/serverTracking';
+import { cancelPendingFollowUps } from '@/lib/followups';
 
 /**
  * Route Handler para Callback Server-Side de Transbank Webpay Plus
@@ -217,6 +218,11 @@ async function handleWebpayCallback(request: NextRequest) {
                                 trackWebpayPurchase('Cursos', leadRow.course_name || `Curso ${buyOrder}`, {
                                     email: leadRow.email || undefined,
                                     phone: leadRow.phone || undefined,
+                                }),
+                                cancelPendingFollowUps({
+                                    leadId,
+                                    phoneNumber: leadRow.phone || undefined,
+                                    reason: 'converted_course_paid_webpay',
                                 }),
                             ]);
                         } else {

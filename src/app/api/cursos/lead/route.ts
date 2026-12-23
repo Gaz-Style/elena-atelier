@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { scheduleCourseFollowUpSequence } from '@/lib/followups';
 
 // Use service role for API routes that don't have user sessions
 const supabase = createClient(
@@ -76,6 +77,35 @@ export async function POST(request: Request) {
         if (error) {
             console.error('Error saving lead:', error);
             return NextResponse.json({ error: 'No se pudo guardar tu información. Por favor intenta de nuevo.' }, { status: 500 });
+        }
+
+        // 3. Auto-enroll web leads into abandoned-checkout recovery follow-up (cancels automatically if they pay)
+        if (course_id === 'iniciacion' || course_id === 'asesoria') {
+            const isDuo = String(course_name || message || '').includes('2 Estudiantes') || String(message || '').includes('110.000');
+            const modalidad: 1 | 2 = isDuo && course_id === 'iniciacion' ? 2 : 1;
+            const urlParams = new URLSearchParams({
+                curso: course_id,
+                lead_id: data.id,
+                nombre: full_name,
+                email,
+                telefono: phone,
+                utm_source: 'email_followup',
+                utm_medium: 'crm',
+                utm_campaign: `cursos_${course_id}`,
+            });
+            if (course_id === 'iniciacion') urlParams.set('modalidad', String(modalidad));
+            await scheduleCourseFollowUpSequence({
+                leadId: data.id,
+                phoneNumber: phone,
+                email,
+                fullName: full_name,
+                courseId: course_id,
+                courseName: course_name || 'Iniciación a la Costura',
+                modalidad,
+                price: modalidad === 2 ? 110000 : 70000,
+                checkoutUrl: `https://www.elenalacosturera.cl/cursos/inscripcion?${urlParams.toString()}`,
+                contextSummary: message || '',
+            }).catch((fuErr) => console.error('Error scheduling web course follow-up:', fuErr));
         }
 
         return NextResponse.json({ success: true, leadId: data.id });

@@ -490,5 +490,180 @@ export const sendCourseWelcomeEmail = async (params: {
   }
 };
 
+/**
+ * Sends a Luxury Dark-Gold Course Proposal / Follow-Up Email with a 1-click prefilled checkout link.
+ * Complements sendCourseWelcomeEmail (which stays strictly for confirmed post-payment enrollments).
+ */
+export const sendCourseProposalEmail = async (params: {
+  to: string;
+  name: string;
+  courseName: string;
+  modalidad: 1 | 2;
+  price: number;
+  checkoutUrl: string;
+  isGift?: boolean;
+  followUpStep?: 0 | 3 | 4; // 0 = immediate proposal, 3 = T+48h follow-up, 4 = T+7d reactivation
+}) => {
+  const {
+    to,
+    name,
+    courseName,
+    modalidad,
+    price,
+    checkoutUrl,
+    isGift = false,
+    followUpStep = 0,
+  } = params;
+  if (!to) return { success: false, error: 'Missing recipient email' };
+
+  const firstName = (name || 'Amiga').trim().split(' ')[0];
+  const formattedPrice = new Intl.NumberFormat('es-CL', {
+    style: 'currency',
+    currency: 'CLP',
+    maximumFractionDigits: 0,
+  }).format(price || (modalidad === 2 ? 110000 : 70000));
+
+  const isSummerSeason = new Date() >= new Date('2026-12-25T00:00:00-03:00');
+  const waText = encodeURIComponent(
+    `Hola equipo Elena La Costurera, soy ${name}. Revisé el correo de "${courseName}" y tengo una consulta rápida.`
+  );
+
+  let badgeLabel = 'Reserva de Interés · Atelier Vitacura';
+  let headlineHtml = `Tu programa de <span style="font-style:italic;color:#f5e1a4;">${courseName}</span>`;
+  let introText = isGift
+    ? 'Tal como conversamos por WhatsApp, te enviamos el resumen completo del programa y tu enlace directo listo para completar la inscripción y recibir al instante el Pase de Regalo digital (con 6 meses de vigencia).'
+    : 'Tal como conversamos por WhatsApp, te enviamos el detalle completo de tu experiencia en nuestro atelier de Vitacura junto con tu enlace personalizado para asegurar tu cupo en 1 clic.';
+  let subject = `✨ ${firstName}, aquí está el programa y tu enlace de inscripción · ${courseName}`;
+
+  if (followUpStep === 3) {
+    badgeLabel = 'Cupos Reducidos · Sábados en Vitacura';
+    headlineHtml = `¿Aún te gustaría asegurar tu lugar, <span style="font-style:italic;color:#f5e1a4;">${firstName}</span>?`;
+    introText = isGift
+      ? 'Pasábamos a recordarte que tu enlace personalizado sigue activo. Recuerda que no necesitas elegir los sábados hoy: el Pase de Regalo digital llega al instante y tiene 6 meses de vigencia.'
+      : 'Pasábamos a contarte que tu enlace personalizado sigue listo. Nuestros grupos son muy reducidos para acompañar a cada alumna paso a paso — y puedes coordinar tus bloques de sábado con 6 meses de flexibilidad.';
+    subject = `✨ ${firstName}, tu enlace de inscripción sigue activo · Elena Atelier`;
+  } else if (followUpStep === 4) {
+    badgeLabel = isSummerSeason ? 'Temporada Verano 2027 · Vitacura' : 'Experiencia de Atelier · Vitacura';
+    headlineHtml = `Un espacio creativo te espera en <span style="font-style:italic;color:#f5e1a4;">Vitacura</span>`;
+    introText = 'Queríamos saber si finalmente te gustaría sumarte a nuestros próximos sábados de Iniciación a la Costura (o regalar esta experiencia a alguien especial). Si prefieres resolver cualquier duda antes, respóndenos directo por WhatsApp.';
+    subject = `🧵 ${firstName}, nuevos bloques de sábado en nuestro Atelier de Vitacura`;
+  }
+
+  const modalidadLabel =
+    modalidad === 2
+      ? 'Pack 2 Estudiantes / Madre e Hija (ahorro $30.000)'
+      : 'Individual (1 Estudiante)';
+
+  const html = `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${courseName} — Elena La Costurera</title>
+</head>
+<body style="margin:0;padding:0;background-color:#0e0e0f;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;color:#f5f2eb;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#0e0e0f;padding:36px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background-color:#161618;border:1px solid rgba(197,168,128,0.35);border-radius:4px;overflow:hidden;">
+          <tr>
+            <td align="center" style="padding:34px 32px 22px;border-bottom:1px solid rgba(255,255,255,0.08);background:linear-gradient(180deg,#1d1917 0%,#161618 100%);">
+              <div style="font-family:Georgia,'Times New Roman',serif;font-size:26px;font-weight:700;letter-spacing:10px;color:#ffffff;line-height:1;">ELENA</div>
+              <div style="font-size:9px;font-weight:700;letter-spacing:4px;text-transform:uppercase;color:#c5a880;margin-top:6px;">LA COSTURERA · ATELIER VITACURA</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:34px 32px 12px;text-align:center;">
+              <p style="margin:0 0 10px;font-size:10px;letter-spacing:4px;text-transform:uppercase;color:#c5a880;font-weight:700;">${badgeLabel}</p>
+              <h1 style="margin:0 0 14px;font-family:Georgia,'Times New Roman',serif;font-size:26px;font-weight:400;color:#ffffff;line-height:1.25;">
+                ${headlineHtml}
+              </h1>
+              <p style="margin:0;font-size:14px;line-height:1.7;color:rgba(245,242,235,0.78);">
+                ${introText}
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:18px 32px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#101012;border:1px solid rgba(197,168,128,0.45);border-radius:4px;">
+                <tr>
+                  <td style="padding:22px 24px;">
+                    <div style="font-size:9px;letter-spacing:3px;text-transform:uppercase;color:#c5a880;font-weight:700;margin-bottom:6px;">Resumen de tu Selección</div>
+                    <div style="font-family:Georgia,'Times New Roman',serif;font-size:20px;color:#ffffff;margin-bottom:14px;">${courseName}</div>
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size:13px;border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;">
+                      <tr>
+                        <td style="padding:6px 0;color:rgba(245,242,235,0.5);">Modalidad</td>
+                        <td align="right" style="padding:6px 0;color:#ffffff;font-weight:600;">${modalidadLabel}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding:6px 0;color:rgba(245,242,235,0.5);">Valor Total</td>
+                        <td align="right" style="padding:6px 0;color:#f5e1a4;font-weight:700;">${formattedPrice}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding:6px 0;color:rgba(245,242,235,0.5);">Duración</td>
+                        <td align="right" style="padding:6px 0;color:#ffffff;">3 clases de 2 horas (6 h totales)</td>
+                      </tr>
+                      <tr>
+                        <td style="padding:6px 0;color:rgba(245,242,235,0.5);">Horarios</td>
+                        <td align="right" style="padding:6px 0;color:#ffffff;">Sábados (bloques de 2h entre 10:00 y 20:00)</td>
+                      </tr>
+                      <tr>
+                        <td style="padding:6px 0;color:rgba(245,242,235,0.5);">Incluye</td>
+                        <td align="right" style="padding:6px 0;color:#ffffff;">Materiales, máquinas y Pase Digital (6 meses)</td>
+                      </tr>
+                      <tr>
+                        <td style="padding:6px 0;color:rgba(245,242,235,0.5);">Dirección</td>
+                        <td align="right" style="padding:6px 0;color:#ffffff;">Av. Tabancura 1091, Of. 319, Vitacura</td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding:12px 32px 14px;">
+              <a href="${checkoutUrl}" style="display:inline-block;padding:15px 34px;background-color:#f5f2eb;color:#161618;text-decoration:none;font-size:11px;font-weight:700;letter-spacing:2.5px;text-transform:uppercase;border-radius:999px;">
+                Completar Inscripción con Webpay
+              </a>
+              <p style="margin:12px 0 0;font-size:11px;color:rgba(245,242,235,0.5);">
+                Tus datos ya vienen prellenados — pago seguro con débito o crédito.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding:6px 32px 32px;">
+              <a href="https://wa.me/56972812907?text=${waText}" style="display:inline-block;padding:10px 22px;border:1px solid rgba(197,168,128,0.45);color:#f5e1a4;text-decoration:none;font-size:10px;font-weight:700;letter-spacing:2px;text-transform:uppercase;border-radius:999px;">
+                ¿Tienes dudas? Escríbenos por WhatsApp
+              </a>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding:18px 32px;border-top:1px solid rgba(255,255,255,0.08);background-color:#111113;font-size:11px;color:rgba(245,242,235,0.45);line-height:1.6;">
+              ELENA La Costurera · Av. Tabancura 1091, Oficina 319, Vitacura, Santiago<br/>
+              Si no deseas recibir más recordatorios, simplemente respóndenos por WhatsApp.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  try {
+    const info = await transporter.sendMail({
+      from: `"Elena La Costurera" <${fromAddress}>`,
+      to,
+      subject,
+      html,
+    });
+    return { success: true, messageId: info.messageId };
+  } catch (error) {
+    console.error('Error sending course proposal/follow-up email:', error);
+    return { success: false, error };
+  }
+};
+
 
 

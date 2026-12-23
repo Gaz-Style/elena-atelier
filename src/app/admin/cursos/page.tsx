@@ -22,15 +22,24 @@ import {
 } from './actions';
 
 const STATUS_OPTIONS = [
-  { value: 'waitlist', label: 'Lista de Espera', badge: 'bg-amber-50 text-amber-800 border-amber-200' },
   { value: 'new', label: 'Nuevo', badge: 'bg-blue-50 text-blue-800 border-blue-200' },
+  { value: 'interested', label: 'Interesada', badge: 'bg-sky-50 text-sky-800 border-sky-200' },
+  { value: 'qualified', label: 'Calificada (Link enviado)', badge: 'bg-indigo-50 text-indigo-800 border-indigo-200' },
   { value: 'chatting', label: 'En Conversación', badge: 'bg-purple-50 text-purple-800 border-purple-200' },
+  { value: 'followup_1', label: 'Seguimiento #1 (WA)', badge: 'bg-amber-50 text-amber-800 border-amber-200' },
+  { value: 'followup_2', label: 'Seguimiento #2 (WA)', badge: 'bg-amber-100 text-amber-900 border-amber-300' },
+  { value: 'followup_3', label: 'Seguimiento #3 (Email)', badge: 'bg-orange-50 text-orange-800 border-orange-200' },
+  { value: 'followup_4', label: 'Seguimiento #4 (Email)', badge: 'bg-orange-100 text-orange-900 border-orange-300' },
+  { value: 'waitlist', label: 'Lista de Espera', badge: 'bg-amber-50 text-amber-800 border-amber-200' },
   { value: 'contacted', label: 'Contactada', badge: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+  { value: 'pagado', label: 'Pagado (Webpay)', badge: 'bg-emerald-100 text-emerald-900 border-emerald-300' },
   { value: 'enrolled', label: 'Inscrita', badge: 'bg-emerald-100 text-emerald-900 border-emerald-300' },
+  { value: 'lost', label: 'Descartada / Perdida', badge: 'bg-red-50 text-red-700 border-red-200' },
   { value: 'archived', label: 'Archivado', badge: 'bg-gray-100 text-gray-600 border-gray-200' },
 ];
 
 function formatSourceLabel(source: string | null) {
+  if (source === 'whatsapp_meta_ad') return 'Meta Ads → Bot WA';
   if (source === 'whatsapp_bot') return 'Bot WhatsApp';
   if (source === 'cursos_page') return 'Web /cursos';
   if (source === 'admin_manual') return 'Registro Manual';
@@ -174,8 +183,9 @@ export default function AdminCursosLeadsPage() {
           </div>
           <p className="text-3xl font-bold text-brand-charcoal mt-2 tabular-nums">{leads.length}</p>
           <p className="text-xs text-gray-500 mt-1">
-            {leads.filter((l) => l.source === 'whatsapp_bot').length} capturadas por Bot WhatsApp ·{' '}
-            {leads.filter((l) => l.source === 'cursos_page').length} desde Web
+            {leads.filter((l) => l.source === 'whatsapp_bot' || l.source === 'whatsapp_meta_ad').length} capturadas por Bot WhatsApp ·{' '}
+            {leads.filter((l) => l.source === 'cursos_page').length} desde Web ·{' '}
+            {leads.filter((l) => l.status === 'pagado' || l.status === 'enrolled').length} inscritas
           </p>
         </div>
 
@@ -224,6 +234,7 @@ export default function AdminCursosLeadsPage() {
           className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white"
         >
           <option value="all">Todos los orígenes</option>
+          <option value="whatsapp_meta_ad">Meta Ads → Bot WA</option>
           <option value="whatsapp_bot">Bot WhatsApp</option>
           <option value="cursos_page">Web /cursos</option>
           <option value="admin_manual">Registro Manual</option>
