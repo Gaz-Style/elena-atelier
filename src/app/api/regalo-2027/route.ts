@@ -73,7 +73,7 @@ export async function POST(req: Request) {
       .replace(/[^a-zA-Z]/g, '')
       .slice(0, 4)
       .toUpperCase() || 'VIP';
-    const code = `ELENA15-${cleanFirst}`;
+    const code = `ELENA20-${cleanFirst}`;
 
     return NextResponse.json({
       success: true,

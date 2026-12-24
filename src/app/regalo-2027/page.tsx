@@ -51,7 +51,7 @@ function Regalo2027Content() {
 
   const waUrl = activated
     ? `https://wa.me/56972812907?text=${encodeURIComponent(
-        `Hola, activé mi Gift Card de Año Nuevo 15% OFF (código ${activated.code}) para arreglos en enero y febrero, y me gustaría agendar una cita.`
+        `Hola, activé mi Gift Card de Año Nuevo 20% OFF (código ${activated.code}) para arreglos en enero y febrero, y me gustaría agendar una cita.`
       )}`
     : 'https://wa.me/56972812907';
 
@@ -82,7 +82,7 @@ function Regalo2027Content() {
                   Gift Card · Año Nuevo 2027
                 </span>
                 <h1 className="font-serif italic text-3xl text-white leading-tight">
-                  15% de Descuento
+                  20% de Descuento
                 </h1>
                 <p className="text-xs text-[#C9C1B4] mt-2.5 leading-relaxed font-light">
                   Válido en arreglos durante enero y febrero 2027. Activa tu beneficio completando tus datos y recibe además un detalle especial en tu cumpleaños.
@@ -164,7 +164,7 @@ function Regalo2027Content() {
                   ) : (
                     <>
                       <Gift className="w-4 h-4" />
-                      Activar mi 15% OFF
+                      Activar mi 20% OFF
                     </>
                   )}
                 </button>
@@ -184,7 +184,7 @@ function Regalo2027Content() {
                   ¡Felicidades, {activated.firstName}!
                 </h2>
                 <p className="text-xs text-[#C9C1B4] mt-2 leading-relaxed">
-                  Tu 15% de descuento en arreglos (válido durante enero y febrero 2027) ya está registrado en nuestro atelier.
+                  Tu 20% de descuento en arreglos (válido durante enero y febrero 2027) ya está registrado en nuestro atelier.
                 </p>
               </div>
 
