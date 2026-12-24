@@ -149,15 +149,15 @@ export default function Step5Confirmation() {
     const currentPaid = confirmedPaidAmount ?? checkoutResult.paidAmount ?? checkoutResult.paid_amount ?? 0;
     const balanceRemaining = Math.max(0, (checkoutResult.total || 0) - currentPaid);
     const paymentBreakdown = balanceRemaining > 0
-      ? `\n💰 Total Orden: $${checkoutResult.total?.toLocaleString('es-CL')} CLP\n✅ Abono Pagado Hoy: $${currentPaid.toLocaleString('es-CL')} CLP\n⏳ Saldo Pendiente: $${balanceRemaining.toLocaleString('es-CL')} CLP\n`
-      : `\n💰 Total Pagado: $${currentPaid.toLocaleString('es-CL')} CLP (Pagado Completo)\n`;
+      ? `\n• *Total Orden:* $${checkoutResult.total?.toLocaleString('es-CL')} CLP\n• *Abono Pagado Hoy:* $${currentPaid.toLocaleString('es-CL')} CLP\n• *Saldo Pendiente:* $${balanceRemaining.toLocaleString('es-CL')} CLP\n`
+      : `\n• *Total Pagado:* $${currentPaid.toLocaleString('es-CL')} CLP (Pagado Completo)\n`;
 
-    const deliveryInfo = checkoutResult.deliveryDate ? `Entrega estimada: ${checkoutResult.deliveryDate}\n` : '';
+    const deliveryInfo = checkoutResult.deliveryDate ? `• *Entrega estimada:* ${checkoutResult.deliveryDate}\n` : '';
     const paymentText = checkoutResult.paymentUrl
-      ? `\n💳 Paga en línea de forma segura aquí: ${checkoutResult.paymentUrl}\n`
+      ? `\n*Paga en línea de forma segura aquí:*\n${checkoutResult.paymentUrl}\n`
       : '';
     const message = encodeURIComponent(
-      `¡Hola ${checkoutResult.customer.full_name?.split(' ')[0]}! 🎀\n\nTu pieza ya ingresó al atelier y está en proceso.\nOrden #: ${checkoutResult.orderId}${paymentBreakdown}${deliveryInfo}${paymentText}\nSi tienes dudas, contáctanos.\n\n- Elena Atelier`
+      `¡Hola ${checkoutResult.customer.full_name?.split(' ')[0]}!\n\nTu pieza ya ingresó al atelier y está en proceso.\n*Orden #:* ${checkoutResult.orderId}${paymentBreakdown}${deliveryInfo}${paymentText}\nSi tienes dudas, contáctanos.\n\n— *Elena La Costurera*`
     );
     const cleanPhone = checkoutResult.customer.phone.replace(/\D/g, '');
     window.open(`https://wa.me/${cleanPhone}?text=${message}`, '_blank');
