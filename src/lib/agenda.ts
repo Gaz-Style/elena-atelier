@@ -17,10 +17,21 @@ const transporter = nodemailer.createTransport({
     },
 });
 
+// Feriados / días sin atención (taller ni domicilio), en formato YYYY-MM-DD (America/Santiago)
+const FERIADOS_BLOQUEADOS: Record<string, string> = {
+    '2026-12-25': 'Navidad',
+    '2027-01-01': 'Año Nuevo',
+    '2027-01-02': 'Cierre de Año Nuevo (retomamos el lunes 4 de enero)',
+    '2027-01-03': 'Cierre de Año Nuevo (retomamos el lunes 4 de enero)',
+};
+
+// Fecha de inicio habilitada para visitas a domicilio (desde lunes 28 dic 2026)
+const DOMICILIO_MIN_DATE = '2026-12-28';
+
 export async function consultar_disponibilidad(fecha_inicial: string, modalidad: 'taller' | 'domicilio' = 'taller') {
     try {
         const slotsEncontrados = [];
-        const maxDiasBusqueda = 4;
+        const maxDiasBusqueda = 7;
         let fechaActual = new Date(toSantiagoISO(fecha_inicial, '12:00:00'));
 
         const { data: configs } = await supabase.from('configuracion_horarios').select('*').eq('activo', true);
@@ -65,10 +76,15 @@ export async function consultar_disponibilidad(fecha_inicial: string, modalidad:
 
             const fechaStr = fechaActual.toISOString().split('T')[0];
             const diaLegible = fechaActual.toLocaleDateString('es-CL', { weekday: 'long', timeZone: 'America/Santiago' });
+            const feriado = FERIADOS_BLOQUEADOS[fechaStr];
 
-            if (modalidad === 'domicilio') {
-                // Servicio a domicilio solo de Lunes a Viernes (1 a 5)
-                if (dayOfWeek === 0 || dayOfWeek === 6) {
+            if (feriado) {
+                lineasDisponibilidad.push(`- ${diaLegible} ${fechaStr}: Sin atención (feriado ${feriado}).`);
+            } else if (modalidad === 'domicilio') {
+                // Visitas a domicilio habilitadas a partir de DOMICILIO_MIN_DATE y solo Lunes a Viernes (1 a 5)
+                if (fechaStr < DOMICILIO_MIN_DATE) {
+                    lineasDisponibilidad.push(`- ${diaLegible} ${fechaStr}: Visitas a domicilio disponibles a partir del lunes 28 de diciembre.`);
+                } else if (dayOfWeek === 0 || dayOfWeek === 6) {
                     lineasDisponibilidad.push(`- ${diaLegible} ${fechaStr}: Sin servicio a domicilio los fines de semana (solo Lunes a Viernes).`);
                 } else if (configDia) {
                     const horasLibresDia: string[] = [];
@@ -704,8 +720,18 @@ export async function agendar_visita(
         const colacion = await getColacionConfig(supabase);
         const horaHHMM = horaStr.substring(0, 5);
 
+        // 0. Bloqueo de feriados y días sin atención (taller y domicilio)
+        const feriado = FERIADOS_BLOQUEADOS[fechaStr];
+        if (feriado) {
+            return `El ${fechaStr} no atendemos (${feriado}). Atendemos del lunes 28 al jueves 31 de diciembre y en enero retomamos el lunes 4 de enero. Por favor escoge otro día hábil disponible.`;
+        }
+
         // 1. Validar horario según modalidad
         if (modalidad === 'domicilio') {
+            if (fechaStr < DOMICILIO_MIN_DATE) {
+                return "Las visitas a domicilio comienzan a partir del lunes 28 de diciembre (de lunes a viernes a las 11:00, 14:30 o 17:00 hrs). Por favor escoge un día desde el lunes 28 en adelante.";
+            }
+
             // Regla estricta: Visitas a domicilio solo de Lunes a Viernes
             if (dayOfWeek === 0 || dayOfWeek === 6) {
                 return "Las visitas a domicilio se realizan exclusivamente de Lunes a Viernes en horarios espaciados (11:00, 14:30 o 17:00). Por favor escoge un día de lunes a viernes.";
