@@ -18,13 +18,14 @@ function LiveSummaryBar() {
 
   if (cart.length === 0) return null;
 
+  const isCoursesOnlyCart = cart.length > 0 && cart.every(item => item.category === 'Cursos');
   const showContinueButton = currentStep === 2 || currentStep === 3;
   const isStep3Disabled = currentStep === 3 && 
     (!cart.every(item => item.assignedOperatorId && item.assignedOperatorId !== 'unassigned') || !deadline);
 
   const handleContinue = () => {
     if (currentStep === 2) {
-      setCurrentStep(3);
+      setCurrentStep(isCoursesOnlyCart ? 4 : 3);
     } else if (currentStep === 3) {
       setCurrentStep(4);
     }

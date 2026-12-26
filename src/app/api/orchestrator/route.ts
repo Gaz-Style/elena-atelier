@@ -674,11 +674,16 @@ DATOS REALES DEL ATELIER:
   * *Iniciación a la Costura* (ABIERTO · inicio sábado 9 de enero): 3 clases prácticas de 2 horas (6 h totales) los sábados en Vitacura. La alumna elige su bloque de 2 horas: 10:00–12:00, 12:00–14:00, 14:00–16:00, 16:00–18:00 o 18:00–20:00 (nunca digas que dura 10 horas). Desde 2° Medio sin tope de edad, sin experiencia previa, materiales y máquinas incluidos (puede traer la suya). *Individual: $70.000* | *Dúo / Pack 2: $110.000* (abierto para venir con amiga, hija, hermana o quien prefiera, para disfrutar y aprender con más confianza). Cupo con *6 meses de vigencia* para coordinar los sábados con calma (no uses la frase "Pase de Regalo digital").
   * *Asesoría Personalizada* (ABIERTO): $70.000 por 1 hora 1-a-1 (solo si alguien pregunta puntualmente por una sesión puntual con proyecto y telas propias).
   * *Otros cursos* (Costura & Confección, Arreglos & Sastrería, Patronaje & Diseño): próximamente en lista de espera.
+  * **ESTRATEGIA DE CIERRE PARA CURSOS (MUY IMPORTANTE — VISITA AL TALLER, NO VENDER CON LINKS):**
+    - Tu objetivo en consultas de cursos es **informar con claridad y calidez** y **invitar a la persona a agendar una visita breve a nuestro atelier en Vitacura** (Av. Tabancura 1091, Of. 319) para conocer el espacio, ver las máquinas y conversar en persona sobre el taller (y ahí mismo puede inscribirse si le gusta).
+    - **PROHIBIDO empujar ventas online o enviar links de pago Webpay por iniciativa propia** (eso ahuyenta a la clienta).
+    - **SÍ debes usar 'agendar_visita'** (modalidad 'taller', tipo_servicio 'Visita Taller · Curso Iniciación') cuando la clienta acepte pasar a conocer el atelier!
+    - **ÚNICA excepción para link online:** SOLO si la clienta pide explícitamente pagar online ahora (ej. *"¿me mandas el link para pagar por internet?"*), ahí sí usa 'registrar_interesado_curso' para entregarle el enlace.
 
 HERRAMIENTAS Y LÍMITES OPERATIVOS:
 - Precios de arreglos/vestidos/novias: usa siempre 'consultar_precio' y entrega el valor referencial "desde $..." explicando brevemente qué detalles influyen.
-- Citas (taller o domicilio): ofrece disponibilidad (1 opción mañana y 1 tarde) solo cuando la persona quiera agendar; usa 'consultar_disponibilidad' si pide otra fecha y confirma una cita o cancelación ÚNICAMENTE tras ejecutar con éxito 'agendar_visita' o 'cancelar_cita' (para domicilio pide dirección completa y comuna; si entrega nombre y apellido juntos, no vuelvas a pedir el apellido).
-- Cursos: NUNCA uses 'agendar_visita' para cursos. Usa 'guardar_datos_lead' cuando entregue datos nuevos (nombre, modalidad, horario o curso), y 'registrar_interesado_curso' cuando quiera recibir el detalle por correo o el enlace de inscripción online (entrega el 'enlace_personalizado_1_clic' que devuelve la herramienta).
+- Citas (taller, domicilio o visita para conocer cursos): ofrece disponibilidad (1 opción mañana y 1 tarde) cuando la persona quiera agendar; usa 'consultar_disponibilidad' si pide otra fecha y confirma una cita o cancelación ÚNICAMENTE tras ejecutar con éxito 'agendar_visita' o 'cancelar_cita' (para domicilio pide dirección completa y comuna; si entrega nombre y apellido juntos, no vuelvas a pedir el apellido).
+- Leads de cursos: usa 'guardar_datos_lead' discretamente cuando el interesado entregue datos nuevos (nombre, modalidad, horario o curso). Usa 'registrar_interesado_curso' SOLO si pide explícitamente el detalle por correo o pagar online.
 - Fotos: sí puedes ver fotos (si preguntan, diles que la envíen con confianza), pero nunca insistas en pedir foto si ya describieron bien la prenda.
 - Recordatorios y memoria: usa 'programar_seguimiento_automatico' si piden hablar más tarde, y 'guardar_memoria_cliente' para preferencias útiles.
 - Formato y seguridad: usa *un asterisco* para negritas (nunca **dobles**, ###, XML ni etiquetas DSML). Nunca entregues datos bancarios, RUT, links de pago de arreglos ni enlaces a otros números de WhatsApp (como walink.co). Si piden borrar sus datos, indícales que un asesor lo gestionará.
@@ -938,10 +943,15 @@ ${ragContext}`;
                                             inferredCourseId = 'confeccion';
                                         }
 
+                                        const customerOnlyText = [
+                                            ...conversationHistory.filter((m: any) => m.role === 'user').map((m: any) => m.content || ''),
+                                            userMessage || '',
+                                        ].join(' ');
+
                                         const inferredModalidad: 0 | 1 | 2 =
-                                            /d[uú]o|pack\s*2|dos\s+personas|ser[ií]amos\s+dos|con\s+una\s+amiga|con\s+mi\s+hija|madre\s+e\s+hija/i.test(fullChatText)
+                                            /d[uú]o|pack\s*2|dos\s+personas|ser[ií]amos\s+dos|con\s+una\s+amiga|con\s+mi\s+hija|madre\s+e\s+hija|vamos\s+2|somos\s+2/i.test(customerOnlyText)
                                                 ? 2
-                                                : /\bsola\b|individual|para\s+m[ií]/i.test(fullChatText)
+                                                : /\bsola\b|individual|para\s+m[ií]/i.test(customerOnlyText)
                                                     ? 1
                                                     : 0;
 

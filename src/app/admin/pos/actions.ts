@@ -1044,148 +1044,240 @@ export async function createPOSOrdersAction(payload: {
 
     const saleId = saleData.id;
 
-    // 1.5 Insert Master Work Order (DUAL WRITE)
-    const { data: woData, error: woError } = await supabase
-        .from('work_orders')
-        .insert([{
-            sale_id: saleId,
-            customer_id: finalCustomerId,
-            order_type: items.some(i => i.isCustom) ? 'bespoke' : 'b2b_batch',
-            order_category: 'confeccion',
-            status: derivedStatus === 'paid' ? 'en_produccion' : 'contrato',
-            priority: 'normal',
-            total_amount: totalAmount,
-            deadline: finalDeliveryDate || deadline || null,
-            source: 'pos'
-        }])
-        .select('id')
-        .single();
+    const productionItems = items.filter(i => i.category !== 'Cursos');
+    const courseItems = items.filter(i => i.category === 'Cursos');
+    let workOrderId: any = null;
 
-    if (woError) {
-        console.error('Error creating work_order:', woError);
-    }
-    const workOrderId = woData?.id;
-
-    // 2. Insert Production Orders linked to Sales Ledger
-    const insertPromises = items.map(async item => {
-        const orderType = item.isCustom ? 'bespoke' : 'b2b_batch';
-        const payload: any = {
-            sale_id: saleId,
-            customer_id: finalCustomerId,
-            description: item.name,
-            order_type: orderType,
-            status: status || 'draft',
-            notes: item.notes || '',
-            deadline: finalDeliveryDate || deadline || null,
-            estimated_hours: item.hours || 0,
-            production_start_date: item.productionStartDate || productionStartDate || null,
-            production_end_date: item.productionEndDate || productionEndDate || null,
-            final_delivery_date: finalDeliveryDate || null,
-            assigned_operator_id: item.assignedOperatorId && item.assignedOperatorId !== 'unassigned' ? item.assignedOperatorId : null,
-            pos_order_id: posOrderId || null,
-            payment_method: finalPaymentMethod || null,
-            payment_status: derivedStatus,
-            paid_amount: paidAmount,
-            price: item.price
-        };
-
-        let { data: pOrder, error: pError } = await supabase
-            .from('production_orders')
-            .insert([payload])
+    if (productionItems.length > 0) {
+        // 1.5 Insert Master Work Order (DUAL WRITE — solo prendas/arreglos/confección)
+        const { data: woData, error: woError } = await supabase
+            .from('work_orders')
+            .insert([{
+                sale_id: saleId,
+                customer_id: finalCustomerId,
+                order_type: productionItems.some(i => i.isCustom) ? 'bespoke' : 'b2b_batch',
+                order_category: 'confeccion',
+                status: derivedStatus === 'paid' ? 'en_produccion' : 'contrato',
+                priority: 'normal',
+                total_amount: totalAmount,
+                deadline: finalDeliveryDate || deadline || null,
+                source: 'pos'
+            }])
             .select('id')
             .single();
 
-        if (pError && (pError.message?.includes('price') || pError.details?.includes('price') || pError.code === 'PGRST204')) {
-            delete payload.price;
-            const retry = await supabase
+        if (woError) {
+            console.error('Error creating work_order:', woError);
+        }
+        workOrderId = woData?.id;
+
+        // 2. Insert Production Orders linked to Sales Ledger (excluyendo Cursos)
+        const insertPromises = productionItems.map(async item => {
+            const orderType = item.isCustom ? 'bespoke' : 'b2b_batch';
+            const payload: any = {
+                sale_id: saleId,
+                customer_id: finalCustomerId,
+                description: item.name,
+                order_type: orderType,
+                status: status || 'draft',
+                notes: item.notes || '',
+                deadline: finalDeliveryDate || deadline || null,
+                estimated_hours: item.hours || 0,
+                production_start_date: item.productionStartDate || productionStartDate || null,
+                production_end_date: item.productionEndDate || productionEndDate || null,
+                final_delivery_date: finalDeliveryDate || null,
+                assigned_operator_id: item.assignedOperatorId && item.assignedOperatorId !== 'unassigned' ? item.assignedOperatorId : null,
+                pos_order_id: posOrderId || null,
+                payment_method: finalPaymentMethod || null,
+                payment_status: derivedStatus,
+                paid_amount: paidAmount,
+                price: item.price
+            };
+
+            let { data: pOrder, error: pError } = await supabase
                 .from('production_orders')
                 .insert([payload])
                 .select('id')
                 .single();
-            pOrder = retry.data;
-            pError = retry.error;
-        }
 
-        if (pError) return { error: pError };
-
-        // If there are BOM items, insert them into erp_order_bom
-        if (item.bomItems && item.bomItems.length > 0 && pOrder) {
-            const bomInserts = item.bomItems.map((b: any) => ({
-                order_id: pOrder.id,
-                item_id: b.itemId,
-                estimated_qty: b.estimatedQty,
-                notes: b.notes || ''
-            }));
-            const { error: bomError } = await supabase.from('erp_order_bom').insert(bomInserts);
-            if (bomError) console.error('Error inserting BOM:', bomError);
-        }
-
-        // DUAL-WRITE to work_order_items
-        if (workOrderId) {
-            const woiPayload: any = {
-                work_order_id: workOrderId,
-                description: item.name,
-                status: 'pendiente',
-                assigned_operator_id: item.assignedOperatorId && item.assignedOperatorId !== 'unassigned' ? item.assignedOperatorId : null,
-                estimated_hours: item.hours || 0,
-                production_start: productionStartDate || null,
-                production_end: productionEndDate || null,
-                price: item.price
-            };
-            const { error: woiError } = await supabase.from('work_order_items').insert([woiPayload]);
-            if (woiError && (woiError.message?.includes('price') || woiError.details?.includes('price') || woiError.code === 'PGRST204')) {
-                delete woiPayload.price;
-                await supabase.from('work_order_items').insert([woiPayload]);
+            if (pError && (pError.message?.includes('price') || pError.details?.includes('price') || pError.code === 'PGRST204')) {
+                delete payload.price;
+                const retry = await supabase
+                    .from('production_orders')
+                    .insert([payload])
+                    .select('id')
+                    .single();
+                pOrder = retry.data;
+                pError = retry.error;
             }
+
+            if (pError) return { error: pError };
+
+            // If there are BOM items, insert them into erp_order_bom
+            if (item.bomItems && item.bomItems.length > 0 && pOrder) {
+                const bomInserts = item.bomItems.map((b: any) => ({
+                    order_id: pOrder.id,
+                    item_id: b.itemId,
+                    estimated_qty: b.estimatedQty,
+                    notes: b.notes || ''
+                }));
+                const { error: bomError } = await supabase.from('erp_order_bom').insert(bomInserts);
+                if (bomError) console.error('Error inserting BOM:', bomError);
+            }
+
+            // DUAL-WRITE to work_order_items
+            if (workOrderId) {
+                const woiPayload: any = {
+                    work_order_id: workOrderId,
+                    description: item.name,
+                    status: 'pendiente',
+                    assigned_operator_id: item.assignedOperatorId && item.assignedOperatorId !== 'unassigned' ? item.assignedOperatorId : null,
+                    estimated_hours: item.hours || 0,
+                    production_start: productionStartDate || null,
+                    production_end: productionEndDate || null,
+                    price: item.price
+                };
+                const { error: woiError } = await supabase.from('work_order_items').insert([woiPayload]);
+                if (woiError && (woiError.message?.includes('price') || woiError.details?.includes('price') || woiError.code === 'PGRST204')) {
+                    delete woiPayload.price;
+                    await supabase.from('work_order_items').insert([woiPayload]);
+                }
+            }
+
+            return { success: true, data: pOrder };
+        });
+
+        const results = await Promise.all(insertPromises);
+        const errors = results.filter(r => r.error);
+
+        if (errors.length > 0) {
+            console.error('Errors inserting POS production orders:', errors.map(e => e.error?.message));
+            return { success: false, error: errors[0].error?.message };
         }
 
-        return { success: true, data: pOrder };
-    });
+        // 2.5 Auto-planificar todas las prendas ingresadas en el Planificador Semanal (mínimo 1h)
+        try {
+            let customerFullName = 'Cliente';
+            if (finalCustomerId) {
+                const { data: custRow } = await supabase
+                    .from('customers')
+                    .select('full_name')
+                    .eq('id', finalCustomerId)
+                    .maybeSingle();
+                if (custRow?.full_name) customerFullName = custRow.full_name;
+            }
 
-    const results = await Promise.all(insertPromises);
-    const errors = results.filter(r => r.error);
+            const scheduleItems = results
+                .map((r, idx) => {
+                    const pOrderId = r.data?.id;
+                    const item = productionItems[idx];
+                    if (!pOrderId || !item) return null;
+                    return {
+                        orderId: pOrderId,
+                        description: item.name,
+                        customerName: customerFullName,
+                        operatorId: item.assignedOperatorId || null,
+                        hours: Math.max(1, Number(item.hours || 0)),
+                        startDate: item.productionStartDate || productionStartDate || null,
+                    };
+                })
+                .filter((x): x is NonNullable<typeof x> => x !== null);
 
-    if (errors.length > 0) {
-        console.error('Errors inserting POS production orders:', errors.map(e => e.error?.message));
-        return { success: false, error: errors[0].error?.message };
+            if (scheduleItems.length > 0) {
+                const { autoScheduleProductionOrders } = await import('@/lib/planner/auto-scheduler');
+                await autoScheduleProductionOrders(scheduleItems, supabase);
+                revalidatePath('/admin/planificador');
+                revalidatePath('/admin/production');
+            }
+        } catch (schedErr) {
+            console.error('Error auto-scheduling POS orders into planner:', schedErr);
+        }
     }
 
-    // 2.5 Auto-planificar todas las prendas ingresadas en el Planificador Semanal (mínimo 1h)
-    try {
-        let customerFullName = 'Cliente';
-        if (finalCustomerId) {
-            const { data: custRow } = await supabase
-                .from('customers')
-                .select('full_name')
-                .eq('id', finalCustomerId)
-                .maybeSingle();
-            if (custRow?.full_name) customerFullName = custRow.full_name;
-        }
+    // 2.8 Sincronizar inscripciones de Cursos con course_leads (/admin/cursos) y enviar bienvenida
+    if (courseItems.length > 0) {
+        try {
+            let custInfo: { full_name?: string; email?: string; phone?: string } = {};
+            if (finalCustomerId) {
+                const { data: cRow } = await supabase
+                    .from('customers')
+                    .select('full_name, email, phone')
+                    .eq('id', finalCustomerId)
+                    .maybeSingle();
+                if (cRow) custInfo = cRow;
+            }
 
-        const scheduleItems = results
-            .map((r, idx) => {
-                const pOrderId = r.data?.id;
-                const item = items[idx];
-                if (!pOrderId || !item) return null;
-                return {
-                    orderId: pOrderId,
-                    description: item.name,
-                    customerName: customerFullName,
-                    operatorId: item.assignedOperatorId || null,
-                    hours: Math.max(1, Number(item.hours || 0)),
-                    startDate: item.productionStartDate || productionStartDate || null,
-                };
-            })
-            .filter((x): x is NonNullable<typeof x> => x !== null);
+            const leadStatus = derivedStatus === 'paid' ? 'pagado' : 'interested';
+            for (const cItem of courseItems) {
+                const inferredCourseId = /asesor[ií]a/i.test(cItem.name) ? 'asesoria' : 'iniciacion';
+                const cleanEmail = custInfo.email && !custInfo.email.includes('cliente.elenalacosturera.cl') ? custInfo.email : '';
+                const phoneSuffix = (custInfo.phone || '').replace(/\D/g, '').slice(-9);
 
-        if (scheduleItems.length > 0) {
-            const { autoScheduleProductionOrders } = await import('@/lib/planner/auto-scheduler');
-            await autoScheduleProductionOrders(scheduleItems, supabase);
-            revalidatePath('/admin/planificador');
-            revalidatePath('/admin/production');
+                let existingLeadId: string | null = null;
+                if (phoneSuffix.length >= 8) {
+                    const { data: foundLeads } = await supabase
+                        .from('course_leads')
+                        .select('id')
+                        .ilike('phone', `%${phoneSuffix}`)
+                        .order('created_at', { ascending: false })
+                        .limit(1);
+                    if (foundLeads && foundLeads.length > 0) existingLeadId = foundLeads[0].id;
+                } else if (cleanEmail) {
+                    const { data: foundLeads } = await supabase
+                        .from('course_leads')
+                        .select('id')
+                        .ilike('email', cleanEmail)
+                        .order('created_at', { ascending: false })
+                        .limit(1);
+                    if (foundLeads && foundLeads.length > 0) existingLeadId = foundLeads[0].id;
+                }
+
+                const noteLine = `[POS ${internalId} · ${finalPaymentMethod || 'Presencial'}] ${cItem.notes || ''}`.trim();
+                if (existingLeadId) {
+                    await supabase
+                        .from('course_leads')
+                        .update({
+                            full_name: custInfo.full_name || 'Alumna POS',
+                            email: cleanEmail || undefined,
+                            course_id: inferredCourseId,
+                            course_name: cItem.name,
+                            status: leadStatus,
+                            message: noteLine,
+                            updated_at: new Date().toISOString(),
+                        })
+                        .eq('id', existingLeadId);
+                } else {
+                    await supabase.from('course_leads').insert([{
+                        full_name: custInfo.full_name || 'Alumna POS',
+                        email: cleanEmail,
+                        phone: custInfo.phone || '',
+                        course_id: inferredCourseId,
+                        course_name: cItem.name,
+                        current_level: 'none',
+                        status: leadStatus,
+                        source: 'pos_presencial',
+                        message: noteLine,
+                    }]);
+                }
+
+                if (derivedStatus === 'paid' && cleanEmail) {
+                    import('@/lib/email')
+                        .then(({ sendCourseWelcomeEmail }) =>
+                            sendCourseWelcomeEmail({
+                                to: cleanEmail,
+                                name: custInfo.full_name || 'Alumna',
+                                courseName: cItem.name,
+                                amount: cItem.price,
+                                buyOrder: internalId,
+                            })
+                        )
+                        .catch((mailErr) => console.error('Error sending course welcome email from POS:', mailErr));
+                }
+            }
+            revalidatePath('/admin/cursos');
+        } catch (courseErr) {
+            console.error('Error syncing POS course sale to course_leads:', courseErr);
         }
-    } catch (schedErr) {
-        console.error('Error auto-scheduling POS orders into planner:', schedErr);
     }
 
     // 3. Insert Cash Movement if paidAmount > 0 and payment method is manual (cash, card, transfer)
@@ -1214,8 +1306,8 @@ export async function createPOSOrdersAction(payload: {
         }
     }
 
-    // 3. Si hay finalDeliveryDate, sincronizar con la Agenda como "Retiro de Prenda"
-    if (finalDeliveryDate && finalCustomerId) {
+    // 3. Si hay finalDeliveryDate y prendas de taller, sincronizar con la Agenda como "Retiro de Prenda"
+    if (finalDeliveryDate && finalCustomerId && productionItems.length > 0) {
         try {
             // Obtener datos del cliente para la agenda
             const { data: customerData } = await supabase

@@ -110,7 +110,7 @@ export const ATELIER_TOOLS = [
                     },
                     tipo_servicio: {
                         type: 'string',
-                        description: 'Motivo de la visita inferido del chat (novia, fiesta, arreglo, entalle, sastrería, etc. Para inscripciones a cursos usar registrar_interesado_curso).',
+                        description: 'Motivo de la visita inferido del chat (novia, fiesta, arreglo, entalle, sastrería, o "Visita Taller · Curso Iniciación" cuando quiera conocer el espacio donde se dictan las clases).',
                     },
                     notas: {
                         type: 'string',

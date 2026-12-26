@@ -20,14 +20,51 @@ import {
   Pencil,
   Trash2,
   MessageSquarePlus,
+  GraduationCap,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { HauteCoutureModal } from './HauteCoutureModal';
 import { formatCatalogPrice } from '@/lib/catalog/catalog-enrichment';
 import type { CatalogVariant, UnifiedCatalogItem } from '@/lib/catalog/types';
 
-type WorkMode = 'compostura' | 'confeccion';
-type SubStep = 'mode' | 'garment' | 'services';
+type WorkMode = 'compostura' | 'confeccion' | 'cursos';
+type SubStep = 'mode' | 'garment' | 'services' | 'cursos';
+
+const POS_COURSES = [
+  {
+    id: 'curso-iniciacion-1',
+    courseId: 'iniciacion',
+    modalidad: 1,
+    name: 'Curso Iniciación a la Costura (Individual)',
+    subtitle: '3 clases de 2 horas los sábados · Materiales y máquinas incluidos',
+    price: 70000,
+  },
+  {
+    id: 'curso-iniciacion-2',
+    courseId: 'iniciacion',
+    modalidad: 2,
+    name: 'Curso Iniciación a la Costura (Dúo / Pack 2)',
+    subtitle: '2 estudiantes · 3 clases de 2 horas los sábados · Ahorran $30.000',
+    price: 110000,
+  },
+  {
+    id: 'curso-asesoria-1',
+    courseId: 'asesoria',
+    modalidad: 1,
+    name: 'Asesoría Personalizada de Costura (1 hora 1 a 1)',
+    subtitle: 'Sesión individual con modista en atelier · Proyecto propio',
+    price: 70000,
+  },
+];
+
+const COURSE_SATURDAY_BLOCKS = [
+  'Por definir',
+  '10:00–12:00',
+  '12:00–14:00',
+  '14:00–16:00',
+  '16:00–18:00',
+  '18:00–20:00',
+];
 
 interface GarmentServiceLine {
   id: string;
@@ -138,6 +175,10 @@ export default function Step2Cart() {
   const [selectedConfeccionId, setSelectedConfeccionId] = useState('');
   const [confeccionPrice, setConfeccionPrice] = useState('');
   const [confeccionHours, setConfeccionHours] = useState('8');
+
+  // Cursos y Talleres
+  const [courseScheduleBlock, setCourseScheduleBlock] = useState('Por definir');
+  const [courseCompanionNote, setCourseCompanionNote] = useState('');
   const [confeccionNote, setConfeccionNote] = useState('');
   const [isHcModalOpen, setIsHcModalOpen] = useState(false);
 
@@ -308,9 +349,37 @@ export default function Step2Cart() {
     if (mode === 'compostura') {
       setSubStep('garment');
       setTimeout(() => garmentInputRef.current?.focus(), 50);
+    } else if (mode === 'cursos') {
+      setSubStep('cursos');
     } else {
       setSubStep('services');
     }
+  };
+
+  const handleAddCourseToCart = (course: typeof POS_COURSES[number]) => {
+    const noteParts = [
+      `Bloque sábado: ${courseScheduleBlock}`,
+      courseCompanionNote.trim() ? `Notas / acompañante: ${courseCompanionNote.trim()}` : '',
+    ].filter(Boolean);
+
+    addToCart({
+      id: `${course.id}-${Date.now()}`,
+      name: course.name,
+      price: course.price,
+      category: 'Cursos',
+      isCustom: false,
+      details: {
+        hours: 0,
+        workMode: 'cursos',
+        courseId: course.courseId,
+        modalidad: course.modalidad,
+        scheduleBlock: courseScheduleBlock,
+        notes: noteParts.join(' · '),
+      },
+    });
+    setCourseScheduleBlock('Por definir');
+    setCourseCompanionNote('');
+    setSubStep('mode');
   };
 
   const confirmGarmentAndGoToServices = () => {
@@ -518,8 +587,9 @@ export default function Step2Cart() {
   };
 
   const hasCartItems = cart.length > 0;
+  const isCoursesOnlyCart = hasCartItems && cart.every((i) => i.category === 'Cursos');
   const totalOrder = cart.reduce((sum, item) => sum + item.price, 0);
-  const totalOrderHours = cart.reduce((sum, item) => sum + Number(item.details?.hours || 1), 0);
+  const totalOrderHours = cart.reduce((sum, item) => sum + Number(item.details?.hours ?? (item.category === 'Cursos' ? 0 : 1)), 0);
 
   return (
     <div className={`max-w-2xl mx-auto space-y-4 animate-in fade-in duration-200 ${subStep === 'services' && workMode === 'compostura' && selectedServices.length > 0 ? 'pb-60 lg:pb-10' : 'pb-24 lg:pb-10'}`}>
@@ -540,32 +610,46 @@ export default function Step2Cart() {
             <p className="text-xs text-zinc-500">Elige una opción para continuar.</p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <button
               type="button"
               onClick={() => chooseWorkMode('compostura')}
-              className="bg-white border border-zinc-200 hover:border-zinc-900 rounded-2xl p-5 text-left transition-all shadow-xs active:scale-[0.99] flex items-center gap-4"
+              className="bg-white border border-zinc-200 hover:border-zinc-900 rounded-2xl p-5 text-left transition-all shadow-xs active:scale-[0.99] flex items-center gap-3.5"
             >
               <div className="w-11 h-11 rounded-xl bg-zinc-900 text-white flex items-center justify-center shrink-0">
                 <Scissors className="w-5 h-5" />
               </div>
               <div>
                 <p className="text-sm font-bold text-zinc-900">Compostura / Arreglo</p>
-                <p className="text-xs text-zinc-500 mt-0.5">Bastas, cierres, entalles, ajustes</p>
+                <p className="text-xs text-zinc-500 mt-0.5">Bastas, cierres, entalles</p>
               </div>
             </button>
 
             <button
               type="button"
               onClick={() => chooseWorkMode('confeccion')}
-              className="bg-white border border-zinc-200 hover:border-emerald-700 rounded-2xl p-5 text-left transition-all shadow-xs active:scale-[0.99] flex items-center gap-4"
+              className="bg-white border border-zinc-200 hover:border-emerald-700 rounded-2xl p-5 text-left transition-all shadow-xs active:scale-[0.99] flex items-center gap-3.5"
             >
               <div className="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
                 <Sparkles className="w-5 h-5" />
               </div>
               <div>
                 <p className="text-sm font-bold text-zinc-900">Diseño y Confección</p>
-                <p className="text-xs text-zinc-500 mt-0.5">Vestidos a medida, gala, sastrería</p>
+                <p className="text-xs text-zinc-500 mt-0.5">Vestidos a medida, gala</p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => chooseWorkMode('cursos')}
+              className="bg-white border border-amber-200 hover:border-amber-600 rounded-2xl p-5 text-left transition-all shadow-xs active:scale-[0.99] flex items-center gap-3.5"
+            >
+              <div className="w-11 h-11 rounded-xl bg-amber-600 text-white flex items-center justify-center shrink-0">
+                <GraduationCap className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-sm font-bold text-zinc-900">Cursos y Talleres</p>
+                <p className="text-xs text-zinc-500 mt-0.5">Iniciación, Dúo, Asesoría</p>
               </div>
             </button>
           </div>
@@ -628,7 +712,7 @@ export default function Step2Cart() {
                         )
                       )}
 
-                      {item.details?.workMode !== 'confeccion' && item.category !== 'Diseño y Confección' && (
+                      {item.details?.workMode !== 'confeccion' && item.category !== 'Diseño y Confección' && item.category !== 'Cursos' && (
                         <div className="pl-6 pt-1">
                           <button
                             type="button"
@@ -689,16 +773,96 @@ export default function Step2Cart() {
                   </div>
                   <Button
                     type="button"
-                    onClick={() => setCurrentStep(3)}
+                    onClick={() => setCurrentStep(isCoursesOnlyCart ? 4 : 3)}
                     className="bg-emerald-600 hover:bg-emerald-700 text-white h-10 px-5 text-sm font-semibold"
                   >
-                    Continuar a Producción
+                    {isCoursesOnlyCart ? 'Continuar a Pago' : 'Continuar a Producción'}
                     <ArrowRight className="w-4 h-4 ml-1.5" />
                   </Button>
                 </div>
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* PANTALLA CURSOS: INSCRIPCIÓN DIRECTA EN TIENDA */}
+      {subStep === 'cursos' && (
+        <div className="space-y-4">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="px-2 h-8 text-xs text-zinc-600"
+            onClick={() => setSubStep('mode')}
+          >
+            <ArrowLeft className="w-3.5 h-3.5 mr-1" />
+            Volver
+          </Button>
+
+          <div className="bg-white border border-amber-200 rounded-2xl p-5 space-y-4 shadow-xs">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-600 text-white flex items-center justify-center shrink-0">
+                <GraduationCap className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="font-serif text-xl text-zinc-900">Inscripción a Cursos en Atelier</h2>
+                <p className="text-xs text-zinc-500">Se registra directo en Caja y /admin/cursos sin crear orden de costura.</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-600 mb-1">
+                  Bloque de sábado preferido
+                </label>
+                <select
+                  value={courseScheduleBlock}
+                  onChange={(e) => setCourseScheduleBlock(e.target.value)}
+                  className="w-full h-10 rounded-lg border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 focus:outline-none focus:border-amber-600"
+                >
+                  {COURSE_SATURDAY_BLOCKS.map((blk) => (
+                    <option key={blk} value={blk}>{blk}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-600 mb-1">
+                  Acompañante / Nota (opcional)
+                </label>
+                <input
+                  type="text"
+                  value={courseCompanionNote}
+                  onChange={(e) => setCourseCompanionNote(e.target.value)}
+                  placeholder="Ej. Viene con su hija Sofía / Parte 9 enero"
+                  className="w-full h-10 rounded-lg border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-amber-600"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2.5 pt-2">
+              {POS_COURSES.map((course) => (
+                <button
+                  key={course.id}
+                  type="button"
+                  onClick={() => handleAddCourseToCart(course)}
+                  className="w-full bg-zinc-50 hover:bg-amber-50/70 border border-zinc-200 hover:border-amber-500 rounded-xl p-4 text-left transition-all flex items-center justify-between gap-4 active:scale-[0.99]"
+                >
+                  <div>
+                    <p className="text-sm font-bold text-zinc-900">{course.name}</p>
+                    <p className="text-xs text-zinc-500 mt-0.5">{course.subtitle}</p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <span className="text-base font-bold text-amber-700 tabular-nums">
+                      ${course.price.toLocaleString('es-CL')}
+                    </span>
+                    <span className="block text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                      Agregar +
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       )}
 
