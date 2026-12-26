@@ -1233,6 +1233,35 @@ export async function createPOSOrdersAction(payload: {
                 }
 
                 const noteLine = `[POS ${internalId} · ${finalPaymentMethod || 'Presencial'}] ${cItem.notes || ''}`.trim();
+                const isDuoCourse = /d[uú]o|pack\s*2|2\s*estudiant/i.test(cItem.name) || cItem.price >= 100000;
+                const blockMatch = (cItem.notes || '').match(/(10:00|12:00|14:00|16:00|18:00)[\s–-]+(12:00|14:00|16:00|18:00|20:00)/);
+                const nowDate = new Date();
+                const expiresDate = new Date(nowDate.getTime() + 180 * 24 * 60 * 60 * 1000);
+                const sessionCount = inferredCourseId === 'asesoria' ? 1 : 3;
+                const enrollmentPayload = {
+                    enrollment: {
+                        modalidad: isDuoCourse ? 2 : 1,
+                        companion_name: '',
+                        total_amount: cItem.price,
+                        paid_amount: derivedStatus === 'paid' ? cItem.price : Math.min(cItem.price, paidAmount),
+                        payment_method: finalPaymentMethod || 'POS Presencial',
+                        payment_ref: internalId,
+                        enrolled_at: nowDate.toISOString(),
+                        expires_at: expiresDate.toISOString(),
+                        preferred_block: blockMatch ? `${blockMatch[1]}–${blockMatch[2]}` : '',
+                        brings_own_machine: false,
+                        teacher_notes: cItem.notes || '',
+                        sessions: Array.from({ length: sessionCount }, (_, idx) => ({
+                            number: idx + 1,
+                            date: '',
+                            block: '',
+                            status: 'pending',
+                            notes: '',
+                        })),
+                    },
+                    history: [],
+                };
+
                 if (existingLeadId) {
                     await supabase
                         .from('course_leads')
@@ -1243,6 +1272,7 @@ export async function createPOSOrdersAction(payload: {
                             course_name: cItem.name,
                             status: leadStatus,
                             message: noteLine,
+                            chat_transcript: enrollmentPayload,
                             updated_at: new Date().toISOString(),
                         })
                         .eq('id', existingLeadId);
@@ -1257,6 +1287,7 @@ export async function createPOSOrdersAction(payload: {
                         status: leadStatus,
                         source: 'pos_presencial',
                         message: noteLine,
+                        chat_transcript: enrollmentPayload,
                     }]);
                 }
 

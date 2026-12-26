@@ -60,7 +60,7 @@ export const sidebarSections = [
         title: 'CLIENTES',
         items: [
             { name: 'CRM & Base Clientes', href: '/admin/crm', icon: Users },
-            { name: 'Interesados Cursos', href: '/admin/cursos', icon: GraduationCap },
+            { name: 'Cursos & Alumnos', href: '/admin/cursos', icon: GraduationCap },
             { name: 'Central de Correos', href: '/admin/crm/correo-central', icon: Mail },
         ]
     },
