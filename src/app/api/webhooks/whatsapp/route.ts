@@ -185,8 +185,8 @@ export async function POST(req: Request) {
                         .update(chatUpdatePayload)
                         .eq('id', chatData.id);
 
-                    // 4. Trigger AI Processing Task if session is 'bot'
-                    if (chatData.session_status === 'bot' && (content || messageType === 'image' || messageType === 'audio')) {
+                    // 4. Trigger AI Processing Task if session is 'bot' (ignorar simples reacciones emoji como 👍)
+                    if (chatData.session_status === 'bot' && message.type !== 'reaction' && (content || messageType === 'image' || messageType === 'audio')) {
                         // --- MODO MANTENIMIENTO DEL CHATBOT ---
                         if (MAINTENANCE_MODE) {
                             const token = process.env.WHATSAPP_API_TOKEN;

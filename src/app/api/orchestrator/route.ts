@@ -113,17 +113,37 @@ export async function processAITasks(supabase: any, specificTaskIds?: string[]) 
                                 continue;
                             }
                             
-                                // Omitir mensajes mínimos tipo "?" si el bot ya respondió hace menos de 20s a la ráfaga
-                                if (userMessage.trim().length <= 2) {
-                                    const twentySecAgo = new Date(Date.now() - 20 * 1000).toISOString();
-                                    const { data: recentBot } = await supabase
+                                // Evitar respuestas duplicadas en ráfagas de mensajes rápidos o payloads de texto vacíos:
+                                // si el mensaje MÁS RECIENTE del chat ya es del bot (hace <35s), la tarea anterior ya leyó y contestó toda la ráfaga.
+                                const isFollowUpTriggerEarly = /^\[SISTEMA - RECORDATORIO AUTOMÁTICO\]/i.test(userMessage);
+                                const isEmptyTextTask = (task.payload.message_type || 'text') === 'text' && !String(task.payload.content || '').trim();
+                                if (!isFollowUpTriggerEarly) {
+                                    if (isEmptyTextTask) {
+                                        await supabase
+                                            .from('ai_agent_tasks')
+                                            .update({
+                                                status: 'completed',
+                                                result: { action: 'skipped', reason: 'empty_text_payload' },
+                                                processed_at: new Date().toISOString()
+                                            })
+                                            .eq('id', task.id);
+                                        results.push({ id: task.id, status: 'skipped', reason: 'empty_text_payload' });
+                                        continue;
+                                    }
+
+                                    const { data: latestMsgs } = await supabase
                                         .from('crm_whatsapp_messages')
-                                        .select('id')
+                                        .select('sender_type, created_at')
                                         .eq('chat_id', task.payload.chat_id)
-                                        .eq('sender_type', 'bot')
-                                        .gte('created_at', twentySecAgo)
+                                        .order('created_at', { ascending: false })
                                         .limit(1);
-                                    if (recentBot && recentBot.length > 0) {
+
+                                    const latestMsg = latestMsgs?.[0];
+                                    const isLatestFromBotRecently =
+                                        latestMsg?.sender_type === 'bot' &&
+                                        (Date.now() - new Date(latestMsg.created_at).getTime()) < 35 * 1000;
+
+                                    if (isLatestFromBotRecently) {
                                         await supabase
                                             .from('ai_agent_tasks')
                                             .update({
