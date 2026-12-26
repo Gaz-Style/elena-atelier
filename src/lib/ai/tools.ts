@@ -85,7 +85,7 @@ export const ATELIER_TOOLS = [
                     },
                     tipo_servicio: {
                         type: 'string',
-                        description: 'Motivo de la visita inferido del chat (novia, fiesta, arreglo, entalle, etc. PROHIBIDO cursos o clases ya que están inactivos).',
+                        description: 'Motivo de la visita inferido del chat (novia, fiesta, arreglo, entalle, sastrería, etc. Para inscripciones a cursos usar registrar_interesado_curso).',
                     },
                     notas: {
                         type: 'string',
@@ -340,7 +340,7 @@ export async function executeAtelierTool(name: string, args: any, extraData?: an
                             style_preference: `Interesada en curso: ${courseLabel}`,
                             utm_source: isMetaAd ? 'meta' : 'whatsapp_bot',
                             utm_medium: isMetaAd ? 'paid_social' : 'chat',
-                            utm_campaign: isMetaAd ? 'navidad_iniciacion' : 'cursos_iniciacion',
+                            utm_campaign: isMetaAd ? 'verano_iniciacion' : 'cursos_iniciacion',
                         }])
                         .select('id')
                         .single();
@@ -425,7 +425,7 @@ export async function executeAtelierTool(name: string, args: any, extraData?: an
             if (phone) urlParams.set('telefono', phone);
             urlParams.set('utm_source', isMetaAd ? 'meta' : 'whatsapp_bot');
             urlParams.set('utm_medium', isMetaAd ? 'paid_social' : 'chat');
-            urlParams.set('utm_campaign', isMetaAd ? 'navidad_iniciacion' : `cursos_${courseId}`);
+            urlParams.set('utm_campaign', isMetaAd ? 'verano_iniciacion' : `cursos_${courseId}`);
 
             const checkoutUrl = `https://www.elenalacosturera.cl/cursos/inscripcion?${urlParams.toString()}`;
 

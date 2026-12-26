@@ -32,17 +32,17 @@ function buildWhatsAppFollowUpMessage(p: FollowUpPayload): string {
         if (p.step === 1) {
             if (p.checkout_url && p.email) {
                 return formatWhatsAppText(
-                    `${greeting}, ¿cómo estás? Pasábamos a saber si pudiste revisar el detalle y el enlace de inscripción para *${p.course_name || 'Iniciación a la Costura'}*.\n\nSi te quedó alguna duda sobre los horarios de los sábados${p.is_gift ? ' o cómo funciona para regalar' : ''}, escríbenos por aquí y te ayudamos.`
+                    `${greeting}, ¿cómo estás? Pasábamos a saber si pudiste revisar el detalle y el enlace de inscripción para *${p.course_name || 'Iniciación a la Costura'}* (partimos el *sábado 9 de enero*).\n\nSi te quedó alguna duda sobre los horarios o cupos${p.is_gift ? ' o cómo funciona para regalar' : ''}, escríbenos por aquí y te ayudamos.`
                 );
             }
             return formatWhatsAppText(
-                `${greeting}, ¿cómo estás? Quedamos atentas por si te gustaría reservar cupo en *${p.course_name || 'Iniciación a la Costura'}* (Individual *$70.000* o para 2 personas *$110.000*, ahorran $30.000).\n\nSi nos dejas tu *nombre y correo*, te enviamos el detalle del curso y el enlace para inscribirte cuando decidas.`
+                `${greeting}, ¿cómo estás? Quedamos atentas por si te gustaría sumarte a *${p.course_name || 'Iniciación a la Costura'}* — partimos el *sábado 9 de enero* (Individual *$70.000* o Dúo para 2 personas *$110.000*, ideal para venir con amiga o hija).\n\n¿Te gustaría que te contemos los horarios disponibles o enviarte el detalle al correo?`
             );
         }
 
         // Step 2 (T+20h, último toque dentro de ventana 24h)
         const angle = isPostChristmas
-            ? 'Nuestros grupos de sábado son muy reducidos y tu inscripción tiene *6 meses de vigencia* para coordinar las fechas con calma.'
+            ? 'Partimos el *sábado 9 de enero* en grupos muy reducidos en Vitacura, y además tienes *6 meses de vigencia* para coordinar tus sábados con calma.'
             : 'Recuerda que al inscribirte queda el cupo reservado con *6 meses de vigencia* y te llega la confirmación al correo, así que no necesitas elegir los sábados hoy.';
         const cta = p.checkout_url
             ? `\n\nTe dejo nuevamente el enlace directo por si quieres inscribirte:\n${p.checkout_url}`
