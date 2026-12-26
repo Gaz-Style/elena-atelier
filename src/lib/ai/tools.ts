@@ -10,6 +10,31 @@ const getSupabaseAdmin = () =>
         process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
     );
 
+export function isPlaceholderEmail(email?: string | null): boolean {
+    const clean = String(email || '').trim().toLowerCase();
+    if (!clean || !clean.includes('@')) return true;
+    return clean.endsWith('@cliente.elenalacosturera.cl');
+}
+
+export function buildWhatsAppPlaceholderEmail(phone: string): string {
+    const digits = String(phone || '').replace(/\D/g, '') || `anon${Date.now()}`;
+    return `wa.${digits}@cliente.elenalacosturera.cl`;
+}
+
+export function isGenericCustomerName(name?: string | null): boolean {
+    const clean = String(name || '').trim();
+    if (!clean || clean.length < 2) return true;
+    return /^(cliente|interesad[ao]|prospecto|usuario|desconocid[ao])(\s+(whatsapp|atelier|curso))?$/i.test(clean);
+}
+
+export function normalizeRealEmail(email?: string | null): string {
+    const clean = String(email || '').trim().toLowerCase().replace(/\s+/g, '');
+    if (!clean || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean) || isPlaceholderEmail(clean)) {
+        return '';
+    }
+    return clean;
+}
+
 export const SYSTEM_PROMPT_ELENA_ATELIER = `
 Eres la Asistente Virtual Inteligente de "Elena Atelier", un taller exclusivo de alta costura, vestidos de fiesta, novias, sastrería fina, arreglos de prendas y cursos presenciales de costura en Vitacura.
 `;
@@ -148,6 +173,48 @@ export const ATELIER_TOOLS = [
     {
         type: 'function',
         function: {
+            name: 'guardar_datos_lead',
+            description: 'OBLIGATORIO llamar esta herramienta INMEDIATAMENTE en cuanto el cliente diga su nombre, comparta su correo, o cuente qué servicio, prenda o curso busca (incluso si aún NO entrega su correo ni agenda). Guarda y actualiza el lead en customers, vincula el chat y, si es de cursos/talleres/asesoría, también lo registra en course_leads SIN enviar correos ni links de pago todavía.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    nombre: {
+                        type: 'string',
+                        description: 'Nombre del cliente (o nombre y apellido si lo dio). Pasar "" si aún no lo dijo.',
+                    },
+                    correo: {
+                        type: 'string',
+                        description: 'Correo electrónico real si el cliente lo compartió. Pasar "" si aún no lo dijo.',
+                    },
+                    categoria: {
+                        type: 'string',
+                        enum: ['curso', 'asesoria', 'arreglo', 'confeccion', 'novia', 'domicilio', 'otro'],
+                        description: 'Tipo de interés principal del cliente.',
+                    },
+                    curso_id: {
+                        type: 'string',
+                        enum: ['', 'iniciacion', 'asesoria', 'confeccion', 'arreglos', 'patronaje', 'pack'],
+                        description: 'ID del curso si aplica ("" si no es sobre cursos).',
+                    },
+                    modalidad: {
+                        type: 'number',
+                        enum: [0, 1, 2],
+                        description: '0 si aún no define, 1 para individual, 2 para dúo / 2 personas.',
+                    },
+                    interes_resumen: {
+                        type: 'string',
+                        description: 'Resumen conciso de lo que busca, sus dudas, horario preferido o prenda (máx 200 caracteres).',
+                    },
+                },
+                required: ['nombre', 'correo', 'categoria', 'curso_id', 'modalidad', 'interes_resumen'],
+                additionalProperties: false,
+            },
+            strict: true,
+        },
+    },
+    {
+        type: 'function',
+        function: {
             name: 'registrar_interesado_curso',
             description: 'OBLIGATORIO usar esta herramienta en cuanto un cliente interesado en cursos entregue su nombre y/o correo electrónico (o elija modalidad/lista de espera). Guarda al interesado en course_leads y CRM, envía el correo de ficha/propuesta si hay email, genera el enlace personalizado de pago 1-clic prellenado y activa el seguimiento automático.',
             parameters: {
@@ -235,6 +302,334 @@ const COURSE_CATALOG_META: Record<string, { name: string; price: number; duoPric
     pack: { name: 'Pack Formación Completa', price: 1146000, openForPayment: false },
 };
 
+const CATEGORY_LABELS: Record<string, string> = {
+    curso: 'Interesada en curso',
+    asesoria: 'Interesada en Asesoría Personalizada',
+    arreglo: 'Consulta arreglos',
+    confeccion: 'Confección a medida',
+    novia: 'Vestido de Novia',
+    domicilio: 'Costurera a domicilio',
+    otro: 'Consulta Atelier',
+};
+
+export interface UpsertLeadParams {
+    phone: string;
+    chatId?: string | null;
+    nombre?: string;
+    correo?: string;
+    categoria: 'curso' | 'asesoria' | 'arreglo' | 'confeccion' | 'novia' | 'domicilio' | 'otro';
+    cursoId?: string;
+    modalidad?: 0 | 1 | 2;
+    interesResumen?: string;
+    origenMarketing?: string;
+    fromMetaAd?: boolean;
+    whatsappProfileName?: string;
+}
+
+/**
+ * Helper unificado y resiliente para guardar/actualizar leads desde WhatsApp
+ * en `customers`, `crm_whatsapp_chats` y (cuando aplica) `course_leads`.
+ * Respeta las restricciones NOT NULL + UNIQUE de `customers.email` usando un
+ * placeholder único `@cliente.elenalacosturera.cl` mientras no exista correo real.
+ */
+export async function upsertWhatsAppLead(params: UpsertLeadParams): Promise<{
+    customerId: string | null;
+    leadId: string | null;
+    savedName: string;
+    savedEmail: string;
+    leadScore: number;
+}> {
+    const supabase = getSupabaseAdmin();
+    const phone = String(params.phone || '').replace(/\D/g, '');
+    const phoneSuffix = phone.slice(-9);
+    const chatId = params.chatId || null;
+    const origenMarketing = String(params.origenMarketing || '');
+    const isMetaAd = origenMarketing.toLowerCase().startsWith('meta_') || Boolean(params.fromMetaAd);
+
+    const rawName = String(params.nombre || '').trim();
+    const validName = !isGenericCustomerName(rawName) ? rawName : '';
+    const realEmail = normalizeRealEmail(params.correo);
+    const resumen = String(params.interesResumen || '').trim().slice(0, 220);
+
+    const isCourseCategory =
+        params.categoria === 'curso' ||
+        params.categoria === 'asesoria' ||
+        Boolean(params.cursoId && COURSE_CATALOG_META[params.cursoId]);
+
+    const resolvedCourseId =
+        params.cursoId && COURSE_CATALOG_META[params.cursoId]
+            ? params.cursoId
+            : params.categoria === 'asesoria'
+                ? 'asesoria'
+                : 'iniciacion';
+    const courseMeta = COURSE_CATALOG_META[resolvedCourseId];
+    const modalidad: 0 | 1 | 2 = params.modalidad === 2 ? 2 : params.modalidad === 1 ? 1 : 0;
+    const courseLabel =
+        resolvedCourseId === 'iniciacion' && modalidad === 2
+            ? `${courseMeta.name} (2 Estudiantes)`
+            : courseMeta.name;
+
+    const stylePreference = isCourseCategory
+        ? `Interesada en curso: ${courseLabel}${resumen ? ` · ${resumen}` : ''}`.slice(0, 250)
+        : `${CATEGORY_LABELS[params.categoria] || 'Consulta Atelier'}${resumen ? `: ${resumen}` : ''}`.slice(0, 250);
+
+    // 1. Buscar cliente existente en `customers` (por chat.customer_id, correo real o últimos 9 dígitos del teléfono)
+    let customerId: string | null = null;
+    let existingCust: any = null;
+    let currentChatScore = 0;
+
+    try {
+        if (chatId) {
+            const { data: chatRow } = await supabase
+                .from('crm_whatsapp_chats')
+                .select('customer_id, lead_score')
+                .eq('id', chatId)
+                .maybeSingle();
+            currentChatScore = Number(chatRow?.lead_score || 0);
+            if (chatRow?.customer_id) {
+                const { data: byChatCust } = await supabase
+                    .from('customers')
+                    .select('id, full_name, email, phone, style_preference')
+                    .eq('id', chatRow.customer_id)
+                    .maybeSingle();
+                existingCust = byChatCust || null;
+            }
+        }
+
+        if (!existingCust && realEmail) {
+            const { data } = await supabase
+                .from('customers')
+                .select('id, full_name, email, phone, style_preference')
+                .eq('email', realEmail)
+                .maybeSingle();
+            existingCust = data || null;
+        }
+
+        if (!existingCust && phoneSuffix.length >= 8) {
+            const { data } = await supabase
+                .from('customers')
+                .select('id, full_name, email, phone, style_preference')
+                .ilike('phone', `%${phoneSuffix}`)
+                .order('created_at', { ascending: false })
+                .limit(1);
+            existingCust = data?.[0] || null;
+        }
+
+        const effectiveCustomerName =
+            validName ||
+            (!isGenericCustomerName(existingCust?.full_name) ? existingCust.full_name : '') ||
+            (!isGenericCustomerName(params.whatsappProfileName) ? String(params.whatsappProfileName || '').trim() : '');
+
+        if (existingCust?.id) {
+            customerId = existingCust.id;
+            const updates: Record<string, any> = {};
+            if (validName && (isGenericCustomerName(existingCust.full_name) || validName.length > String(existingCust.full_name || '').length)) {
+                updates.full_name = validName;
+            }
+            if (realEmail && isPlaceholderEmail(existingCust.email)) {
+                updates.email = realEmail;
+            }
+            if (phone && !existingCust.phone) {
+                updates.phone = phone;
+            }
+            if (stylePreference) {
+                updates.style_preference = stylePreference;
+            }
+            if (Object.keys(updates).length > 0) {
+                const { error: updErr } = await supabase.from('customers').update(updates).eq('id', customerId);
+                if (updErr) {
+                    // Si el correo real ya pertenecía a otro registro, reintentar sin cambiar email
+                    if (updErr.code === '23505' && updates.email) {
+                        delete updates.email;
+                        if (Object.keys(updates).length > 0) {
+                            await supabase.from('customers').update(updates).eq('id', customerId);
+                        }
+                    } else {
+                        console.error('[upsertWhatsAppLead] Error actualizando customers:', updErr);
+                    }
+                }
+            }
+        } else if (effectiveCustomerName || realEmail || (phone && (resumen || isCourseCategory))) {
+            const fallbackName = effectiveCustomerName || (isCourseCategory ? 'Interesada WhatsApp' : 'Lead WhatsApp');
+            const emailForInsert = realEmail || buildWhatsAppPlaceholderEmail(phone);
+
+            const { data: created, error: insErr } = await supabase
+                .from('customers')
+                .insert([{
+                    full_name: fallbackName,
+                    email: emailForInsert,
+                    phone: phone || null,
+                    style_preference: stylePreference,
+                    utm_source: isMetaAd ? 'meta' : 'whatsapp_bot',
+                    utm_medium: isMetaAd ? 'paid_social' : 'chat',
+                    utm_campaign: isCourseCategory
+                        ? (isMetaAd ? 'verano_iniciacion' : `cursos_${resolvedCourseId}`)
+                        : `whatsapp_${params.categoria}`,
+                }])
+                .select('id')
+                .single();
+
+            if (insErr) {
+                // Si ya existía el placeholder email (concurrencia), recuperarlo
+                if (insErr.code === '23505') {
+                    const { data: existingByEmail } = await supabase
+                        .from('customers')
+                        .select('id')
+                        .eq('email', emailForInsert)
+                        .maybeSingle();
+                    customerId = existingByEmail?.id || null;
+                } else {
+                    console.error('[upsertWhatsAppLead] Error insertando en customers:', insErr);
+                }
+            } else {
+                customerId = created?.id || null;
+            }
+        }
+    } catch (custErr) {
+        console.error('[upsertWhatsAppLead] Excepción en customers:', custErr);
+    }
+
+    const finalName =
+        validName ||
+        (!isGenericCustomerName(existingCust?.full_name) ? existingCust.full_name : '') ||
+        (!isGenericCustomerName(params.whatsappProfileName) ? String(params.whatsappProfileName || '').trim() : '') ||
+        'Interesada WhatsApp';
+    const finalEmail = realEmail || (!isPlaceholderEmail(existingCust?.email) ? String(existingCust.email).trim().toLowerCase() : '');
+
+    // Calcular lead_score progresivo (nunca bajar un score previo más alto)
+    let computedScore = 25;
+    if (!isGenericCustomerName(finalName)) computedScore = 45;
+    if (!isGenericCustomerName(finalName) && resumen) computedScore = 60;
+    if (finalEmail) computedScore = 85;
+    const finalScore = Math.max(currentChatScore, computedScore);
+
+    if (chatId) {
+        const chatUpdates: Record<string, any> = { lead_score: finalScore };
+        if (customerId) chatUpdates.customer_id = customerId;
+        await supabase.from('crm_whatsapp_chats').update(chatUpdates).eq('id', chatId);
+    }
+
+    // 2. Si es conversación de cursos/talleres/asesoría, sincronizar también con `course_leads`
+    let leadId: string | null = null;
+    if (isCourseCategory && phoneSuffix.length >= 8) {
+        try {
+            const { data: foundLeads } = await supabase
+                .from('course_leads')
+                .select('id, full_name, email, course_id, message, status')
+                .ilike('phone', `%${phoneSuffix}`)
+                .neq('status', 'pagado')
+                .order('created_at', { ascending: false })
+                .limit(1);
+
+            const existingLead = foundLeads?.[0] || null;
+            const msgParts = [
+                resolvedCourseId === 'iniciacion' && modalidad > 0
+                    ? `[Modalidad: ${modalidad === 2 ? '2 Estudiantes ($110.000)' : '1 Estudiante ($70.000)'}]`
+                    : `[Curso: ${courseLabel}]`,
+                resumen || '',
+            ].filter(Boolean);
+            const composedMessage = msgParts.join(' · ');
+
+            const preservedStatus =
+                existingLead?.status && ['qualified', 'pagado', 'enrolled', 'contacted'].includes(existingLead.status)
+                    ? existingLead.status
+                    : courseMeta.openForPayment
+                        ? (finalEmail ? 'qualified' : 'interested')
+                        : 'waitlist';
+
+            if (existingLead?.id) {
+                leadId = existingLead.id;
+                const leadUpdates: Record<string, any> = {
+                    course_id: resolvedCourseId,
+                    course_name: courseLabel,
+                    status: preservedStatus,
+                    updated_at: new Date().toISOString(),
+                };
+                if (!isGenericCustomerName(finalName)) {
+                    leadUpdates.full_name = finalName;
+                }
+                if (finalEmail) {
+                    leadUpdates.email = finalEmail;
+                }
+                if (composedMessage && composedMessage.length >= String(existingLead.message || '').length) {
+                    leadUpdates.message = composedMessage;
+                } else if (resumen && !String(existingLead.message || '').includes(resumen.slice(0, 30))) {
+                    leadUpdates.message = [existingLead.message, resumen].filter(Boolean).join(' · ').slice(0, 450);
+                }
+                await supabase.from('course_leads').update(leadUpdates).eq('id', leadId);
+            } else {
+                const { data: insertedLead, error: clErr } = await supabase
+                    .from('course_leads')
+                    .insert([{
+                        full_name: finalName,
+                        email: finalEmail || '',
+                        phone: phone,
+                        course_id: resolvedCourseId,
+                        course_name: courseLabel,
+                        current_level: 'none',
+                        message: composedMessage || 'Interesada vía WhatsApp',
+                        status: preservedStatus,
+                        source: isMetaAd ? 'whatsapp_meta_ad' : 'whatsapp_bot',
+                    }])
+                    .select('id')
+                    .single();
+                if (clErr) {
+                    console.error('[upsertWhatsAppLead] Error insertando en course_leads:', clErr);
+                } else {
+                    leadId = insertedLead?.id || null;
+                }
+            }
+        } catch (clEx) {
+            console.error('[upsertWhatsAppLead] Excepción en course_leads:', clEx);
+        }
+    }
+
+    return {
+        customerId,
+        leadId,
+        savedName: finalName,
+        savedEmail: finalEmail,
+        leadScore: finalScore,
+    };
+}
+
+/**
+ * Intenta extraer un nombre propio cuando el cliente responde a "¿cuál es tu nombre?"
+ */
+export function extractNameFromReply(replyText: string): string {
+    const raw = String(replyText || '').trim();
+    if (!raw || raw.length > 90) return '';
+
+    // Quitar saludos y frases introductorias frecuentes en Chile
+    let cleaned = raw
+        .replace(/[\w.-]+@[\w.-]+\.\w+/g, '')
+        .replace(/^(hola+|buen(os|as)\s+(d[ií]as|tardes|noches)|mucho\s+gusto|qu[eé]\s+tal|bien\s+(y\s+t[uú]|gracias|y\s+ustedes)?|s[uú]per\s+bien|todo\s+bien)[,!.?\s]*/gi, '')
+        .replace(/^(hola+|bien\s+gracias|bien\s+y\s+t[uú]|y\s+t[uú]|gracias)[,!.?\s]*/gi, '')
+        .replace(/^(me\s+llamo|mi\s+nombre\s+es|soy|hablas\s+con|ac[aá]|por\s+ac[aá])\s+/i, '')
+        .replace(/[,!.?✨❤️😊🙏]+/g, ' ')
+        .trim();
+
+    // Si después del nombre hay una pregunta o frase larga ("Camila, quería saber el valor..."), cortar antes de verbos/conectores
+    const splitMatch = cleaned.split(/\b(y\s+quer[ií]a|quer[ií]a|quiero|necesito|tengo|me\s+interesa|cu[aá]nto|qu[eé]|cu[aá]ndo|d[oó]nde|consulta|duda|estoy|busco|quisiera|para|mi\s+correo|correo)\b/i);
+    cleaned = (splitMatch[0] || '').trim();
+
+    const words = cleaned
+        .split(/\s+/)
+        .map((w) => w.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ'-]/g, ''))
+        .filter((w) => w.length >= 2);
+
+    // Filtrar respuestas que claramente NO son nombres
+    const nonNamePattern = /^(hola|holi|buenas|tardes|noches|dias|días|gracias|ok|si|sí|no|valor|precio|horario|horarios|sabado|sábado|sabados|sábados|mañana|tarde|sola|solo|curso|taller|clases|info|informacion|información|vestido|arreglo|cotizar|reservar|cupo|individual|pack|duo|dúo|bien|super|súper|todo|genial|perfecto|claro|bueno|ya|voy|avisar|patronaje|costura|vitacura|enero|verano)$/i;
+
+    if (words.length === 0 || words.length > 4) return '';
+    if (words.some((w) => nonNamePattern.test(w))) return '';
+
+    // Capitalizar cada palabra
+    return words
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+        .join(' ');
+}
+
 /**
  * Ejecutor de herramientas locales según la solicitud del LLM
  */
@@ -283,6 +678,30 @@ export async function executeAtelierTool(name: string, args: any, extraData?: an
             });
             return JSON.stringify({ status: 'success', reserva: resultado });
         }
+        if (name === 'guardar_datos_lead') {
+            const saved = await upsertWhatsAppLead({
+                phone: String(extraData?.celular || ''),
+                chatId: extraData?.chatId || null,
+                nombre: args.nombre || extraData?.existingName || '',
+                correo: args.correo || extraData?.existingEmail || '',
+                categoria: args.categoria || 'otro',
+                cursoId: args.curso_id || '',
+                modalidad: args.modalidad ?? 0,
+                interesResumen: args.interes_resumen || '',
+                origenMarketing: extraData?.origenMarketing || '',
+                fromMetaAd: Boolean(extraData?.fromMetaAd),
+                whatsappProfileName: extraData?.whatsappProfileName || '',
+            });
+            return JSON.stringify({
+                status: 'success',
+                customer_id: saved.customerId,
+                lead_id: saved.leadId,
+                nombre_guardado: saved.savedName,
+                correo_guardado: saved.savedEmail || null,
+                lead_score: saved.leadScore,
+                instruccion: 'Datos guardados internamente de forma silenciosa. PROHIBIDO decir "ya te registré", "ya te tengo registrada" ni mencionar el CRM; responde con total naturalidad humana usando su nombre y preguntándole qué dudas tiene.',
+            });
+        }
         if (name === 'registrar_interesado_curso') {
             const supabase = getSupabaseAdmin();
             const phone = String(extraData?.celular || '').replace(/\D/g, '');
@@ -294,8 +713,13 @@ export async function executeAtelierTool(name: string, args: any, extraData?: an
             const meta = COURSE_CATALOG_META[courseId];
             const modalidad: 1 | 2 = args.modalidad === 2 && courseId === 'iniciacion' ? 2 : 1;
             const finalPrice = modalidad === 2 && meta.duoPrice ? meta.duoPrice : meta.price;
-            const fullName = String(args.nombre || '').trim() || extraData?.existingName || 'Interesada WhatsApp';
-            const email = String(args.correo || '').trim().toLowerCase() || extraData?.existingEmail || '';
+            const candidateName = String(args.nombre || '').trim();
+            const fullName =
+                (!isGenericCustomerName(candidateName) ? candidateName : '') ||
+                (!isGenericCustomerName(extraData?.existingName) ? String(extraData?.existingName).trim() : '') ||
+                (!isGenericCustomerName(extraData?.whatsappProfileName) ? String(extraData?.whatsappProfileName).trim() : '') ||
+                'Interesada WhatsApp';
+            const email = normalizeRealEmail(args.correo) || normalizeRealEmail(extraData?.existingEmail);
             const isGift = Boolean(args.es_regalo);
             const notas = String(args.notas || '').trim();
 
@@ -304,7 +728,7 @@ export async function executeAtelierTool(name: string, args: any, extraData?: an
                     ? `${meta.name} (2 Estudiantes)`
                     : meta.name;
 
-            // 1. Upsert into global customers table (preserving existing records)
+            // 1. Upsert into global customers table (respetando NOT NULL + UNIQUE de customers.email)
             let customerId: string | null = null;
             try {
                 const phoneSuffix = phone.slice(-9);
@@ -321,21 +745,26 @@ export async function executeAtelierTool(name: string, args: any, extraData?: an
                 if (existingCust?.id) {
                     customerId = existingCust.id;
                     const updates: Record<string, any> = {};
-                    if (fullName && fullName !== 'Interesada WhatsApp' && (!existingCust.full_name || existingCust.full_name === 'Cliente')) {
+                    if (!isGenericCustomerName(fullName) && isGenericCustomerName(existingCust.full_name)) {
                         updates.full_name = fullName;
                     }
-                    if (email && !existingCust.email) updates.email = email;
+                    if (email && isPlaceholderEmail(existingCust.email)) updates.email = email;
                     if (phone && !existingCust.phone) updates.phone = phone;
                     updates.style_preference = `Interesada en curso: ${courseLabel}`;
                     if (Object.keys(updates).length > 0) {
-                        await supabase.from('customers').update(updates).eq('id', customerId);
+                        const { error: uErr } = await supabase.from('customers').update(updates).eq('id', customerId);
+                        if (uErr && uErr.code === '23505' && updates.email) {
+                            delete updates.email;
+                            await supabase.from('customers').update(updates).eq('id', customerId);
+                        }
                     }
-                } else if (fullName !== 'Interesada WhatsApp' || email || phone) {
-                    const { data: created } = await supabase
+                } else if (!isGenericCustomerName(fullName) || email || phone) {
+                    const insertEmail = email || buildWhatsAppPlaceholderEmail(phone);
+                    const { data: created, error: cErr } = await supabase
                         .from('customers')
                         .insert([{
                             full_name: fullName,
-                            email: email || null,
+                            email: insertEmail,
                             phone: phone || null,
                             style_preference: `Interesada en curso: ${courseLabel}`,
                             utm_source: isMetaAd ? 'meta' : 'whatsapp_bot',
@@ -344,7 +773,12 @@ export async function executeAtelierTool(name: string, args: any, extraData?: an
                         }])
                         .select('id')
                         .single();
-                    customerId = created?.id || null;
+                    if (cErr && cErr.code === '23505') {
+                        const { data: byEmail } = await supabase.from('customers').select('id').eq('email', insertEmail).maybeSingle();
+                        customerId = byEmail?.id || null;
+                    } else {
+                        customerId = created?.id || null;
+                    }
                 }
 
                 if (chatId && customerId) {
@@ -357,12 +791,12 @@ export async function executeAtelierTool(name: string, args: any, extraData?: an
                 console.error('[registrar_interesado_curso] Error syncing customers:', custErr);
             }
 
-            // 2. Upsert into course_leads (avoid duplicates for same phone/email & course)
+            // 2. Upsert into course_leads (avoid duplicates for same phone & non-paid lead)
             const msgParts = [
                 courseId === 'iniciacion'
                     ? `[Modalidad: ${modalidad === 2 ? '2 Estudiantes ($110.000)' : '1 Estudiante ($70.000)'}]`
                     : `[Curso: ${meta.name}]`,
-                isGift ? '[Regalo / Gift Pass]' : '[Uso propio]',
+                isGift ? '[Regalo]' : '[Uso propio]',
                 notas ? notas : '',
             ].filter(Boolean);
             const composedMessage = msgParts.join(' · ');
@@ -375,7 +809,6 @@ export async function executeAtelierTool(name: string, args: any, extraData?: an
                     .from('course_leads')
                     .select('id, status')
                     .ilike('phone', `%${phoneSuffix}`)
-                    .eq('course_id', courseId)
                     .neq('status', 'pagado')
                     .order('created_at', { ascending: false })
                     .limit(1);
@@ -384,18 +817,17 @@ export async function executeAtelierTool(name: string, args: any, extraData?: an
 
             if (existingLead?.id) {
                 leadId = existingLead.id;
-                await supabase
-                    .from('course_leads')
-                    .update({
-                        full_name: fullName,
-                        email: email || undefined,
-                        phone: phone || undefined,
-                        course_name: courseLabel,
-                        message: composedMessage,
-                        status: meta.openForPayment ? (email ? 'qualified' : 'interested') : 'waitlist',
-                        updated_at: new Date().toISOString(),
-                    })
-                    .eq('id', leadId);
+                const leadUpd: Record<string, any> = {
+                    course_id: courseId,
+                    course_name: courseLabel,
+                    message: composedMessage,
+                    status: meta.openForPayment ? (email ? 'qualified' : 'interested') : 'waitlist',
+                    updated_at: new Date().toISOString(),
+                };
+                if (!isGenericCustomerName(fullName)) leadUpd.full_name = fullName;
+                if (email) leadUpd.email = email;
+                if (phone) leadUpd.phone = phone;
+                await supabase.from('course_leads').update(leadUpd).eq('id', leadId);
             } else {
                 const { data: insertedLead } = await supabase
                     .from('course_leads')

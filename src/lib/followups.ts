@@ -11,6 +11,7 @@ export type FollowUpChannel = 'whatsapp' | 'email';
 
 export interface FollowUpPayload {
   kind?: 'crm_followup' | 'admin_reminder';
+  status?: 'scheduled' | 'sent' | 'cancelled' | 'failed';
   chat_id?: string | null;
   lead_id?: string | null;
   phone_number?: string | null;
@@ -28,6 +29,8 @@ export interface FollowUpPayload {
   checkout_url?: string;
   is_gift?: boolean;
   context_summary?: string;
+  processed_at?: string;
+  error_log?: string;
 }
 
 /**
@@ -94,39 +97,40 @@ export async function cancelPendingFollowUps(params: {
   try {
     const supabase = getSupabaseAdmin();
     const { data: pendingTasks } = await supabase
-      .from('ai_agent_tasks')
-      .select('id, payload')
-      .eq('agent_role', 'marketing_seo')
-      .eq('status', 'pending')
+      .from('bot_knowledge_base')
+      .select('id, metadata')
+      .eq('category', 'crm_followup_queue')
+      .order('created_at', { ascending: false })
       .limit(200);
 
     if (!pendingTasks || pendingTasks.length === 0) return 0;
 
     const cleanPhone = phoneNumber ? phoneNumber.replace(/\D/g, '').slice(-9) : '';
-    const idsToCancel = pendingTasks
-      .filter((t: any) => {
-        const p = t.payload || {};
-        if (p.kind !== 'crm_followup') return false;
-        if (chatId && p.chat_id === chatId) return true;
-        if (leadId && p.lead_id === leadId) return true;
-        if (cleanPhone && p.phone_number && String(p.phone_number).replace(/\D/g, '').slice(-9) === cleanPhone) return true;
-        return false;
-      })
-      .map((t: any) => t.id);
+    const toCancel = pendingTasks.filter((t: any) => {
+      const p = t.metadata || {};
+      if (p.status !== 'scheduled') return false;
+      if (chatId && p.chat_id === chatId) return true;
+      if (leadId && p.lead_id === leadId) return true;
+      if (cleanPhone && p.phone_number && String(p.phone_number).replace(/\D/g, '').slice(-9) === cleanPhone) return true;
+      return false;
+    });
 
-    if (idsToCancel.length === 0) return 0;
+    if (toCancel.length === 0) return 0;
 
-    await supabase
-      .from('ai_agent_tasks')
-      .update({
-        status: 'completed',
-        result: { outcome: 'cancelled', reason },
-        error_log: `cancelled:${reason}`,
-        processed_at: new Date().toISOString(),
-      })
-      .in('id', idsToCancel);
+    const nowIso = new Date().toISOString();
+    await Promise.all(
+      toCancel.map((t: any) =>
+        supabase
+          .from('bot_knowledge_base')
+          .update({
+            content: `[cancelled] ${reason}`,
+            metadata: { ...(t.metadata || {}), status: 'cancelled', error_log: reason, processed_at: nowIso },
+          })
+          .eq('id', t.id)
+      )
+    );
 
-    return idsToCancel.length;
+    return toCancel.length;
   } catch (err) {
     console.error('[FollowUps] Error cancelling pending follow-ups:', err);
     return 0;
@@ -168,10 +172,11 @@ export async function scheduleCourseFollowUpSequence(params: {
       reason: 'superseded_by_new_course_sequence',
     });
 
-    const rows: Array<{ agent_role: string; status: string; error_log: string; payload: FollowUpPayload }> = [];
+    const rows: Array<{ category: string; content: string; embedding: null; metadata: FollowUpPayload }> = [];
 
     const basePayload = {
       kind: 'crm_followup' as const,
+      status: 'scheduled' as const,
       chat_id: params.chatId || null,
       lead_id: params.leadId || null,
       phone_number: params.phoneNumber || null,
@@ -193,10 +198,10 @@ export async function scheduleCourseFollowUpSequence(params: {
       const t1 = clampToChileBusinessHours(new Date(now.getTime() + 150 * 60000), waWindowMax);
       if (t1) {
         rows.push({
-          agent_role: 'marketing_seo',
-          status: 'pending',
-          error_log: `curso_step1_whatsapp:${t1.toISOString()}`,
-          payload: { ...basePayload, step: 1, channel: 'whatsapp', scheduled_for: t1.toISOString() },
+          category: 'crm_followup_queue',
+          content: `[scheduled] curso_step1_whatsapp:${t1.toISOString()}`,
+          embedding: null,
+          metadata: { ...basePayload, step: 1, channel: 'whatsapp', scheduled_for: t1.toISOString() },
         });
       }
 
@@ -204,10 +209,10 @@ export async function scheduleCourseFollowUpSequence(params: {
       const t2 = clampToChileBusinessHours(new Date(now.getTime() + 20 * 60 * 60000), waWindowMax);
       if (t2 && (!t1 || t2.getTime() - t1.getTime() >= 4 * 60 * 60000)) {
         rows.push({
-          agent_role: 'marketing_seo',
-          status: 'pending',
-          error_log: `curso_step2_whatsapp:${t2.toISOString()}`,
-          payload: { ...basePayload, step: 2, channel: 'whatsapp', scheduled_for: t2.toISOString() },
+          category: 'crm_followup_queue',
+          content: `[scheduled] curso_step2_whatsapp:${t2.toISOString()}`,
+          embedding: null,
+          metadata: { ...basePayload, step: 2, channel: 'whatsapp', scheduled_for: t2.toISOString() },
         });
       }
     }
@@ -218,24 +223,24 @@ export async function scheduleCourseFollowUpSequence(params: {
       const t4 = clampToChileBusinessHours(new Date(now.getTime() + 7 * 24 * 60 * 60000));
       if (t3) {
         rows.push({
-          agent_role: 'marketing_seo',
-          status: 'pending',
-          error_log: `curso_step3_email:${t3.toISOString()}`,
-          payload: { ...basePayload, step: 3, channel: 'email', scheduled_for: t3.toISOString() },
+          category: 'crm_followup_queue',
+          content: `[scheduled] curso_step3_email:${t3.toISOString()}`,
+          embedding: null,
+          metadata: { ...basePayload, step: 3, channel: 'email', scheduled_for: t3.toISOString() },
         });
       }
       if (t4) {
         rows.push({
-          agent_role: 'marketing_seo',
-          status: 'pending',
-          error_log: `curso_step4_email:${t4.toISOString()}`,
-          payload: { ...basePayload, step: 4, channel: 'email', scheduled_for: t4.toISOString() },
+          category: 'crm_followup_queue',
+          content: `[scheduled] curso_step4_email:${t4.toISOString()}`,
+          embedding: null,
+          metadata: { ...basePayload, step: 4, channel: 'email', scheduled_for: t4.toISOString() },
         });
       }
     }
 
     if (rows.length > 0) {
-      const { error: insErr } = await supabase.from('ai_agent_tasks').insert(rows);
+      const { error: insErr } = await supabase.from('bot_knowledge_base').insert(rows);
       if (insErr) console.error('[FollowUps] Insert error (course):', insErr);
     }
 
@@ -270,9 +275,10 @@ export async function scheduleRepairFollowUpSequence(params: {
       reason: 'superseded_by_new_repair_sequence',
     });
 
-    const rows: Array<{ agent_role: string; status: string; error_log: string; payload: FollowUpPayload }> = [];
+    const rows: Array<{ category: string; content: string; embedding: null; metadata: FollowUpPayload }> = [];
     const basePayload = {
       kind: 'crm_followup' as const,
+      status: 'scheduled' as const,
       chat_id: params.chatId || null,
       lead_id: null,
       phone_number: params.phoneNumber,
@@ -286,25 +292,25 @@ export async function scheduleRepairFollowUpSequence(params: {
     const t1 = clampToChileBusinessHours(new Date(now.getTime() + 3 * 60 * 60000), waWindowMax);
     if (t1) {
       rows.push({
-        agent_role: 'marketing_seo',
-        status: 'pending',
-        error_log: `repair_step1_whatsapp:${t1.toISOString()}`,
-        payload: { ...basePayload, step: 1, channel: 'whatsapp', scheduled_for: t1.toISOString() },
+        category: 'crm_followup_queue',
+        content: `[scheduled] repair_step1_whatsapp:${t1.toISOString()}`,
+        embedding: null,
+        metadata: { ...basePayload, step: 1, channel: 'whatsapp', scheduled_for: t1.toISOString() },
       });
     }
 
     const t2 = clampToChileBusinessHours(new Date(now.getTime() + 20 * 60 * 60000), waWindowMax);
     if (t2 && (!t1 || t2.getTime() - t1.getTime() >= 4 * 60 * 60000)) {
       rows.push({
-        agent_role: 'marketing_seo',
-        status: 'pending',
-        error_log: `repair_step2_whatsapp:${t2.toISOString()}`,
-        payload: { ...basePayload, step: 2, channel: 'whatsapp', scheduled_for: t2.toISOString() },
+        category: 'crm_followup_queue',
+        content: `[scheduled] repair_step2_whatsapp:${t2.toISOString()}`,
+        embedding: null,
+        metadata: { ...basePayload, step: 2, channel: 'whatsapp', scheduled_for: t2.toISOString() },
       });
     }
 
     if (rows.length > 0) {
-      const { error: insErr } = await supabase.from('ai_agent_tasks').insert(rows);
+      const { error: insErr } = await supabase.from('bot_knowledge_base').insert(rows);
       if (insErr) console.error('[FollowUps] Insert error (repair):', insErr);
     }
     return rows.length;

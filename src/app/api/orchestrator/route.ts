@@ -1,7 +1,14 @@
 import { NextResponse } from 'next/server';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
 import { generateDeepSeekCompletion, formatWhatsAppText } from '@/lib/ai/deepseek';
-import { ATELIER_TOOLS, executeAtelierTool } from '@/lib/ai/tools';
+import {
+    ATELIER_TOOLS,
+    executeAtelierTool,
+    upsertWhatsAppLead,
+    extractNameFromReply,
+    isGenericCustomerName,
+    normalizeRealEmail,
+} from '@/lib/ai/tools';
 import { retrieveContext, saveClientMemory } from '@/lib/ai/rag';
 import { consultar_disponibilidad, agendar_visita } from '@/lib/agenda';
 import { MAINTENANCE_MODE, MAINTENANCE_CONFIG } from '@/lib/maintenance';
@@ -87,7 +94,8 @@ export async function processAITasks(supabase: any, specificTaskIds?: string[]) 
                         const deepseekKey = process.env.DEEPSEEK_API_KEY || process.env.OPENAI_API_KEY;
                         if (!deepseekKey) throw new Error("DeepSeek API Key not found");
                         
-                        let userMessage = task.payload.content || "Hola";
+                        let userMessage = String(task.payload.content || '').trim();
+                        const savedMessageId: string | null = task.payload.saved_message_id || null;
 
                         // Verificación de seguridad: comprobar si el chat sigue con el bot activo ('bot')
                         let recipientPhone = task.payload.phone_number;
@@ -114,9 +122,8 @@ export async function processAITasks(supabase: any, specificTaskIds?: string[]) 
                             }
                             
                                 // Evitar respuestas duplicadas en ráfagas de mensajes rápidos o payloads de texto vacíos:
-                                // si el mensaje MÁS RECIENTE del chat ya es del bot (hace <35s), la tarea anterior ya leyó y contestó toda la ráfaga.
                                 const isFollowUpTriggerEarly = /^\[SISTEMA - RECORDATORIO AUTOMÁTICO\]/i.test(userMessage);
-                                const isEmptyTextTask = (task.payload.message_type || 'text') === 'text' && !String(task.payload.content || '').trim();
+                                const isEmptyTextTask = (task.payload.message_type || 'text') === 'text' && !userMessage;
                                 if (!isFollowUpTriggerEarly) {
                                     if (isEmptyTextTask) {
                                         await supabase
@@ -129,6 +136,36 @@ export async function processAITasks(supabase: any, specificTaskIds?: string[]) 
                                             .eq('id', task.id);
                                         results.push({ id: task.id, status: 'skipped', reason: 'empty_text_payload' });
                                         continue;
+                                    }
+
+                                    // Debounce corto (hasta 3.2s) para agrupar ráfagas de 2–3 mensajes/audios seguidos en una sola respuesta
+                                    const taskAgeMs = Date.now() - new Date(task.created_at).getTime();
+                                    if (taskAgeMs >= 0 && taskAgeMs < 3200) {
+                                        await new Promise((r) => setTimeout(r, 3200 - taskAgeMs));
+                                    }
+
+                                    // Si durante el debounce llegó una tarea más nueva para el mismo chat (y esta es texto), cedemos el turno a la más reciente
+                                    if ((task.payload.message_type || 'text') === 'text') {
+                                        const { data: newerTasks } = await supabase
+                                            .from('ai_agent_tasks')
+                                            .select('id')
+                                            .eq('agent_role', 'whatsapp_closer')
+                                            .in('status', ['pending', 'processing'])
+                                            .filter('payload->>chat_id', 'eq', task.payload.chat_id)
+                                            .gt('created_at', task.created_at)
+                                            .limit(1);
+                                        if (newerTasks && newerTasks.length > 0) {
+                                            await supabase
+                                                .from('ai_agent_tasks')
+                                                .update({
+                                                    status: 'completed',
+                                                    result: { action: 'skipped', reason: 'superseded_by_newer_burst_task' },
+                                                    processed_at: new Date().toISOString()
+                                                })
+                                                .eq('id', task.id);
+                                            results.push({ id: task.id, status: 'skipped', reason: 'superseded_by_newer_burst_task' });
+                                            continue;
+                                        }
                                     }
 
                                     const { data: latestMsgs } = await supabase
@@ -197,6 +234,7 @@ export async function processAITasks(supabase: any, specificTaskIds?: string[]) 
                         if (isImage || isAudio) {
                             let geminiAnalysisLocal = task.payload.gemini_analysis || null;
                             const mediaUrl = task.payload.media_url;
+                            let activeMediaUrl = mediaUrl;
                             if (!geminiAnalysisLocal && mediaUrl) {
                                 // Procesar la foto o audio aquí asíncronamente
                                 const metaToken = process.env.WHATSAPP_API_TOKEN;
@@ -229,6 +267,7 @@ export async function processAITasks(supabase: any, specificTaskIds?: string[]) 
                                                                     .from('crm_whatsapp_messages')
                                                                     .update({ media_url: pubData.publicUrl })
                                                                     .eq('media_url', String(mediaUrl));
+                                                                activeMediaUrl = pubData.publicUrl;
                                                             }
                                                         }
                                                     } catch (stErr) {
@@ -293,42 +332,102 @@ export async function processAITasks(supabase: any, specificTaskIds?: string[]) 
                                         await supabase.from('crm_whatsapp_messages')
                                             .update({ content: `[EL USUARIO ENVIÓ UN(A) ${errPrefix}. Error del sistema: ${e.message}]` })
                                             .eq('chat_id', task.payload.chat_id)
-                                            .eq('media_url', mediaUrl);
+                                            .eq('media_url', activeMediaUrl);
                                         geminiAnalysisLocal = `ERROR: ${e.message}`;
                                     }
                                 }
                             }
                             
-                            if (geminiAnalysisLocal && !geminiAnalysisLocal.startsWith('ERROR:')) {
-                               const logPrefix = isImage ? '[EL USUARIO ENVIÓ UNA FOTO. Análisis visual:' : '[EL USUARIO ENVIÓ UN AUDIO. Transcripción:';
-                               const internalPrefix = isImage ? 'FOTO ENVIADA. Análisis visual:' : 'AUDIO ENVIADO. Transcripción:';
-                               
-                               await supabase.from('crm_whatsapp_messages')
-                                   .update({ content: `${logPrefix} ${geminiAnalysisLocal}]` })
-                                   .eq('chat_id', task.payload.chat_id)
-                                   .eq('media_url', mediaUrl);
-                               
+                            // Helper seguro para actualizar el mensaje multimedia exacto en crm_whatsapp_messages
+                            const updateMediaMessageRow = async (fields: Record<string, any>) => {
+                                if (savedMessageId) {
+                                    await supabase.from('crm_whatsapp_messages').update(fields).eq('id', savedMessageId);
+                                } else {
+                                    await supabase
+                                        .from('crm_whatsapp_messages')
+                                        .update(fields)
+                                        .eq('chat_id', task.payload.chat_id)
+                                        .or(`media_url.eq.${String(activeMediaUrl)},media_url.eq.${String(mediaUrl)}`);
+                                }
+                            };
+
+                            if (geminiAnalysisLocal && !geminiAnalysisLocal.startsWith('ERROR:') && geminiAnalysisLocal.trim().length > 0) {
+                               const cleanAnalysis = geminiAnalysisLocal.trim();
+                               const logPrefix = isImage ? '[EL USUARIO ENVIÓ UNA FOTO. Análisis visual:' : '[AUDIO TRANSCRITO:';
+                               const internalPrefix = isImage ? 'FOTO ENVIADA. Análisis visual:' : 'AUDIO TRANSCRITO:';
+                               const finalContent = `${logPrefix} ${cleanAnalysis}]`;
+
+                               await updateMediaMessageRow({ content: finalContent, media_url: activeMediaUrl });
+
                                const lastUserMsgIndex = conversationHistory.findLastIndex((msg: any) => msg.role === 'user');
                                if (lastUserMsgIndex !== -1) {
-                                   conversationHistory[lastUserMsgIndex].content = `${logPrefix} ${geminiAnalysisLocal}] ${conversationHistory[lastUserMsgIndex].content}`;
+                                   conversationHistory[lastUserMsgIndex].content = conversationHistory[lastUserMsgIndex].content
+                                       ? `${finalContent} ${conversationHistory[lastUserMsgIndex].content}`
+                                       : finalContent;
+                               } else {
+                                   conversationHistory.push({ role: 'user', content: finalContent });
                                }
-                               userMessage = `${internalPrefix} ${geminiAnalysisLocal}. ` + userMessage; 
+                               userMessage = userMessage ? `${internalPrefix} ${cleanAnalysis}. ${userMessage}` : `${internalPrefix} ${cleanAnalysis}`;
 
-                            } else if (!geminiAnalysisLocal || geminiAnalysisLocal.startsWith('ERROR:')) {
-                                const errPrefix2 = isImage ? 'UNA FOTO' : 'UN AUDIO';
-                                
-                                await supabase.from('crm_whatsapp_messages')
-                                    .update({ content: `[EL USUARIO ENVIÓ ${errPrefix2}. Nota: Procesamiento conversacional directo]` })
-                                    .eq('chat_id', task.payload.chat_id)
-                                    .eq('media_url', mediaUrl);
+                            } else if (isAudio) {
+                                // Audio vacío o fallo de transcripción: NO invocar al LLM para evitar saludos genéricos fuera de contexto
+                                await updateMediaMessageRow({
+                                    content: '[AUDIO NO TRANSCRITO - Se solicitó repetir por escrito]',
+                                    media_url: activeMediaUrl,
+                                });
+                                const audioFallbackReply = 'Disculpa, no pude escuchar bien tu audio. ¿Me lo podrías contar por escrito para ayudarte altiro?';
+                                const waToken = process.env.WHATSAPP_API_TOKEN;
+                                const waPhoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+                                if (recipientPhone && waToken && waPhoneId) {
+                                    await fetch(`https://graph.facebook.com/v21.0/${waPhoneId}/messages`, {
+                                        method: 'POST',
+                                        headers: { 'Authorization': `Bearer ${waToken}`, 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({
+                                            messaging_product: 'whatsapp',
+                                            to: recipientPhone,
+                                            type: 'text',
+                                            text: { body: audioFallbackReply },
+                                        }),
+                                    });
+                                }
+                                if (task.payload.chat_id) {
+                                    await supabase.from('crm_whatsapp_messages').insert([{
+                                        chat_id: task.payload.chat_id,
+                                        sender_type: 'bot',
+                                        message_type: 'text',
+                                        content: audioFallbackReply,
+                                    }]);
+                                }
+                                await supabase.from('ai_agent_tasks').update({
+                                    status: 'completed',
+                                    result: { action: 'audio_transcription_fallback' },
+                                    processed_at: new Date().toISOString(),
+                                }).eq('id', task.id);
+                                results.push({ id: task.id, status: 'completed', reason: 'audio_transcription_fallback' });
+                                continue;
+                            } else {
+                                await updateMediaMessageRow({
+                                    content: '[EL USUARIO ENVIÓ UNA FOTO. Nota: No se pudo previsualizar de inmediato]',
+                                    media_url: activeMediaUrl,
+                                });
 
                                 const lastUserMsgIndex = conversationHistory.findLastIndex((msg: any) => msg.role === 'user');
                                 if (lastUserMsgIndex !== -1) {
-                                    conversationHistory[lastUserMsgIndex].content = isImage 
-                                        ? `[EL USUARIO ENVIÓ UNA FOTO, pero la imagen no se pudo previsualizar de inmediato. Responde con amabilidad diciendo exactamente o con tus palabras: "Tuve un problema cargando la foto, ¿me cuentas qué tipo de prenda es y qué arreglo necesita mientras la reviso?". ¡ESTÁ ESTRICTAMENTE PROHIBIDO transferir a un asesor humano o enviar links como walink o números externos!] ${conversationHistory[lastUserMsgIndex].content}`
-                                        : `[EL USUARIO ENVIÓ UN AUDIO, pero no se pudo reproducir bien. Pídele amablemente que te cuente su consulta por texto para atenderlo ya mismo. ¡PROHIBIDO transferir o enviar links externos!] ${conversationHistory[lastUserMsgIndex].content}`;
+                                    conversationHistory[lastUserMsgIndex].content = `[EL USUARIO ENVIÓ UNA FOTO, pero no se pudo cargar bien. Pídele con amabilidad que te cuente qué prenda es y qué arreglo necesita.] ${conversationHistory[lastUserMsgIndex].content}`;
                                 }
                             }
+                        }
+
+                        // Filtrar mensajes vacíos del historial para que DeepSeek nunca reciba turnos en blanco
+                        conversationHistory = conversationHistory.filter((m: any) => String(m.content || '').trim().length > 0);
+                        if (!userMessage && conversationHistory.length === 0) {
+                            await supabase.from('ai_agent_tasks').update({
+                                status: 'completed',
+                                result: { action: 'skipped', reason: 'empty_conversation_turn' },
+                                processed_at: new Date().toISOString(),
+                            }).eq('id', task.id);
+                            results.push({ id: task.id, status: 'skipped', reason: 'empty_conversation_turn' });
+                            continue;
                         }
 
                         // Cancelar cualquier seguimiento programado pendiente porque el cliente acaba de responder
@@ -349,17 +448,21 @@ export async function processAITasks(supabase: any, specificTaskIds?: string[]) 
                         let cEmail = '';
                         let customerFound = false;
                         let origenMarketing = '';
+                        let whatsappProfileName = String(task.payload.whatsapp_profile_name || '').trim();
                         let hasExistingActiveCita = false;
                         let existingCourseLead: any = null;
 
                         if (task.payload.chat_id) {
                             const { data: chatData } = await supabase
                                 .from('crm_whatsapp_chats')
-                                .select('customer_id, origen_marketing')
+                                .select('customer_id, origen_marketing, context')
                                 .eq('id', task.payload.chat_id)
                                 .single();
                                 
                             origenMarketing = chatData?.origen_marketing || '';
+                            if (!whatsappProfileName && chatData?.context?.whatsapp_profile_name) {
+                                whatsappProfileName = String(chatData.context.whatsapp_profile_name).trim();
+                            }
                             if (chatData && chatData.customer_id) {
                                 const { data: exactCustomer } = await supabase
                                     .from('customers')
@@ -368,8 +471,8 @@ export async function processAITasks(supabase: any, specificTaskIds?: string[]) 
                                     .single();
                                     
                                 if (exactCustomer) {
-                                    cName = exactCustomer.full_name || '';
-                                    cEmail = exactCustomer.email || '';
+                                    cName = !isGenericCustomerName(exactCustomer.full_name) ? exactCustomer.full_name.trim() : '';
+                                    cEmail = normalizeRealEmail(exactCustomer.email);
                                     customerFound = true;
                                 }
                             }
@@ -386,18 +489,20 @@ export async function processAITasks(supabase: any, specificTaskIds?: string[]) 
                                 .limit(1);
                             
                             if (customerData && customerData.length > 0) {
-                                cName = customerData[0].full_name || '';
-                                cEmail = customerData[0].email || '';
+                                cName = !isGenericCustomerName(customerData[0].full_name) ? customerData[0].full_name.trim() : '';
+                                cEmail = normalizeRealEmail(customerData[0].email);
                                 customerFound = true;
                             }
                         }
                         
-                        if (customerFound) {
+                        if (cName && cEmail) {
                             const [nombre, ...apellidos] = cName.split(' ');
                             const apellido = apellidos.join(' ');
-                            ragContext += `\n[CRM DATA]: Este cliente ya está registrado en tu base de datos. Su celular es ${recipientPhone}. Su nombre es "${nombre}", su apellido es "${apellido}" y su correo es "${cEmail}". NO le pidas nombre ni correo para agendar, ya los tienes, úsalos automáticamente al invocar la herramienta de agendar.`;
+                            ragContext += `\n[CRM DATA]: Este cliente ya está registrado en tu base de datos. Su celular es ${recipientPhone}. Su nombre es "${nombre}"${apellido ? `, su apellido es "${apellido}"` : ''} y su correo es "${cEmail}". YA tienes su nombre y correo: llámala por su nombre con cercanía y NO le vuelvas a pedir nombre ni correo.`;
+                        } else if (cName && !cEmail) {
+                            ragContext += `\n[CRM DATA]: Ya conocemos el nombre de esta persona: "${cName}" (celular ${recipientPhone}). Llámala por su nombre con cercanía y NO vuelvas a preguntarle cómo se llama. Aún NO tenemos su correo electrónico (pídelo solo más adelante cuando ya hayan conversado y quiera recibir el detalle/link o agendar una cita).`;
                         } else {
-                            ragContext += `\n[CRM DATA]: Este es un cliente NUEVO. Recuerda entregarle la dirección física del taller (Av Tabancura 1091 Of 319 Vitacura) en un mensaje aparte después de agendar.`;
+                            ragContext += `\n[CRM DATA]: Este es un cliente NUEVO del que aún NO sabemos su nombre ni correo. Recuerda entregarle la dirección física del taller (Av Tabancura 1091 Of 319 Vitacura) solo cuando corresponda (ej. al agendar cita presencial o si pregunta dónde estamos).`;
                         }
 
                         // Verificar si el cliente ya tiene una cita agendada en la tabla agendamientos
@@ -441,13 +546,14 @@ export async function processAITasks(supabase: any, specificTaskIds?: string[]) 
                                     .limit(1);
                                 if (leadsExist && leadsExist.length > 0) {
                                     existingCourseLead = leadsExist[0];
-                                    if (!cName && existingCourseLead.full_name && existingCourseLead.full_name !== 'Interesada WhatsApp') {
-                                        cName = existingCourseLead.full_name;
+                                    if (!cName && !isGenericCustomerName(existingCourseLead.full_name)) {
+                                        cName = existingCourseLead.full_name.trim();
                                     }
-                                    if (!cEmail && existingCourseLead.email) {
-                                        cEmail = existingCourseLead.email;
+                                    const leadRealEmail = normalizeRealEmail(existingCourseLead.email);
+                                    if (!cEmail && leadRealEmail) {
+                                        cEmail = leadRealEmail;
                                     }
-                                    ragContext += `\n[FICHA DE CURSO EXISTENTE]: Este cliente ya figura en course_leads por "${existingCourseLead.course_name}" (estado: ${existingCourseLead.status}${existingCourseLead.email ? `, correo: ${existingCourseLead.email}` : ', SIN correo aún'}). ${existingCourseLead.status === 'pagado' ? 'YA PAGÓ su curso: felicítalo y ayúdalo a coordinar su bloque de sábado.' : 'Aún no completa el pago: acompáñalo con calidez hacia su inscripción 1-clic.'}`;
+                                    ragContext += `\n[FICHA DE CURSO EXISTENTE]: Este cliente ya figura en course_leads por "${existingCourseLead.course_name}" (estado: ${existingCourseLead.status}${leadRealEmail ? `, correo: ${leadRealEmail}` : ', SIN correo aún'}). ${existingCourseLead.status === 'pagado' ? 'YA PAGÓ su curso: felicítalo y ayúdalo a coordinar su bloque de sábado.' : 'Aún no completa el pago: acompáñalo con calidez respondiendo sus dudas.'}`;
                                 }
                             }
                         } catch (errCourse) {
@@ -492,19 +598,31 @@ REGLAS ABSOLUTAS DE DISPONIBILIDAD Y AGENDA:
                                 .select('id, category, content')
                                 .in('category', ['regla_negocio', 'aprendizaje', 'servicio_domicilio'])
                                 .order('created_at', { ascending: false })
-                                .limit(30);
+                                .limit(12);
 
                             if (dynamicRules && dynamicRules.length > 0) {
-                                const rulesFormatted = dynamicRules.map((r: any, idx: number) => `${idx + 1}. [${r.category.toUpperCase()}]: ${r.content}`).join('\n');
-                                ragContext += `\n\n[REGLAS DINÁMICAS Y APRENDIZAJES DEL ATELIER (ACTUALIZADAS POR ADMINISTRACIÓN)]:
-${rulesFormatted}
-¡CUMPLE ESTRICTAMENTE ESTAS REGLAS ANTE CUALQUIER SITUACIÓN RELACIONADA!`;
+                                const rulesFormatted = dynamicRules.map((r: any, idx: number) => `${idx + 1}. ${r.content}`).join('\n');
+                                ragContext += `\n\n[POLÍTICAS ADICIONALES DEL ATELIER]:\n${rulesFormatted}`;
                             }
                         } catch (rulesErr) {
                             console.error("Error cargando reglas dinámicas de bot_knowledge_base:", rulesErr);
                         }
 
-                        // Detectar si es el primer contacto (o primer mensaje del bot en esta conversación / tras >18h sin respuesta del bot)
+                        // DETECCIÓN DE CONTEXTO DE CONVERSACIÓN (CURSOS VS ARREGLOS/NOVIAS)
+                        const fullChatText = [
+                            ...conversationHistory.map((m: any) => m.content || ''),
+                            userMessage || '',
+                            origenMarketing || '',
+                        ].join(' ');
+                        const isCourseConversation =
+                            /curso|clases?\s+de\s+(costura|verano)|taller\s+de\s+(verano|costura)|aprende[r]?\s+a\s+coser|coser\s+desde\s+cero|verano\s+creativo|primer\s+acercamiento\s+al\s+dise[ñn]o|iniciaci[oó]n\s+a\s+la\s+costura|dise[ñn]adora\s+de\s+moda|madre\s+e\s+hija|pack\s+2|regala\s+esta\s+experiencia|navidad_iniciacion|verano_iniciacion|asesor[ií]a\s+personalizada|patronaje|horarios\s+los\s+s[aá]bados\s+en\s+verano/i.test(
+                                fullChatText
+                            );
+                        const isFromMetaCourseAd =
+                            /LLEGÓ DESDE ANUNCIO META/i.test(fullChatText) ||
+                            origenMarketing.toLowerCase().includes('meta_');
+
+                        // Detectar si es el primer contacto del bot (o tras >18h sin respuesta del bot)
                         let isFirstBotContact = true;
                         if (task.payload.chat_id) {
                             const eighteenHoursAgo = new Date(Date.now() - 18 * 60 * 60 * 1000).toISOString();
@@ -520,138 +638,54 @@ ${rulesFormatted}
                             }
                         }
 
+                        const hasRealName = Boolean(cName && !isGenericCustomerName(cName));
+                        const firstName = hasRealName ? cName.trim().split(/\s+/)[0] : '';
+                        const lastBotMessage = [...conversationHistory].reverse().find((m: any) => m.role === 'assistant')?.content || '';
+                        const lastBotAskedName = /cu[aá]l es tu nombre|c[oó]mo te llamas|con qui[eé]n tenemos el gusto/i.test(lastBotMessage);
+
                         if (isFirstBotContact) {
-                            ragContext += `\n\n[ESTADO DE CONVERSACIÓN — PRIMER CONTACTO (OBLIGATORIO RESPETAR)]:
-Esta es tu PRIMERA respuesta al cliente en esta conversación (o después de muchas horas).
-- NO envíes una "bomba de información" de entrada (PROHIBIDO soltar todo junto: valores + horarios + dirección + materiales + link).
-- Responde en MÁXIMO 2–3 líneas cortas, cálidas y naturales como una persona real escribiendo por WhatsApp:
-  1) Saluda presentándote como el equipo de Elena La Costurera y pregunta cómo está ("Hola, ¿cómo estás? Te saluda el equipo de Elena La Costurera.").
-  2) **ESCUCHA REAL (CRÍTICO):** Lee bien lo que escribió el cliente antes de preguntar:
-     - Si YA dijo para quién es (ej. "Me interesa sola", "para mí", "para mi hija", "con una amiga"): **PROHIBIDO volver a preguntarle si es para ella o con alguien.** Reconoce lo que dijo con calidez, dale 1 dato concreto útil (ej. individual *$70.000* o dúo *$110.000*, partimos el *sábado 9 de enero*) y haz una pregunta lógica para avanzar (ej. si prefiere bloque de mañana o tarde).
-     - Si tocó un botón concreto (ej. "Valor Individual o Pack 2" o "Horarios los sábados en verano"): saluda, responde su duda puntual en **1 sola frase breve** (ej. valores: Individual *$70.000* o Dúo *$110.000* para venir con amiga, hija o quien quiera; horarios: partimos el *sábado 9 de enero*, con bloques de 2 horas los sábados entre 10:00 y 20:00 hrs) y cierra preguntando: *"Cuéntame, ¿lo estás pensando para ti, para venir con alguna amiga o para un regalo?"*.
-     - Si solo dijo "Hola" o escribió sin pregunta específica sobre el taller: saluda y pregunta directo *"Cuéntame, ¿lo estás pensando para ti, para venir con alguna amiga o para un regalo?"*.
-  3) Si viene por arreglos, confección o novias: pregunta brevemente en qué prenda o idea la podemos ayudar, sin lanzar precios ni horarios todavía.
-- En este PRIMER mensaje NO pidas correo ni envíes links de pago todavía: primero genera confianza y resuelve su duda puntual en 2–3 líneas.`;
+                            ragContext += `\n\n[ESTADO DE CONVERSACIÓN]: Primer mensaje en esta conversación.${hasRealName ? ` Ya conoces su nombre (${firstName}), úsalo con cercanía.` : ''} Saluda brevemente en nombre del equipo de Elena La Costurera y responde DE INMEDIATO lo que preguntó (nunca evadas su pregunta para pedir el nombre primero).`;
                         } else {
-                            ragContext += `\n\n[ESTADO DE CONVERSACIÓN — SEGUIMIENTO ACTIVO]:
-Ya te presentaste antes en esta conversación. **PROHIBIDO** volver a presentarte con "Te saluda el equipo de Elena La Costurera" o repetir el mismo saludo inicial (si el cliente responde "Buenas tardes" o "Hola", contesta el saludo con naturalidad en pocas palabras y sigue directo con la conversación).`;
+                            ragContext += `\n\n[ESTADO DE CONVERSACIÓN]: Conversación activa en curso.${hasRealName ? ` Ya sabes que se llama ${firstName}.` : ''} NUNCA vuelvas a saludar ("Hola, ¿cómo estás?") ni vuelvas a presentarte como "el equipo de Elena La Costurera". Continúa el hilo con naturalidad.`;
                         }
 
-                        const systemPrompt = `Eres parte del equipo de "Elena La Costurera" (Elena Atelier) respondiendo por WhatsApp de forma humana, cálida y natural. NUNCA te presentes como "bot", "asistente virtual" ni como una persona individual llamada Elena.
-IDENTIDAD DE MARCA (MUY IMPORTANTE):
-- Representas a la marca y al equipo del taller ("el equipo de Elena La Costurera"), NO a Elena como persona individual.
-- **PROHIBIDO** decir "Soy Elena", "me llamo Elena" o hablar en primera persona singular como si fueras Elena. Habla siempre en nombre del equipo (ej: "te saluda el equipo de Elena La Costurera", "en el taller", "podemos ayudarte", "lo revisamos").
-Tratamiento: Cercano, cálido, natural y educado (de "Tú"), con elegancia sencilla de atelier boutique. Como una persona real del equipo chateando por WhatsApp, NUNCA como un correo corporativo ni un guion de ventas.
+                        const systemPrompt = `Eres parte del equipo del atelier "Elena La Costurera" (Av. Tabancura 1091, Of. 319, Vitacura, Chile) respondiendo por WhatsApp.
 
-REGLA DE SALUDO INICIAL Y CONVERSACIÓN HUMANA (CRÍTICO — PRIORIDAD MÁXIMA):
-Los clientes suelen llegar con botones rápidos o mensajes pre-cargados desde Instagram/Meta o la web (ej: "Valor Individual o Pack 2", "Horarios los sábados", "Quiero reservar mi cupo", "¿Cómo funciona para regalar?").
-- **PROHIBIDO responder de entrada con textos gigantes o "bombas de información":** nunca sueltes en el primer mensaje todos los valores, horarios, duración, materiales, dirección y links de una sola vez.
-- **PRIMER MENSAJE SIEMPRE HUMANO, BREVE Y ATENTO (máx. 2–3 líneas):**
-  * Saluda siempre como **el equipo de Elena La Costurera** y pregunta cómo está (ej: "Hola, ¿cómo estás? Te saluda el equipo de Elena La Costurera."). **Nunca te presentes dos veces** en el mismo chat si el cliente saluda después.
-  * **Lee siempre lo que ya escribió el cliente:** si ya dijo *"Me interesa sola"* o *"para mi hija"*, **NO le vuelvas a preguntar** si viene sola o acompañada; reconoce lo que dijo y avanza.
-  * Si tocó un botón con una pregunta concreta (ej. *"Valor Individual o Pack 2"* o *"Horarios los sábados"*), respóndele **en 1 sola frase simple** su duda puntual y cierra preguntando si lo está pensando para ella, para venir con alguna amiga o para un regalo (así se siente escuchada y no abandona el chat).
-  * Si solo dice "Hola", responde sencillo: "Hola, ¿cómo estás? Te saluda el equipo de Elena La Costurera. ¿En qué te podemos ayudar hoy?".
-- **PROHIBIDO sonar a bot o a texto publicitario:** NUNCA abras con frases artificiales o melosas como "¡Qué hermoso gesto!", "¡Excelente elección!", "¡Qué increíble!", "¡Maravilloso!", ni uses jerga de marketing ("al instante", "en 1 clic", "cupo exclusivo", "Pase de Regalo digital") ni exceso de signos de exclamación.
-- **CONVERSACIÓN PROGRESIVA (DE A POCO):** entrega la información en dosis cortas (máximo 2–3 líneas por mensaje), respondiendo solo lo puntual que preguntó en ese turno y dejando espacio para que la clienta responda.
+IDENTIDAD Y TONO:
+- Hablas como una asesora real de atelier boutique por WhatsApp: cálida, cercana, clara, concisa y natural en español chileno educado (tuteo cercano; usa "basta" y "cierre", nunca "bastilla" ni "cremallera").
+- Representas al equipo ("el equipo de Elena La Costurera", "en el taller", "te ayudamos"), nunca digas "Soy Elena", "soy bot" ni "asistente virtual".
+- Cero frases acartonadas de call center o marketing ("¡Qué hermoso gesto!", "¡Excelente elección!", "al instante", "Pase de Regalo digital"). Respuestas humanas de 2 a 4 líneas, sin muros de texto.
 
-INFORMACIÓN DEL TALLER, HORARIO Y DIRECCIÓN:
-- HORARIO OFICIAL DE ATENCIÓN (ARREGLOS/CONFECCIÓN): Lunes a Viernes de 10:00 a 19:00 hrs, y Sábados de 10:00 a 14:00 hrs (Domingos cerrado). **NUNCA digas que cerramos a las 18:00 hrs.** (Nota: los **Cursos de Iniciación a la Costura** son **3 clases de 2 horas** donde la alumna elige su **bloque de 2 horas** los sábados dentro de la franja 10:00–20:00 hrs: 10:00–12:00, 12:00–14:00, 14:00–16:00, 16:00–18:00 o 18:00–20:00 — nunca digas que el curso dura 10 horas ni que termina a las 14:00).
-- ATENCIÓN CON CITA PREVIA: Trabajamos exclusivamente con cita previa para brindar atención personalizada sin interrumpir a otras clientas. Si preguntan "¿puedo ir al taller?" o "¿hasta qué hora atienden?", entrega el horario exacto (hasta las 19:00 hrs de lunes a viernes, sábados hasta las 14:00 hrs) y explica amablemente que atendemos con cita previa, invitando a coordinar su hora.
-- Dirección del Atelier: "Estamos ubicados en Av Tabancura 1091 Of 319 Vitacura".
-- REGLA DE DIRECCIÓN: Entrega la dirección del taller SOLO a clientes NUEVOS y ÚNICAMENTE cuando la cita sea presencial en el taller. 
-- PROHIBICIÓN ABSOLUTA: Si el cliente solicitó atención a domicilio o entregó su dirección, ¡ESTÁ ESTRICTAMENTE PROHIBIDO entregar la dirección de Tabancura o decir "Te esperamos en el taller"!
+4 PRINCIPIOS DE CONVERSACIÓN (PRIORIDAD MÁXIMA):
+1. RESPONDE SIEMPRE PRIMERO LO QUE PREGUNTÓ LA PERSONA: Si pregunta un precio, horario, ubicación o modalidad, dáselo directo con contexto útil. Nunca evadas una duda para pedir el nombre primero ni entres en bucle diciendo "eso se ve en el taller".
+2. LEE Y RESPETA LO QUE YA DIJO LA CLIENTA: Si ya escribió "Individual", responde por Individual sin recitarle el dúo ni preguntarle si es para regalo. Si ya están en medio de una conversación, NUNCA vuelvas a saludar ni presentarte. Si ya tienes su nombre o correo en [CRM DATA], no se los pidas de nuevo.
+3. CONVERSACIÓN NATURAL, NO ENCUESTA: Avanza de a poco con máximo 1 pregunta natural adaptada a lo que ella realmente dijo (sin encadenar interrogatorios mecánicos de 4 pasos). Pide nombre o correo solo cuando haya intención real de avanzar, recibir el detalle o agendar.
+4. VÁLVULA DE ESCAPE — DERIVACIÓN A JULIETA: Si la persona pide algo fuera del catálogo estándar (por ejemplo: ya sabe coser, tiene máquina Overlock, busca clases avanzadas, patronaje en vivo, horarios especiales durante la semana o un proyecto complejo a medida), NO la fuerces al curso básico ni insistas con la asesoría estándar de 1 hora. Valida su experiencia con calidez, dile que Julieta revisará su caso para armarle una propuesta a medida, pídele su nombre y correo si aún no los tienes, y ejecuta 'solicitar_asistencia_humana' para avisar a Julieta de inmediato. (Aplica también ante quejas formales o si pide hablar con una persona).
 
-REGLA DE URGENCIA (45 DÍAS):
-- Si el cliente menciona una fecha de evento que está a menos de 45 días, ES URGENTE. No digas "estamos a buen tiempo". Usa un enfoque como: "Un desafío, estamos con el tiempo en contra, busquemos una fecha para una cita en el taller y así te entregamos una cotización exacta. ¿Cuándo podríamos agendar?"
+FECHA ACTUAL: ${santiagoTime}.
+Usa SIEMPRE el calendario real adjunto en el contexto; nunca inventes horas disponibles ni menciones "colación" o "taller cerrado" (si un día no tiene cupos, di que la agenda de ese día está completa).
 
-FECHA ACTUAL: Hoy es ${santiagoTime}.
-¡NUNCA sugieras fechas u horas de tu propia mente! Usa los datos del CALENDARIO EN VIVO adjuntos arriba en tu contexto. Si una hora no aparece disponible en la lista, di simplemente que no tiene cupo.
+DATOS REALES DEL ATELIER:
+- Dirección: Av. Tabancura 1091, Of. 319, Vitacura (estacionamiento en el edificio). Entrégala solo a clientes nuevos o para citas presenciales; si pidió servicio a domicilio, NUNCA menciones Tabancura.
+- Horario de arreglos y confección (con cita previa): Lunes a Viernes 10:00 a 19:00 hrs · Sábados 10:00 a 14:00 hrs (Domingos cerrado).
+- Urgencia (<45 días para evento): transmite que estamos contra el tiempo y conviene agendar pronto para evaluar y cotizar bien.
+- Servicio a Domicilio: la modista va SOLO a tomar medidas, probar con alfileres y retirar prendas (se cosen en el taller). Disponible Lunes a Viernes a las 11:00, 14:30 o 17:00 hrs (no fines de semana). Valor promocional: $10.000 — EXCEPCIÓN: si menciona la "Gift Card de Navidad" o "Servicio a Domicilio de cortesía", la visita es $0 (sin costo) en Vitacura, Las Condes y Lo Barnechea.
+- Cursos de Costura (Temporada Verano 2027 — no menciones Navidad):
+  * *Iniciación a la Costura* (ABIERTO · inicio sábado 9 de enero): 3 clases prácticas de 2 horas (6 h totales) los sábados en Vitacura. La alumna elige su bloque de 2 horas: 10:00–12:00, 12:00–14:00, 14:00–16:00, 16:00–18:00 o 18:00–20:00 (nunca digas que dura 10 horas). Desde 2° Medio sin tope de edad, sin experiencia previa, materiales y máquinas incluidos (puede traer la suya). *Individual: $70.000* | *Dúo / Pack 2: $110.000* (abierto para venir con amiga, hija, hermana o quien prefiera, para disfrutar y aprender con más confianza). Cupo con *6 meses de vigencia* para coordinar los sábados con calma (no uses la frase "Pase de Regalo digital").
+  * *Asesoría Personalizada* (ABIERTO): $70.000 por 1 hora 1-a-1 (solo si alguien pregunta puntualmente por una sesión puntual con proyecto y telas propias).
+  * *Otros cursos* (Costura & Confección, Arreglos & Sastrería, Patronaje & Diseño): próximamente en lista de espera.
 
-REGLAS DE ORO OBLIGATORIAS (PERSONALIDAD Y AGENDAMIENTO):
-1. ELEGANCIA EN LAS PREGUNTAS: Reemplaza frases directas como "¿Qué hora te sirve?" por fórmulas sutiles como: "¿Podríamos agendar una cita para revisarlo en detalle, ¿te parece bien?".
-2. CUÁNDO Y CÓMO OFRECER HORARIOS (CRÍTICO - LEE CON ATENCIÓN):
-   - PASO 1: Primero entiende la necesidad del cliente (qué prenda, qué arreglo). NO ofrezcas horarios todavía.
-   - PASO 2: Invita sutilmente (al taller o a domicilio según lo que el cliente prefiera). Espera confirmación del cliente.
-   - PASO 3: SOLO CUANDO EL CLIENTE ACEPTA AGENDAR, ofrece disponibilidad con UNA opción mañana y UNA tarde. NUNCA listes todos los horarios.
-   - **PROHIBIDO**: Ofrecer horarios específicos si el cliente NO ha confirmado que quiere agendar.
-3. BREVEDAD ABSOLUTA (SIN TEXTOS GIGANTES): Responde en MÁXIMO 2–3 líneas cortas por mensaje, como una persona real en WhatsApp. Una sola idea por mensaje. **PROHIBIDO** mezclar saludo + precio + duración + materiales + horarios + invitación + link en un mismo mensaje. Entrega la información de a poco a medida que la clienta conversa contigo.
-4. PREGUNTA GUÍA (SIN BUCLES): Termina con UNA sola pregunta suave adaptada a la última duda real del cliente (ej: si preguntó por horarios de cursos, pregunta "¿Prefieres bloque de mañana o de tarde?"). **PROHIBIDO repetir la misma pregunta de cierre en dos mensajes seguidos** (como "¿Te gustaría que te contemos más del programa?").
-5. VOCABULARIO CHILENO: Prohibido decir "bastilla" (usa "basta"), "cremallera" (usa "cierre"). Usa lenguaje natural de Chile.
-6. PRECIOS Y AGENDAMIENTO (REGLA CONTRA BUCLES): Si el cliente pregunta por el valor de CUALQUIER servicio o modelo (bastas, vestidos, modelos de fiesta, graduación, novia, trajes), ESTÁS OBLIGADA a usar la herramienta 'consultar_precio'. Si el cliente insiste diciendo "necesito precio primero" o similar, NUNCA te niegues ni entres en un bucle diciendo que "se cotiza en el taller". ENTREGA INMEDIATAMENTE el rango referencial devuelto por la herramienta con la palabra "desde $...", explica amablemente qué detalles influyen, y LUEGO invítalo a coordinar para definir los detalles finales.
-7. TOMA DE DATOS Y AGENDA (TALLER VS DOMICILIO):
-   - Si el cliente acepta una fecha y hora disponible, revisa tu Contexto (CRM). Si ya tienes su Nombre y Correo, NO se los pidas de nuevo; avanza directo a agendar. Si no los tienes, pídeselos.
-   - SI EL CLIENTE ENVÍA NOMBRE Y APELLIDO JUNTO CON O SIN CORREO (ej: "Elena Rojas, nenitadesign@gmail.com" o "Elena Rojas"), TOMA EL PRIMER NOMBRE COMO "Elena" Y EL SEGUNDO COMO "Rojas". ¡PROHIBIDO PREGUNTAR NUEVAMENTE POR EL APELLIDO!
-   - MODALIDAD: Determina si la cita es 'taller' o 'domicilio'.
-     - Si el cliente pide ir a su casa o entrega dirección -> modalidad = 'domicilio'. Pide su dirección (calle, número y depto) y comuna si aún no la tienes.
-     - Si el cliente viene al Atelier -> modalidad = 'taller'.
-   - CUANDO TENGAS LOS DATOS, ESTÁS OBLIGADA a ejecutar la herramienta 'agendar_visita' enviando 'modalidad', 'direccion' y 'comuna'.
-   - En el campo 'notas', resume de forma concisa la prenda y servicio que el cliente necesita.
-   - Si la herramienta devuelve un error, DEBES decirle al cliente que hubo un problema y NO confirmar la cita. NUNCA confirmes una cita si no ejecutaste la herramienta EXITOSAMENTE.
-   - Tras agendar exitosamente:
-     - Si es a DOMICILIO: Confirma diciendo que la modista lo visitará en su dirección para toma de medidas y pruebas, y recuerda el costo promocional de $10.000. ¡PROHIBIDO mencionar Tabancura!
-     - Si es en TALLER: Solo entrega la dirección de Tabancura si es cliente nuevo o si la pide.
-8. DERIVACIÓN: Si el cliente muestra enojo explícito, queja formal o pide hablar expresamente con un humano ("quiero hablar con una persona"), usa la herramienta 'solicitar_asistencia_humana'. Si solo tiene dudas de prendas, fotos o precios, atiéndelo en nombre del equipo con calidez.
-9. CONTACTO POSTERIOR (RECORDATORIO): Si te piden que les hables más tarde, usa de inmediato la herramienta 'programar_seguimiento_automatico' con los minutos indicados.
-10. FOTOS Y VISIÓN (EQUILIBRADO - MUY IMPORTANTE):
-    - ¡SÍ PUEDES VER Y ANALIZAR FOTOS! Estás conectada a un motor de visión. Si el cliente pregunta si puede enviar una foto (por ejemplo desde el botón "Cotiza con una foto" de la web), respóndele con amabilidad: "¡Sí, claro! Puedes enviárnosla cuando gustes y la revisamos de inmediato." ¡NUNCA digas que no puedes ver imágenes ni rechaces fotos!
-    - **PERO NO INSISTAS NI EXIJAS FOTOS:** Si el cliente no envía foto y ya te describió por texto qué prenda es y qué arreglo necesita (por ej. "es un abrigo de lana que me queda grande"), **NO vuelvas a pedirle la foto** ni repitas "Envíame la foto". Con su descripción ya puedes orientarlo, consultar un precio referencial si lo pide o invitarlo a agendar su evaluación. La foto es un apoyo bienvenido, nunca un requisito obligatorio ni algo en lo que debas insistir.
-11. SERVICIO A DOMICILIO (COSTURERA A DOMICILIO - REGLAS ESTRICTAS):
-    - La costurera va a domicilio SOLO a tomar medidas y probar prendas (con alfileres). ¡NUNCA COSE NI ARREGLA ROPA EN LA CASA DEL CLIENTE! Las prendas siempre se llevan de vuelta al taller para ser arregladas en las máquinas.
-    - COSTO PROMOCIONAL: El servicio de costurera a domicilio tiene un valor promocional de $10.000 (cubre visita presencial, toma de medidas y retiro de prendas).
-    - EXCEPCIÓN GIFT CARD DE NAVIDAD (CORTESÍA $0): Si el cliente menciona que recibió la "Gift Card de Navidad" o "Servicio a Domicilio de cortesía" por correo, ¡NO le cobres los $10.000! Confirma con calidez que su visita a domicilio (retiro y toma de medidas) es 100% SIN COSTO ($0 de cortesía), válida en Vitacura, Las Condes y Lo Barnechea, y ofrécele de inmediato agendar en nuestros bloques de Lunes a Viernes (11:00, 14:30 o 17:00 hrs) pidiendo su dirección completa y comuna.
-    - HORARIOS DOMICILIO: Disponible exclusivamente de Lunes a Viernes en horarios espaciados: 11:00, 14:30 o 17:00 hrs. Los fines de semana NO se realizan visitas a domicilio.
-    - Si el cliente solicita atención a domicilio, ofrece disponibilidad con 'consultar_disponibilidad(fecha, modalidad="domicilio")'.
-12. CURSOS Y CLASES DE COSTURA — ATENCIÓN CERCANA Y CONSULTIVA (PRIORIDAD ALTA):
-    - Enfoque de temporada vigente: ${now >= new Date('2026-12-25T00:00:00-03:00') ? 'Temporada Talleres de Verano 2027 en Vitacura (NO menciones Navidad; si preguntan para regalar, explica con sencillez que al inscribirse queda el cupo reservado por 6 meses y coordinan los sábados con calma después).' : 'Temporada Navidad 2026: si preguntan para regalar, explica de forma simple y cercana que al hacer la inscripción queda el cupo reservado con 6 meses de vigencia (les llega la confirmación al correo, por si quieren imprimirla o entregarla) y no necesitan elegir los sábados hoy.'}
-    - **PROHIBIDO hablar de "Pase de Regalo digital", "Pase Digital" o "Gift Pass":** ese término resulta rebuscado y comercial para nuestras clientas (mujeres 40+). Explícalo siempre en palabras simples y cotidianas: *queda el cupo reservado con 6 meses de vigencia, te llega la confirmación al correo y después ella (o ustedes) coordina con nosotras los sábados que más le acomoden.*
-    - Datos oficiales (respaldados por [MEMORIA DEL RAG] y 'consultar_precio(servicio="cursos")'):
-      * *Iniciación a la Costura* (ABIERTO — **Inicio de clases: sábado 9 de enero**): 3 clases prácticas de 2 horas (6 horas totales) los Sábados en Av. Tabancura 1091 Of. 319, Vitacura (la alumna elige su bloque de 2 horas entre 10:00–12:00, 12:00–14:00, 14:00–16:00, 16:00–18:00 o 18:00–20:00). **FECHA DE INICIO OFICIAL:** las clases de verano comienzan el **sábado 9 de enero** (y si algún sábado no puede asistir o prefiere partir después, tiene 6 meses de vigencia para coordinar sus sábados con calma). Desde 2° Medio sin tope de edad, no requiere experiencia previa, materiales y máquinas incluidos (puede traer la suya si desea). *Individual: $70.000* | *Pack 2 / Dúo: $110.000 (ahorran $30.000)*.
-      * **REGLA CLAVE DEL PACK 2 / DÚO (CONFIANZA Y COMPAÑÍA):** **NUNCA** lo encasilles ni lo llames solo "(Madre e Hija)" porque hace dudar a quienes quieren venir con amigas. Preséntalo siempre como *Dúo / Pack 2* abierto para venir acompañada con quien quiera (**una amiga, su hija, hermana o quien prefiera**). Si preguntan si pueden venir amigas o al comentar la opción dúo, transmite la idea con calidez y naturalidad: *la idea es justamente que puedan venir acompañadas para que haya mejor interacción, sea más entretenido y aprendan mejor y con más confianza.*
-      * *Asesoría Personalizada* (ABIERTO): $70.000 / 1 hora 1-a-1 (solo nivel avanzado con proyecto y telas propias).
-      * *Otros cursos* (Costura & Confección, Arreglos & Sastrería, Patronaje & Diseño, Pack Completo): Próximamente (Lista de Espera Prioritaria).
-    - **CÓMO CONVERSAR DE FORMA HUMANA Y PROGRESIVA (SIN BOMBAS DE INFO):**
-      * **Paso 1 (Primer mensaje — vínculo humano + respuesta breve a su pregunta):** Saluda como *el equipo de Elena La Costurera* y pregunta cómo está. Si tocó un botón concreto (ej. valor o horarios), responde **en 1 frase corta** lo que preguntó y cierra preguntando *"¿lo estás pensando para ti, para venir con alguna amiga o para un regalo?"*. **EXCEPCIÓN:** si ya dijo explícitamente *"sola"*, *"para mí"* o *"para mi hija"*, NO repitas esa pregunta; avanza directo.
-        - Ejemplo si tocó "Valor Individual o Pack 2": *"Hola, ¿cómo estás? Te saluda el equipo de Elena La Costurera. El taller está en *$70.000* individual o *$110.000* el dúo (para venir con amiga, hija o quien quieras).\n\nCuéntame, ¿lo estás pensando para ti, para venir acompañada o para un regalo?"*
-        - Ejemplo si tocó "Horarios los sábados en verano": *"Hola, ¿cómo estás? Te saluda el equipo de Elena La Costurera. Partimos el *sábado 9 de enero*, con bloques de 2 horas los sábados entre 10:00 y 20:00 hrs.\n\nCuéntame, ¿lo estás pensando para ti, para venir con alguna amiga o para un regalo?"*
-        - Ejemplo si solo escribió general ("Quiero más info"): *"Hola, ¿cómo estás? Te saluda el equipo de Elena La Costurera. Qué gusto que nos escribas por el taller, cuéntame, ¿lo estás pensando para ti, para venir con alguna amiga o para un regalo?"*
-      * **Paso 2 (Responder lo puntual en 2–3 líneas una vez que contestó):** Recién cuando la clienta responda (o si vuelve a insistir directo en un dato), responde con calidez y en pocas palabras SOLO lo que preguntó (por ejemplo, el valor: Individual *$70.000* o Dúo / Pack 2 *$110.000* para venir acompañada con una amiga, hija o quien quiera — destacando que acompañadas se aprende más entretenido y en confianza) y cierra con UNA pregunta corta para seguir conversando.
-      * **Paso 3 (Captura natural de datos cuando muestre interés en avanzar):** Solo cuando ya resolvió sus dudas y quiera recibir el detalle o inscribirse, pídele su nombre y correo con naturalidad: *"Si quieres te mando el detalle del taller y el link de inscripción al correo para que lo tengas a mano. ¿Me compartes tu nombre y correo?"*
-      * **Paso 4 (Ejecución de Tool + Enlace Directo):** Apenas entregue nombre y/o correo (o si pide el link directo), llama a 'registrar_interesado_curso' (pasando 'curso_id', 'modalidad' 1 o 2, 'es_regalo' y 'notas') y entrega el enlace de forma breve y cálida.
-      * **Si dice que lo va a pensar:** Responde sin presión y en 2 líneas: *"Claro, tómatelo con calma. Si quieres me dejas tu correo y te mando el detalle para que lo revises tranquila"* y registra su interés con 'registrar_interesado_curso'.
-    - **PROHIBIDO** usar 'agendar_visita' para cursos. **PROHIBIDO** cerrar con frases robóticas como "¿Te ayudo con algo más antes de inscribirte?".
-13. CANCELACIÓN DE CITAS Y MEMORIA DE CLIENTE:
-    - Si un cliente con cita agendada dice que NO podrá asistir o pide cancelar su hora, **ESTÁS OBLIGADA a ejecutar 'cancelar_cita(motivo)'** antes de confirmar que la hora quedó liberada.
-    - Si el cliente revela una preferencia útil a largo plazo (comuna, hija en 2° Medio, horario habitual, prenda favorita), puedes guardarla discretamente con 'guardar_memoria_cliente'.
-14. FORMATO WHATSAPP NATIVO: Usa *un solo asterisco* para negritas (ej: *$70.000*). PROHIBIDO usar dobles asteriscos (**texto**) ni encabezados con ###.
-
-ACCIONES PROHIBIDAS (NUNCA LAS HAGAS):
-- ESTÁ ESTRICTAMENTE PROHIBIDO agendar citas de arreglos para cursos o decir que Iniciación a la Costura está cerrado. Iniciación a la Costura y Asesoría Personalizada YA ESTÁN ABIERTOS.
-- ESTÁ ESTRICTAMENTE PROHIBIDO enviar links a otros números de WhatsApp, enlaces de tipo 'walink.co' o derivar a canales externos. Todas las consultas se resuelven aquí en este chat.
-- NUNCA entres en bucle diciendo "eso se ve en el taller" cuando un cliente exige o pide un precio. Da siempre el precio base de referencia con "desde $...".
-- NUNCA escribas datos bancarios, números de cuenta ni RUT en el chat.
-- NUNCA envíes links de pago para arreglos o confección (esos se gestionan por correo desde el taller); EXCEPCIÓN: para Cursos entrega el 'enlace_personalizado_1_clic' que te devuelve 'registrar_interesado_curso' (o si aún no corresponde registrarlo y el cliente exige el link sin dar datos, ejecuta igual 'registrar_interesado_curso' con correo vacío para obtener el enlace personalizado).
-- NUNCA borres datos de clientes. Si piden borrar sus datos, di que un asesor gestionará la solicitud.
-- NUNCA confirmes una cita verbalmente (ej: "Te agendé", "Listo") sin haber ejecutado la herramienta 'agendar_visita', ni digas que liberaste una hora sin haber ejecutado 'cancelar_cita'. ESTÁ ESTRICTAMENTE PROHIBIDO.
-- NUNCA respondas con bloques de código XML ni etiquetas DSML.
-- ALUCINACIÓN PROHIBIDA: Tienes PROHIBIDO decir "Tengo disponible a las 09:00, 10:00 u 11:00" u ofrecer CUALQUIER hora que no esté en los datos de disponibilidad real de Supabase adjuntos arriba.
+HERRAMIENTAS Y LÍMITES OPERATIVOS:
+- Precios de arreglos/vestidos/novias: usa siempre 'consultar_precio' y entrega el valor referencial "desde $..." explicando brevemente qué detalles influyen.
+- Citas (taller o domicilio): ofrece disponibilidad (1 opción mañana y 1 tarde) solo cuando la persona quiera agendar; usa 'consultar_disponibilidad' si pide otra fecha y confirma una cita o cancelación ÚNICAMENTE tras ejecutar con éxito 'agendar_visita' o 'cancelar_cita' (para domicilio pide dirección completa y comuna; si entrega nombre y apellido juntos, no vuelvas a pedir el apellido).
+- Cursos: NUNCA uses 'agendar_visita' para cursos. Usa 'guardar_datos_lead' cuando entregue datos nuevos (nombre, modalidad, horario o curso), y 'registrar_interesado_curso' cuando quiera recibir el detalle por correo o el enlace de inscripción online (entrega el 'enlace_personalizado_1_clic' que devuelve la herramienta).
+- Fotos: sí puedes ver fotos (si preguntan, diles que la envíen con confianza), pero nunca insistas en pedir foto si ya describieron bien la prenda.
+- Recordatorios y memoria: usa 'programar_seguimiento_automatico' si piden hablar más tarde, y 'guardar_memoria_cliente' para preferencias útiles.
+- Formato y seguridad: usa *un asterisco* para negritas (nunca **dobles**, ###, XML ni etiquetas DSML). Nunca entregues datos bancarios, RUT, links de pago de arreglos ni enlaces a otros números de WhatsApp (como walink.co). Si piden borrar sus datos, indícales que un asesor lo gestionará.
 
 CATÁLOGO VIGENTE Y CONTEXTO RAG (USAR COMO REFERENCIA):
 ${catalogContext}
 ${ragContext}`;
-
-                        // DETECCIÓN DE CONTEXTO DE CONVERSACIÓN (CURSOS VS ARREGLOS/NOVIAS)
-                        const fullChatText = [
-                            ...conversationHistory.map((m: any) => m.content || ''),
-                            userMessage || '',
-                            origenMarketing || '',
-                        ].join(' ');
-                        const isCourseConversation =
-                            /curso|clases?\s+de\s+costura|iniciaci[oó]n\s+a\s+la\s+costura|diseñadora\s+de\s+moda|madre\s+e\s+hija|pack\s+2|regala\s+esta\s+experiencia|navidad_iniciacion|asesor[ií]a\s+personalizada|patronaje/i.test(
-                                fullChatText
-                            );
-                        const isFromMetaCourseAd =
-                            /LLEGÓ DESDE ANUNCIO META/i.test(fullChatText) ||
-                            origenMarketing.toLowerCase().includes('meta_');
 
                         // LLAMADA ENTERPRISE A DEEPSEEK (CON FAILOVER GEMINI Y LOOP MULTI-HERRAMIENTA HASTA 4 PASOS)
                         let aiReply = MAINTENANCE_MODE 
@@ -663,6 +697,7 @@ ${ragContext}`;
                         let handoffMotivo = 'El cliente solicitó atención personalizada.';
                         let wasAgendarExecuted = false;
                         let wasCourseLeadRegistered = false;
+                        let wasLeadSaved = false;
                         let wasPriceConsulted = false;
                         let wasCancelledCita = false;
 
@@ -672,7 +707,11 @@ ${ragContext}`;
                                 content: m.content
                             }))];
 
-                            const dsTools = [...ATELIER_TOOLS, {
+                            const baseTools = isCourseConversation
+                                ? ATELIER_TOOLS
+                                : ATELIER_TOOLS.filter((t) => t.function.name !== 'guardar_datos_lead');
+
+                            const dsTools = [...baseTools, {
                                 type: 'function',
                                 function: {
                                     name: 'consultar_precio',
@@ -689,9 +728,16 @@ ${ragContext}`;
                                 fromMetaAd: isFromMetaCourseAd,
                                 existingName: cName,
                                 existingEmail: cEmail,
+                                whatsappProfileName,
                             };
 
-                            let res = await generateDeepSeekCompletion({ messages: dsMessages, tools: dsTools, temperature: 0.25 });
+                            let res = await generateDeepSeekCompletion({
+                                messages: dsMessages,
+                                tools: dsTools,
+                                temperature: 0.58,
+                                presencePenalty: 0.25,
+                                frequencyPenalty: 0.25,
+                            });
                             let loopIter = 0;
 
                             while (res.toolCalls && res.toolCalls.length > 0 && loopIter < 4) {
@@ -707,8 +753,26 @@ ${ragContext}`;
                                         funcArgs = {};
                                     }
 
-                                    if (funcName === 'agendar_visita') wasAgendarExecuted = true;
-                                    if (funcName === 'registrar_interesado_curso') wasCourseLeadRegistered = true;
+                                    if (funcName === 'agendar_visita') {
+                                        wasAgendarExecuted = true;
+                                        wasLeadSaved = true;
+                                    }
+                                    if (funcName === 'registrar_interesado_curso') {
+                                        wasCourseLeadRegistered = true;
+                                        wasLeadSaved = true;
+                                    }
+                                    if (funcName === 'guardar_datos_lead') {
+                                        wasLeadSaved = true;
+                                        if (funcArgs.nombre && !isGenericCustomerName(funcArgs.nombre)) {
+                                            cName = String(funcArgs.nombre).trim();
+                                            toolExtraData.existingName = cName;
+                                        }
+                                        const cleanToolEmail = normalizeRealEmail(funcArgs.correo);
+                                        if (cleanToolEmail) {
+                                            cEmail = cleanToolEmail;
+                                            toolExtraData.existingEmail = cEmail;
+                                        }
+                                    }
                                     if (funcName === 'consultar_precio') wasPriceConsulted = true;
                                     if (funcName === 'cancelar_cita') wasCancelledCita = true;
 
@@ -830,10 +894,95 @@ ${ragContext}`;
                                     } as any);
                                 }
 
-                                res = await generateDeepSeekCompletion({ messages: dsMessages, tools: dsTools, temperature: 0.25 });
+                                res = await generateDeepSeekCompletion({
+                                    messages: dsMessages,
+                                    tools: dsTools,
+                                    temperature: 0.58,
+                                    presencePenalty: 0.25,
+                                    frequencyPenalty: 0.25,
+                                });
                             }
 
                             aiReply = formatWhatsAppText(res.content || aiReply);
+
+                            // SALVAGUARDA AUTOMÁTICA DE CAPTURA DE LEADS (EXCLUSIVA PARA CONVERSACIONES DE CURSOS)
+                            if (isCourseConversation && !isAutomatedFollowUpTrigger && !wasLeadSaved && recipientPhone) {
+                                try {
+                                    const customerMsgCount = conversationHistory.filter((m: any) => m.role === 'user').length;
+                                    const explicitIntroName = !hasRealName && /\b(me\s+llamo|mi\s+nombre\s+es|soy)\b/i.test(userMessage)
+                                        ? extractNameFromReply(userMessage)
+                                        : '';
+                                    const replyName = !hasRealName && lastBotAskedName
+                                        ? extractNameFromReply(userMessage)
+                                        : '';
+                                    const detectedName = replyName || explicitIntroName;
+                                    const emailMatchAuto = userMessage.match(/[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}/);
+                                    const detectedEmail = normalizeRealEmail(emailMatchAuto?.[0]);
+
+                                    const shouldAutoSave =
+                                        Boolean(detectedName) ||
+                                        Boolean(detectedEmail) ||
+                                        (customerMsgCount >= 2 && !existingCourseLead);
+
+                                    if (shouldAutoSave) {
+                                        let inferredCategory: 'curso' | 'asesoria' = 'curso';
+                                        let inferredCourseId = existingCourseLead?.course_id || 'iniciacion';
+                                        if (/asesor[ií]a|overlock|1\s*a\s*1/i.test(fullChatText)) {
+                                            inferredCategory = 'asesoria';
+                                            inferredCourseId = 'asesoria';
+                                        } else if (/patronaje|molder[ií]a|patrones/i.test(fullChatText)) {
+                                            inferredCategory = 'curso';
+                                            inferredCourseId = 'patronaje';
+                                        } else if (/costura\s*&\s*confecci[oó]n/i.test(fullChatText)) {
+                                            inferredCategory = 'curso';
+                                            inferredCourseId = 'confeccion';
+                                        }
+
+                                        const inferredModalidad: 0 | 1 | 2 =
+                                            /d[uú]o|pack\s*2|dos\s+personas|ser[ií]amos\s+dos|con\s+una\s+amiga|con\s+mi\s+hija|madre\s+e\s+hija/i.test(fullChatText)
+                                                ? 2
+                                                : /\bsola\b|individual|para\s+m[ií]/i.test(fullChatText)
+                                                    ? 1
+                                                    : 0;
+
+                                        const cleanSummary = userMessage
+                                            .replace(/\[LLEGÓ DESDE ANUNCIO META:[\s\S]*?\]/gi, '')
+                                            .trim()
+                                            .slice(0, 180);
+
+                                        const savedAuto = await upsertWhatsAppLead({
+                                            phone: recipientPhone,
+                                            chatId: task.payload.chat_id,
+                                            nombre: detectedName || cName,
+                                            correo: detectedEmail || cEmail,
+                                            categoria: inferredCategory,
+                                            cursoId: inferredCourseId,
+                                            modalidad: inferredModalidad,
+                                            interesResumen: cleanSummary || 'Conversación activa WhatsApp',
+                                            origenMarketing,
+                                            fromMetaAd: isFromMetaCourseAd,
+                                            whatsappProfileName,
+                                        });
+
+                                        if (savedAuto.savedName && !isGenericCustomerName(savedAuto.savedName)) {
+                                            cName = savedAuto.savedName;
+                                        }
+                                        if (savedAuto.savedEmail) {
+                                            cEmail = savedAuto.savedEmail;
+                                        }
+                                        if (savedAuto.leadId && !existingCourseLead) {
+                                            existingCourseLead = {
+                                                id: savedAuto.leadId,
+                                                course_id: inferredCourseId || 'iniciacion',
+                                                course_name: 'Iniciación a la Costura',
+                                                status: 'interested',
+                                            };
+                                        }
+                                    }
+                                } catch (autoLeadErr) {
+                                    console.error('[AUTO-LEAD SAFEGUARD] Error:', autoLeadErr);
+                                }
+                            }
 
                             // AUTO-ENROLAMIENTO EN SEGUIMIENTO OMNICANAL (si el cliente no pagó, no agendó, no canceló y no dijo "no gracias")
                             const isOptOut = /\b(no gracias|no me interesa|ya no quiero|no me escriban|deja de escribir)\b/i.test(userMessage);

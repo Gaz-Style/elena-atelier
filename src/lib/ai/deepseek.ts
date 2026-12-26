@@ -50,7 +50,7 @@ export function sanitizeDeepSeekResponse(content: string): string {
 async function generateGeminiFallbackCompletion({
     messages,
     tools = [],
-    temperature = 0.25,
+    temperature = 0.58,
 }: {
     messages: DeepSeekMessage[];
     tools?: any[];
@@ -143,12 +143,16 @@ export async function generateDeepSeekCompletion({
     messages,
     model = DEEPSEEK_MODELS.FLASH,
     tools = [],
-    temperature = 0.3,
+    temperature = 0.58,
+    presencePenalty = 0.25,
+    frequencyPenalty = 0.25,
 }: {
     messages: DeepSeekMessage[];
     model?: string;
     tools?: any[];
     temperature?: number;
+    presencePenalty?: number;
+    frequencyPenalty?: number;
 }) {
     const apiKey = process.env.DEEPSEEK_API_KEY || process.env.OPENAI_API_KEY; // Fallback para compatibilidad
     const baseUrl = process.env.DEEPSEEK_API_BASE_URL || 'https://api.deepseek.com/v1';
@@ -163,6 +167,8 @@ export async function generateDeepSeekCompletion({
             model,
             messages,
             temperature,
+            presence_penalty: presencePenalty,
+            frequency_penalty: frequencyPenalty,
             stream: false,
         };
 

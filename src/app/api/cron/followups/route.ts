@@ -35,8 +35,13 @@ function buildWhatsAppFollowUpMessage(p: FollowUpPayload): string {
                     `${greeting}, ¿cómo estás? Pasábamos a saber si pudiste revisar el detalle y el enlace de inscripción para *${p.course_name || 'Iniciación a la Costura'}* (partimos el *sábado 9 de enero*).\n\nSi te quedó alguna duda sobre los horarios o cupos${p.is_gift ? ' o cómo funciona para regalar' : ''}, escríbenos por aquí y te ayudamos.`
                 );
             }
+            if (!firstName) {
+                return formatWhatsAppText(
+                    `Hola, ¿cómo estás? Te escribimos del equipo de Elena La Costurera, quedamos atentas por si tienes alguna duda sobre el taller. ¿Con quién tenemos el gusto?`
+                );
+            }
             return formatWhatsAppText(
-                `${greeting}, ¿cómo estás? Quedamos atentas por si te gustaría sumarte a *${p.course_name || 'Iniciación a la Costura'}* — partimos el *sábado 9 de enero* (Individual *$70.000* o Dúo para 2 personas *$110.000*, ideal para venir con amiga o hija).\n\n¿Te gustaría que te contemos los horarios disponibles o enviarte el detalle al correo?`
+                `${greeting}, ¿cómo estás? Quedamos atentas por aquí por si te quedó alguna duda sobre el taller *${p.course_name || 'Iniciación a la Costura'}*.\n\nCuéntanos en qué te podemos orientar.`
             );
         }
 

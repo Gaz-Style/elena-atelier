@@ -138,8 +138,8 @@ export async function POST(req: Request) {
                         }
                     }
 
-                    // 3. Save user message to database
-                    const { error: msgError } = await supabase
+                    // 3. Save user message to database (capturando su ID para actualizar transcripción/media con precisión)
+                    const { data: savedMsg, error: msgError } = await supabase
                         .from('crm_whatsapp_messages')
                         .insert([{
                             chat_id: chatData.id,
@@ -147,7 +147,9 @@ export async function POST(req: Request) {
                             message_type: messageType,
                             content: content,
                             media_url: mediaUrl
-                        }]);
+                        }])
+                        .select('id')
+                        .single();
 
                     if (msgError) {
                         console.error('Error saving message:', msgError);
@@ -177,6 +179,18 @@ export async function POST(req: Request) {
                     };
                     if (!chatData.origen_marketing || message?.referral) {
                         chatUpdatePayload.origen_marketing = detectMarketingOrigin(message, content);
+                    }
+                    if (contactName && contactName !== 'Cliente') {
+                        const prevContext =
+                            chatData.context && typeof chatData.context === 'object' && !Array.isArray(chatData.context)
+                                ? chatData.context
+                                : {};
+                        if (prevContext.whatsapp_profile_name !== contactName) {
+                            chatUpdatePayload.context = {
+                                ...prevContext,
+                                whatsapp_profile_name: contactName,
+                            };
+                        }
                     }
 
                     // Update last_interaction timestamp (y origen_marketing si falta)
@@ -293,6 +307,8 @@ export async function POST(req: Request) {
                                         payload: {
                                             chat_id: chatData.id,
                                             phone_number: phoneNumber,
+                                            whatsapp_profile_name: contactName !== 'Cliente' ? contactName : undefined,
+                                            saved_message_id: savedMsg?.id || null,
                                             content: content,
                                             message_type: messageType,
                                             media_url: mediaUrl,
