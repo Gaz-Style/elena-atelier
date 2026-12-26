@@ -123,9 +123,9 @@ export async function GET(request: Request) {
                 const digits = String(ap.phone_number).replace(/\D/g, '');
                 const toPhone = digits.startsWith('56') ? digits : digits.length === 9 ? `56${digits}` : `569${digits}`;
 
-                // B1. Plantilla Meta aprobada (alerta_pago_recibido) — entrega garantizada 24/7
+                // B1. Plantilla Meta aprobada (alerta_atencion_humana / alerta_pago_recibido) — entrega garantizada 24/7
                 let tplOk = false;
-                if (Array.isArray(ap.wa_template_params) && ap.wa_template_params.length === 5) {
+                if (Array.isArray(ap.wa_template_params) && ap.wa_template_params.length >= 1) {
                     for (const lang of ['en', 'es_CL', 'es']) {
                         const tplRes = await fetch(`https://graph.facebook.com/v21.0/${waPhoneId}/messages`, {
                             method: 'POST',
