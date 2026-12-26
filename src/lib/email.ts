@@ -523,139 +523,194 @@ export const sendCourseProposalEmail = async (params: {
     maximumFractionDigits: 0,
   }).format(price || (modalidad === 2 ? 110000 : 70000));
 
-  const isSummerSeason = new Date() >= new Date('2026-12-25T00:00:00-03:00');
-  const waText = encodeURIComponent(
-    `Hola equipo Elena La Costurera, soy ${name}. Revisé el correo de "${courseName}" y tengo una consulta rápida.`
+  const waVisitText = encodeURIComponent(
+    `Hola equipo Elena La Costurera, soy ${name}. Revisé el detalle de "${courseName}" y me gustaría agendar una visita breve para conocer el atelier.`
   );
 
-  let badgeLabel = 'Reserva de Interés · Atelier Vitacura';
-  let headlineHtml = `Tu programa de <span style="font-style:italic;color:#f5e1a4;">${courseName}</span>`;
+  let badgeLabel = 'Talleres de Verano 2027 · Vitacura';
+  let headlineHtml = `Te compartimos el detalle de <br /><span style="color:#E5D5C5;">${courseName}</span>`;
   let introText = isGift
-    ? 'Tal como conversamos por WhatsApp, te enviamos el resumen completo del curso y el enlace directo para realizar la inscripción cuando quieras. Recuerda que el cupo queda reservado con 6 meses de vigencia, así que no necesitas definir los sábados hoy.'
-    : 'Tal como conversamos por WhatsApp, te enviamos el detalle completo del curso en nuestro atelier de Vitacura junto con el enlace para completar tu inscripción cuando gustes.';
-  let subject = `✨ ${firstName}, aquí está el programa y tu enlace de inscripción · ${courseName}`;
+    ? `Hola ${firstName}, tal como conversamos por WhatsApp, aquí tienes toda la información del taller. Si quieres conocer nuestro atelier antes de inscribirte, estaremos encantadas de recibirte para mostrarte el espacio y las máquinas.`
+    : `Hola ${firstName}, tal como conversamos por WhatsApp, te enviamos la ficha con todo el detalle del taller. Si prefieres conocer primero nuestro atelier y conversar con nosotras en persona, te invitamos a agendar una visita breve sin compromiso.`;
+  let subject = `${firstName}, el detalle de ${courseName} · Elena La Costurera`;
 
   if (followUpStep === 3) {
-    badgeLabel = 'Cupos Reducidos · Sábados en Vitacura';
-    headlineHtml = `¿Aún te gustaría asegurar tu lugar, <span style="font-style:italic;color:#f5e1a4;">${firstName}</span>?`;
-    introText = isGift
-      ? 'Pasábamos a recordarte que el enlace de inscripción sigue activo. Recuerda que no necesitas elegir los sábados hoy: al inscribirte te llega la confirmación al correo y tiene 6 meses de vigencia para coordinar con calma.'
-      : 'Pasábamos a contarte que tu enlace de inscripción sigue listo. Nuestros grupos son muy reducidos para acompañar a cada alumna paso a paso, y puedes coordinar tus bloques de sábado con 6 meses de flexibilidad.';
-    subject = `✨ ${firstName}, tu enlace de inscripción sigue activo · Elena Atelier`;
+    badgeLabel = 'Grupos Reducidos · Máx. 4 por Bloque';
+    headlineHtml = `¿Te gustaría pasar a conocer el atelier, <span style="color:#E5D5C5;">${firstName}</span>?`;
+    introText =
+      'Pasábamos a recordarte que nuestros grupos son de máximo 4 personas por bloque para acompañarte paso a paso. Si quieres venir unos minutos a ver el espacio, las máquinas y resolver dudas en persona, coordínalo directo por WhatsApp.';
+    subject = `${firstName}, te invitamos a conocer nuestro atelier · Elena La Costurera`;
   } else if (followUpStep === 4) {
-    badgeLabel = isSummerSeason ? 'Temporada Verano 2027 · Vitacura' : 'Experiencia de Atelier · Vitacura';
-    headlineHtml = `Un espacio creativo te espera en <span style="font-style:italic;color:#f5e1a4;">Vitacura</span>`;
-    introText = 'Queríamos saber si finalmente te gustaría sumarte a nuestros próximos sábados de Iniciación a la Costura (o regalar esta experiencia a alguien especial). Si prefieres resolver cualquier duda antes, respóndenos directo por WhatsApp.';
-    subject = `🧵 ${firstName}, nuevos bloques de sábado en nuestro Atelier de Vitacura`;
+    badgeLabel = 'Temporada Verano 2027 · Vitacura';
+    headlineHtml = `Un espacio creativo te espera en <span style="color:#E5D5C5;">Vitacura</span>`;
+    introText =
+      'Queríamos saber si finalmente te gustaría sumarte a nuestros sábados de Iniciación a la Costura (partimos el sábado 9 de enero, con 6 meses de vigencia para coordinar tus bloques con calma). Cuando gustes, puedes venir a conocer el taller.';
+    subject = `${firstName}, nuevos bloques de sábado en nuestro atelier · Elena La Costurera`;
   }
 
   const modalidadLabel =
     modalidad === 2
-      ? 'Pack 2 Estudiantes / Madre e Hija (ahorro $30.000)'
+      ? 'Dúo / Pack 2 (amiga, hija o quien prefieras)'
       : 'Individual (1 Estudiante)';
 
   const html = `<!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="UTF-8" />
+  <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${courseName} — Elena La Costurera</title>
+  <title>${courseName} · Elena La Costurera</title>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400&family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
 </head>
-<body style="margin:0;padding:0;background-color:#0e0e0f;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;color:#f5f2eb;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#0e0e0f;padding:36px 16px;">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background-color:#161618;border:1px solid rgba(197,168,128,0.35);border-radius:4px;overflow:hidden;">
+<body style="font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; background-color: #F0EDE8; margin: 0; padding: 24px 14px; -webkit-font-smoothing: antialiased;">
+  <!-- Card Container (Official Garment Tag) -->
+  <div style="max-width: 480px; margin: 0 auto; background-color: #1A1A1A; border-radius: 24px; box-shadow: 0 25px 50px rgba(0,0,0,0.25); border: 1px solid rgba(245, 242, 235, 0.15); overflow: hidden; color: #F5F5F0;">
+
+    <!-- Tag Hole -->
+    <div style="width: 12px; height: 12px; background-color: #F0EDE8; border-radius: 50%; margin: 26px auto 0 auto; opacity: 0.92;"></div>
+
+    <!-- Header Logo (Official Untouched) -->
+    <div style="text-align: center; padding: 24px 20px 22px 20px;">
+      <table align="center" border="0" cellpadding="0" cellspacing="0" style="margin: 0 auto; width: 150px; border-collapse: collapse;">
+        <tr>
+          <td>
+            <table border="0" cellpadding="0" cellspacing="0" style="width: 100%; border-collapse: collapse;">
+              <tr>
+                <td align="left" style="font-family:'Playfair Display', Georgia, serif; font-size: 26px; font-weight: 900; color: #FFFFFF; line-height: 1; padding: 0;">E</td>
+                <td align="center" style="font-family:'Playfair Display', Georgia, serif; font-size: 26px; font-weight: 900; color: #FFFFFF; line-height: 1; padding: 0;">L</td>
+                <td align="center" style="font-family:'Playfair Display', Georgia, serif; font-size: 26px; font-weight: 900; color: #FFFFFF; line-height: 1; padding: 0;">E</td>
+                <td align="center" style="font-family:'Playfair Display', Georgia, serif; font-size: 26px; font-weight: 900; color: #FFFFFF; line-height: 1; padding: 0;">N</td>
+                <td align="right" style="font-family:'Playfair Display', Georgia, serif; font-size: 26px; font-weight: 900; color: #FFFFFF; line-height: 1; padding: 0;">A</td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding-top: 8px; line-height: 1; font-size: 1px;">&nbsp;</td>
+        </tr>
+        <tr>
+          <td>
+            <table border="0" cellpadding="0" cellspacing="0" style="width: 100%; border-collapse: collapse;">
+              <tr>
+                <td align="left" style="font-family:'Inter', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 8px; font-weight: 700; color: #FFFFFF; line-height: 1; padding: 0;">L</td>
+                <td align="center" style="font-family:'Inter', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 8px; font-weight: 700; color: #FFFFFF; line-height: 1; padding: 0;">A</td>
+                <td align="center" style="font-family:'Inter', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 8px; font-weight: 700; color: #FFFFFF; line-height: 1; padding: 0; width: 6px;">&nbsp;</td>
+                <td align="center" style="font-family:'Inter', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 8px; font-weight: 700; color: #FFFFFF; line-height: 1; padding: 0;">C</td>
+                <td align="center" style="font-family:'Inter', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 8px; font-weight: 700; color: #FFFFFF; line-height: 1; padding: 0;">O</td>
+                <td align="center" style="font-family:'Inter', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 8px; font-weight: 700; color: #FFFFFF; line-height: 1; padding: 0;">S</td>
+                <td align="center" style="font-family:'Inter', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 8px; font-weight: 700; color: #FFFFFF; line-height: 1; padding: 0;">T</td>
+                <td align="center" style="font-family:'Inter', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 8px; font-weight: 700; color: #FFFFFF; line-height: 1; padding: 0;">U</td>
+                <td align="center" style="font-family:'Inter', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 8px; font-weight: 700; color: #FFFFFF; line-height: 1; padding: 0;">R</td>
+                <td align="center" style="font-family:'Inter', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 8px; font-weight: 700; color: #FFFFFF; line-height: 1; padding: 0;">E</td>
+                <td align="center" style="font-family:'Inter', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 8px; font-weight: 700; color: #FFFFFF; line-height: 1; padding: 0;">R</td>
+                <td align="right" style="font-family:'Inter', -apple-system, BlinkMacSystemFont, sans-serif; font-size: 8px; font-weight: 700; color: #FFFFFF; line-height: 1; padding: 0;">A</td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
+    </div>
+
+    <!-- Decorative Divider Line -->
+    <table border="0" cellpadding="0" cellspacing="0" style="width: 100%; margin: 0; border-collapse: collapse;">
+      <tr>
+        <td style="width: 8px; height: 16px; background-color: #F0EDE8; border-radius: 0 8px 8px 0;"></td>
+        <td style="border-bottom: 1px dashed rgba(245, 242, 235, 0.18); vertical-align: middle; height: 8px; line-height: 1px; font-size: 1px;">&nbsp;</td>
+        <td style="width: 8px; height: 16px; background-color: #F0EDE8; border-radius: 8px 0 0 8px;"></td>
+      </tr>
+    </table>
+
+    <!-- Body Content -->
+    <div style="padding: 32px 26px 36px 26px; text-align: center;">
+      <p style="font-size: 9px; font-weight: 600; color: #C17F5F; letter-spacing: 3.5px; text-transform: uppercase; margin: 0 0 10px 0; font-family: 'Inter', sans-serif;">
+        ${badgeLabel}
+      </p>
+
+      <h1 style="font-family: 'Playfair Display', Georgia, serif; font-size: 24px; font-style: italic; font-weight: 400; color: #FFFFFF; margin: 0 0 18px 0; line-height: 1.3;">
+        ${headlineHtml}
+      </h1>
+
+      <p style="color: #CECAC2; font-size: 13px; line-height: 1.7; font-weight: 300; margin: 0 0 24px 0; text-align: left; font-family: 'Inter', sans-serif;">
+        ${introText}
+      </p>
+
+      <!-- Course Summary Box -->
+      <div style="border: 1px solid rgba(245, 242, 235, 0.15); border-radius: 8px; padding: 18px 18px 14px 18px; background-color: rgba(255, 255, 255, 0.03); margin-bottom: 26px; text-align: left;">
+        <p style="font-size: 8.5px; font-weight: 700; color: #C17F5F; letter-spacing: 2.5px; text-transform: uppercase; margin: 0 0 6px 0;">
+          Ficha del Programa
+        </p>
+        <p style="font-family: 'Playfair Display', Georgia, serif; font-size: 17px; color: #FFFFFF; margin: 0 0 12px 0;">
+          ${courseName}
+        </p>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size: 12px; border-top: 1px solid rgba(245, 242, 235, 0.10); border-collapse: collapse;">
           <tr>
-            <td align="center" style="padding:34px 32px 22px;border-bottom:1px solid rgba(255,255,255,0.08);background:linear-gradient(180deg,#1d1917 0%,#161618 100%);">
-              <div style="font-family:Georgia,'Times New Roman',serif;font-size:26px;font-weight:700;letter-spacing:10px;color:#ffffff;line-height:1;">ELENA</div>
-              <div style="font-size:9px;font-weight:700;letter-spacing:4px;text-transform:uppercase;color:#c5a880;margin-top:6px;">LA COSTURERA · ATELIER VITACURA</div>
-            </td>
+            <td style="padding: 7px 0; color: #9C978F;">Modalidad</td>
+            <td align="right" style="padding: 7px 0; color: #FFFFFF; font-weight: 500;">${modalidadLabel}</td>
           </tr>
           <tr>
-            <td style="padding:34px 32px 12px;text-align:center;">
-              <p style="margin:0 0 10px;font-size:10px;letter-spacing:4px;text-transform:uppercase;color:#c5a880;font-weight:700;">${badgeLabel}</p>
-              <h1 style="margin:0 0 14px;font-family:Georgia,'Times New Roman',serif;font-size:26px;font-weight:400;color:#ffffff;line-height:1.25;">
-                ${headlineHtml}
-              </h1>
-              <p style="margin:0;font-size:14px;line-height:1.7;color:rgba(245,242,235,0.78);">
-                ${introText}
-              </p>
-            </td>
+            <td style="padding: 7px 0; color: #9C978F;">Valor</td>
+            <td align="right" style="padding: 7px 0; color: #E8C9A0; font-weight: 700;">${formattedPrice}</td>
           </tr>
           <tr>
-            <td style="padding:18px 32px;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#101012;border:1px solid rgba(197,168,128,0.45);border-radius:4px;">
-                <tr>
-                  <td style="padding:22px 24px;">
-                    <div style="font-size:9px;letter-spacing:3px;text-transform:uppercase;color:#c5a880;font-weight:700;margin-bottom:6px;">Resumen de tu Selección</div>
-                    <div style="font-family:Georgia,'Times New Roman',serif;font-size:20px;color:#ffffff;margin-bottom:14px;">${courseName}</div>
-                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size:13px;border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;">
-                      <tr>
-                        <td style="padding:6px 0;color:rgba(245,242,235,0.5);">Modalidad</td>
-                        <td align="right" style="padding:6px 0;color:#ffffff;font-weight:600;">${modalidadLabel}</td>
-                      </tr>
-                      <tr>
-                        <td style="padding:6px 0;color:rgba(245,242,235,0.5);">Valor Total</td>
-                        <td align="right" style="padding:6px 0;color:#f5e1a4;font-weight:700;">${formattedPrice}</td>
-                      </tr>
-                      <tr>
-                        <td style="padding:6px 0;color:rgba(245,242,235,0.5);">Duración</td>
-                        <td align="right" style="padding:6px 0;color:#ffffff;">3 clases de 2 horas (6 h totales)</td>
-                      </tr>
-                      <tr>
-                        <td style="padding:6px 0;color:rgba(245,242,235,0.5);">Horarios</td>
-                        <td align="right" style="padding:6px 0;color:#ffffff;">Sábados (bloques de 2h entre 10:00 y 20:00)</td>
-                      </tr>
-                      <tr>
-                        <td style="padding:6px 0;color:rgba(245,242,235,0.5);">Incluye</td>
-                        <td align="right" style="padding:6px 0;color:#ffffff;">Materiales, máquinas y 6 meses de vigencia</td>
-                      </tr>
-                      <tr>
-                        <td style="padding:6px 0;color:rgba(245,242,235,0.5);">Dirección</td>
-                        <td align="right" style="padding:6px 0;color:#ffffff;">Av. Tabancura 1091, Of. 319, Vitacura</td>
-                      </tr>
-                    </table>
-                  </td>
-                </tr>
-              </table>
-            </td>
+            <td style="padding: 7px 0; color: #9C978F;">Inicio</td>
+            <td align="right" style="padding: 7px 0; color: #FFFFFF;">Sábado 9 de enero</td>
           </tr>
           <tr>
-            <td align="center" style="padding:12px 32px 14px;">
-              <a href="${checkoutUrl}" style="display:inline-block;padding:15px 34px;background-color:#f5f2eb;color:#161618;text-decoration:none;font-size:11px;font-weight:700;letter-spacing:2.5px;text-transform:uppercase;border-radius:999px;">
-                Completar Inscripción con Webpay
-              </a>
-              <p style="margin:12px 0 0;font-size:11px;color:rgba(245,242,235,0.5);">
-                Tus datos ya vienen prellenados — pago seguro con débito o crédito.
-              </p>
-            </td>
+            <td style="padding: 7px 0; color: #9C978F;">Duración</td>
+            <td align="right" style="padding: 7px 0; color: #FFFFFF;">3 clases de 2 horas (6 h totales)</td>
           </tr>
           <tr>
-            <td align="center" style="padding:6px 32px 32px;">
-              <a href="https://wa.me/56972812907?text=${waText}" style="display:inline-block;padding:10px 22px;border:1px solid rgba(197,168,128,0.45);color:#f5e1a4;text-decoration:none;font-size:10px;font-weight:700;letter-spacing:2px;text-transform:uppercase;border-radius:999px;">
-                ¿Tienes dudas? Escríbenos por WhatsApp
-              </a>
-            </td>
+            <td style="padding: 7px 0; color: #9C978F;">Horarios</td>
+            <td align="right" style="padding: 7px 0; color: #FFFFFF;">Sábados · bloques de 2 h (10:00–20:00)</td>
           </tr>
           <tr>
-            <td align="center" style="padding:18px 32px;border-top:1px solid rgba(255,255,255,0.08);background-color:#111113;font-size:11px;color:rgba(245,242,235,0.45);line-height:1.6;">
-              ELENA La Costurera · Av. Tabancura 1091, Oficina 319, Vitacura, Santiago<br/>
-              Si no deseas recibir más recordatorios, simplemente respóndenos por WhatsApp.
-            </td>
+            <td style="padding: 7px 0; color: #9C978F;">Grupos</td>
+            <td align="right" style="padding: 7px 0; color: #FFFFFF;">Máximo 4 personas por bloque</td>
+          </tr>
+          <tr>
+            <td style="padding: 7px 0; color: #9C978F;">Incluye</td>
+            <td align="right" style="padding: 7px 0; color: #FFFFFF;">Materiales, máquinas y 6 meses de vigencia</td>
           </tr>
         </table>
-      </td>
-    </tr>
-  </table>
+      </div>
+
+      <!-- Primary CTA: Visit Atelier -->
+      <div style="margin: 0 0 18px 0; text-align: center;">
+        <a href="https://wa.me/56972812907?text=${waVisitText}" target="_blank" style="display: block; background-color: #C17F5F; color: #FFFFFF !important; text-decoration: none; padding: 15px 22px; font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 2.2px; border-radius: 3px; border: 1px solid #C17F5F; font-family: 'Inter', sans-serif;">
+          Agendar Visita para Conocer el Atelier
+        </a>
+        <p style="color: #9C978F; font-size: 11px; margin: 10px 0 0 0; line-height: 1.5;">
+          Pasa 15 minutos por nuestro espacio en Vitacura, conoce las máquinas y resuelve tus dudas en persona.
+        </p>
+      </div>
+
+      <!-- Discreet Secondary Option: Online Enrollment -->
+      <div style="padding-top: 16px; border-top: 1px dashed rgba(245, 242, 235, 0.14); margin-bottom: 24px;">
+        <p style="color: #9C978F; font-size: 11px; margin: 0 0 6px 0;">
+          ¿Ya estás decidida y prefieres asegurar tu cupo hoy online?
+        </p>
+        <a href="${checkoutUrl}" target="_blank" style="color: #E8C9A0 !important; font-size: 11.5px; font-weight: 600; text-decoration: underline;">
+          Inscribirme online con Webpay &rarr;
+        </a>
+      </div>
+
+      <!-- Footer -->
+      <p style="color: #8A867E; font-size: 10.5px; line-height: 1.7; margin: 0; font-family: 'Inter', sans-serif;">
+        <a href="https://maps.google.com/?q=Av.+Tabancura+1091,+Vitacura" target="_blank" style="color: #8A867E !important; text-decoration: none !important;">Av. Tabancura 1091, Of. 319 · Vitacura</a><br />
+        <a href="https://www.elenalacosturera.cl/cursos" style="color: #B8B3AA !important; text-decoration: none !important;">www.elenalacosturera.cl/cursos</a>
+      </p>
+    </div>
+  </div>
 </body>
 </html>`;
+
+  const plainText = `Hola ${firstName},\n\nTal como conversamos por WhatsApp, aquí tienes el detalle de ${courseName} en Elena La Costurera:\n- Modalidad: ${modalidadLabel}\n- Valor: ${formattedPrice}\n- Inicio: Sábado 9 de enero\n- Duración: 3 clases de 2 horas (6 h totales)\n- Horarios: Sábados en bloques de 2 h entre 10:00 y 20:00 hrs\n- Grupos: Máximo 4 personas por bloque\n- Incluye: Materiales, máquinas y 6 meses de vigencia\n- Dirección: Av. Tabancura 1091, Of. 319, Vitacura\n\nSi quieres pasar a conocer el atelier antes de inscribirte, escríbenos por WhatsApp para coordinar una visita breve: https://wa.me/56972812907?text=${waVisitText}\n\nY si ya estás decidida a asegurar tu cupo online: ${checkoutUrl}\n\nCon cariño,\nEquipo Elena La Costurera`;
 
   try {
     const info = await transporter.sendMail({
       from: `"Elena La Costurera" <${fromAddress}>`,
       to,
       subject,
+      text: plainText,
       html,
     });
     return { success: true, messageId: info.messageId };
