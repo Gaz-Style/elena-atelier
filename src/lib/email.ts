@@ -683,13 +683,13 @@ export const sendCourseProposalEmail = async (params: {
         </p>
       </div>
 
-      <!-- Discreet Secondary Option: Online Enrollment -->
-      <div style="padding-top: 16px; border-top: 1px dashed rgba(245, 242, 235, 0.14); margin-bottom: 24px;">
-        <p style="color: #9C978F; font-size: 11px; margin: 0 0 6px 0;">
-          ¿Ya estás decidida y prefieres asegurar tu cupo hoy online?
+      <!-- Discreet Secondary Button: Online Enrollment -->
+      <div style="padding-top: 16px; border-top: 1px dashed rgba(245, 242, 235, 0.14); margin-bottom: 24px; text-align: center;">
+        <p style="color: #9C978F; font-size: 11px; margin: 0 0 12px 0;">
+          ¿Ya estás decidida? También puedes reservar de inmediato:
         </p>
-        <a href="${checkoutUrl}" target="_blank" style="color: #E8C9A0 !important; font-size: 11.5px; font-weight: 600; text-decoration: underline;">
-          Inscribirme online con Webpay &rarr;
+        <a href="${checkoutUrl}" target="_blank" style="display: block; background-color: transparent; color: #E8C9A0 !important; text-decoration: none; padding: 13px 22px; font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 2px; border-radius: 3px; border: 1px solid rgba(232, 201, 160, 0.55); font-family: 'Inter', sans-serif;">
+          Asegurar tu cupo online ahora
         </a>
       </div>
 
