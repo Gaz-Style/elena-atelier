@@ -58,8 +58,8 @@ export async function retrieveContext(
         try {
             const { data: matches, error } = await supabase.rpc('match_knowledge', {
                 query_embedding: queryVector,
-                match_threshold: 0.52,
-                match_count: 6,
+                match_threshold: 0.56,
+                match_count: 5,
                 filter_category: null,
                 filter_phone: null
             });
@@ -67,10 +67,18 @@ export async function retrieveContext(
             if (error) {
                 console.error("Error retrieving context from Supabase:", error);
             } else if (matches && matches.length > 0) {
-                contextText += "\n[MEMORIA DEL RAG - CONTEXTO RECUPERADO DE CONVERSACIONES/REGLAS]:\n";
-                matches.forEach((m: any) => {
-                    contextText += `- [${String(m.category || 'general').toUpperCase()}]: ${m.content}\n`;
+                // Excluir fichas de 'cursos' (ya viven actualizadas en el systemPrompt y duplicarlas induce muros de texto)
+                // y entradas internas de cola de seguimiento.
+                const filteredMatches = matches.filter((m: any) => {
+                    const cat = String(m.category || '').toLowerCase();
+                    return cat !== 'cursos' && cat !== 'crm_followup_queue';
                 });
+                if (filteredMatches.length > 0) {
+                    contextText += "\n[MEMORIA DEL RAG - CONTEXTO RECUPERADO]:\n";
+                    filteredMatches.slice(0, 3).forEach((m: any) => {
+                        contextText += `- [${String(m.category || 'general').toUpperCase()}]: ${m.content}\n`;
+                    });
+                }
             }
         } catch (e) {
             console.error("Error during retrieval:", e);

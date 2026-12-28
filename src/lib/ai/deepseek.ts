@@ -50,11 +50,13 @@ export function sanitizeDeepSeekResponse(content: string): string {
 async function generateGeminiFallbackCompletion({
     messages,
     tools = [],
-    temperature = 0.58,
+    temperature = 0.38,
+    maxTokens = 380,
 }: {
     messages: DeepSeekMessage[];
     tools?: any[];
     temperature?: number;
+    maxTokens?: number;
 }) {
     const geminiKey = process.env.GEMINI_API_KEY;
     if (!geminiKey) throw new Error('GEMINI_API_KEY no disponible para failover');
@@ -104,7 +106,7 @@ async function generateGeminiFallbackCompletion({
                 systemInstruction: systemParts.length > 0 ? { parts: systemParts } : undefined,
                 contents,
                 tools: geminiTools,
-                generationConfig: { temperature, maxOutputTokens: 700 },
+                generationConfig: { temperature, maxOutputTokens: maxTokens },
             }),
         }
     );
@@ -143,9 +145,10 @@ export async function generateDeepSeekCompletion({
     messages,
     model = DEEPSEEK_MODELS.FLASH,
     tools = [],
-    temperature = 0.58,
-    presencePenalty = 0.25,
-    frequencyPenalty = 0.25,
+    temperature = 0.38,
+    presencePenalty = 0,
+    frequencyPenalty = 0.1,
+    maxTokens = 380,
 }: {
     messages: DeepSeekMessage[];
     model?: string;
@@ -153,13 +156,14 @@ export async function generateDeepSeekCompletion({
     temperature?: number;
     presencePenalty?: number;
     frequencyPenalty?: number;
+    maxTokens?: number;
 }) {
     const apiKey = process.env.DEEPSEEK_API_KEY || process.env.OPENAI_API_KEY; // Fallback para compatibilidad
     const baseUrl = process.env.DEEPSEEK_API_BASE_URL || 'https://api.deepseek.com/v1';
 
     if (!apiKey) {
         console.warn('DEEPSEEK_API_KEY no configurada. Intentando failover a Gemini...');
-        return generateGeminiFallbackCompletion({ messages, tools, temperature });
+        return generateGeminiFallbackCompletion({ messages, tools, temperature, maxTokens });
     }
 
     try {
@@ -167,6 +171,7 @@ export async function generateDeepSeekCompletion({
             model,
             messages,
             temperature,
+            max_tokens: maxTokens,
             presence_penalty: presencePenalty,
             frequency_penalty: frequencyPenalty,
             stream: false,
@@ -211,7 +216,7 @@ export async function generateDeepSeekCompletion({
     } catch (error) {
         console.error('Error al llamar a DeepSeek API, activando failover a Gemini 2.5 Flash:', error);
         try {
-            return await generateGeminiFallbackCompletion({ messages, tools, temperature });
+            return await generateGeminiFallbackCompletion({ messages, tools, temperature, maxTokens });
         } catch (fallbackErr) {
             console.error('Failover Gemini también falló:', fallbackErr);
             throw error;
