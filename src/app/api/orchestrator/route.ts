@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
-import { generateDeepSeekCompletion, formatWhatsAppText } from '@/lib/ai/deepseek';
+import {
+    generateDeepSeekCompletion,
+    formatWhatsAppText,
+    stripMetaAdPrefix,
+    splitIntoWhatsAppBubbles,
+} from '@/lib/ai/deepseek';
 import {
     ATELIER_TOOLS,
     executeAtelierTool,
@@ -658,6 +663,24 @@ REGLAS ABSOLUTAS DE DISPONIBILIDAD Y AGENDA:
                         const lastBotMessage = [...conversationHistory].reverse().find((m: any) => m.role === 'assistant')?.content || '';
                         const lastBotAskedName = /cu[aá]l es tu nombre|c[oó]mo te llamas|con qui[eé]n tenemos el gusto/i.test(lastBotMessage);
 
+                        // Sanitizar prefijo de anuncio Meta para que DeepSeek vea únicamente la pregunta real de la clienta
+                        let detectedAdHeadline: string | null = null;
+                        const sanitizedHistory = conversationHistory
+                            .map((m: any) => {
+                                if (m.role !== 'user') return { role: m.role, content: m.content };
+                                const { cleanText, adHeadline } = stripMetaAdPrefix(String(m.content || ''));
+                                if (adHeadline && !detectedAdHeadline) detectedAdHeadline = adHeadline;
+                                return {
+                                    role: m.role,
+                                    content: cleanText || (adHeadline ? `Hola, vi el anuncio "${adHeadline}" y quiero consultar.` : ''),
+                                };
+                            })
+                            .filter((m: any) => String(m.content || '').trim().length > 0);
+
+                        if (detectedAdHeadline) {
+                            ragContext += `\n[ORIGEN DE ANUNCIO]: La clienta llegó desde el anuncio de Meta "${detectedAdHeadline}" (ya conoce de qué se trata el anuncio; responde directo su pregunta puntual sin recitar el texto del anuncio).`;
+                        }
+
                         if (isFirstBotContact) {
                             ragContext += `\n\n[ESTADO DE CONVERSACIÓN — PRIMER CONTACTO]:
 Esta es tu PRIMERA respuesta en este chat.${hasRealName ? ` Ya sabes que se llama ${firstName}, úsalo con cercanía.` : ' Aún no se ha presentado por nombre (NO la llames por apodos de perfil de WhatsApp).'}
@@ -732,10 +755,7 @@ ${ragContext}`;
                         let wasCancelledCita = false;
 
                         if (!MAINTENANCE_MODE) try {
-                            const dsMessages = [{ role: 'system', content: systemPrompt } as any, ...conversationHistory.map((m: any) => ({
-                                role: m.role,
-                                content: m.content
-                            }))];
+                            const dsMessages = [{ role: 'system', content: systemPrompt } as any, ...sanitizedHistory];
 
                             const baseTools = isCourseConversation
                                 ? ATELIER_TOOLS
@@ -1131,16 +1151,22 @@ ${ragContext}`;
                             handoffMotivo = 'Fallo de procesamiento IA (Derivación por alta demanda)';
                         }
 
-                        // Guardar respuesta del bot en el historial de mensajes
+                        // Dividir respuesta en burbujas cortas y naturales de WhatsApp (máx. 3 burbujas, ~220 chars c/u)
+                        const bubbles = splitIntoWhatsAppBubbles(aiReply, 220, 3);
+                        const bubblesToSend = bubbles.length > 0 ? bubbles : [aiReply];
+
+                        // Guardar cada burbuja del bot en LiveChat (mismo orden que ve el cliente en WhatsApp)
                         if (task.payload.chat_id) {
                             await supabase
                                 .from('crm_whatsapp_messages')
-                                .insert([{
-                                    chat_id: task.payload.chat_id,
-                                    sender_type: 'bot',
-                                    message_type: 'text',
-                                    content: aiReply
-                                }]);
+                                .insert(
+                                    bubblesToSend.map((b) => ({
+                                        chat_id: task.payload.chat_id,
+                                        sender_type: 'bot',
+                                        message_type: 'text',
+                                        content: b,
+                                    }))
+                                );
                                 
                             if (isHandoffTriggered) {
                                 await supabase
@@ -1153,28 +1179,38 @@ ${ragContext}`;
                         const token = process.env.WHATSAPP_API_TOKEN;
                         const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
 
-                        // ENVIAR MENSAJE A WHATSAPP
+                        // ENVIAR BURBUJAS SECUENCIALES A WHATSAPP CON PAUSA NATURAL (1.4s)
                         if (recipientPhone && token && phoneId) {
                             try {
-                                const waRes = await fetch(`https://graph.facebook.com/v21.0/${phoneId}/messages`, {
-                                    method: 'POST',
-                                    headers: {
-                                        'Authorization': `Bearer ${token}`,
-                                        'Content-Type': 'application/json'
-                                    },
-                                    body: JSON.stringify({
-                                        messaging_product: 'whatsapp',
-                                        to: recipientPhone,
-                                        type: 'text',
-                                        text: { body: aiReply }
-                                    })
-                                });
+                                let allSentOk = true;
+                                for (let bIdx = 0; bIdx < bubblesToSend.length; bIdx++) {
+                                    if (bIdx > 0) {
+                                        await new Promise((r) => setTimeout(r, 1400));
+                                    }
+                                    const waRes = await fetch(`https://graph.facebook.com/v21.0/${phoneId}/messages`, {
+                                        method: 'POST',
+                                        headers: {
+                                            'Authorization': `Bearer ${token}`,
+                                            'Content-Type': 'application/json'
+                                        },
+                                        body: JSON.stringify({
+                                            messaging_product: 'whatsapp',
+                                            to: recipientPhone,
+                                            type: 'text',
+                                            text: { body: bubblesToSend[bIdx] }
+                                        })
+                                    });
 
-                                const waResData = await waRes.json();
-                                if (!waRes.ok) {
-                                    console.error('Error enviando mensaje a WhatsApp Meta API:', waResData);
-                                } else {
-                                    console.log('Mensaje enviado exitosamente a WhatsApp Meta API:', waResData);
+                                    const waResData = await waRes.json();
+                                    if (!waRes.ok) {
+                                        allSentOk = false;
+                                        console.error(`Error enviando burbuja ${bIdx + 1}/${bubblesToSend.length} a WhatsApp Meta API:`, waResData);
+                                    } else {
+                                        console.log(`Burbuja ${bIdx + 1}/${bubblesToSend.length} enviada a WhatsApp Meta API:`, waResData);
+                                    }
+                                }
+
+                                if (allSentOk) {
                                     
                                     // Si hubo handoff, notificar al admin mediante Plantilla de WhatsApp oficial
                                     if (isHandoffTriggered) {

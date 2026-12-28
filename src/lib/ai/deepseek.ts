@@ -16,6 +16,84 @@ export interface DeepSeekMessage {
 }
 
 /**
+ * Extrae el prefijo de anuncio de Meta Ads ("[LLEGÓ DESDE ANUNCIO META: ...]")
+ * para que el RAG y el LLM reciban únicamente la pregunta real limpia de la clienta.
+ */
+export function stripMetaAdPrefix(text: string): { cleanText: string; adHeadline: string | null } {
+    if (!text) return { cleanText: '', adHeadline: null };
+    const match = text.match(/\[LLEG[ÓO]\s+DESDE\s+ANUNCIO\s+META:\s*([\s\S]*?)\]\s*/i);
+    if (!match) return { cleanText: text.trim(), adHeadline: null };
+    const rawMeta = (match[1] || '').trim();
+    const headline = rawMeta.split(/\s+—\s+|\n/)[0]?.trim().slice(0, 90) || null;
+    const cleanText = text.replace(match[0], '').trim();
+    return { cleanText, adHeadline: headline };
+}
+
+/**
+ * Divide una respuesta del bot en burbujas naturales y cortas para WhatsApp (máx. 3 burbujas).
+ * Garantiza por código que nunca salga un "muro de texto" en una sola burbuja,
+ * sin romper URLs, listas con viñetas ni llamadas a herramientas.
+ */
+export function splitIntoWhatsAppBubbles(
+    text: string,
+    maxBubbleChars = 220,
+    maxBubbles = 3
+): string[] {
+    const clean = formatWhatsAppText(text);
+    if (!clean) return [];
+
+    // 1. Separar por párrafos naturales (\n\n)
+    const rawParagraphs = clean
+        .split(/\n{2,}/)
+        .map((p) => p.trim())
+        .filter(Boolean);
+
+    const chunks: string[] = [];
+
+    for (const para of rawParagraphs) {
+        // No partir listas con viñetas ni párrafos con URLs
+        const hasUrl = /https?:\/\//i.test(para);
+        const isBulletList = /^[•\-*]\s+/m.test(para);
+
+        if (para.length <= maxBubbleChars || hasUrl || isBulletList) {
+            chunks.push(para);
+            continue;
+        }
+
+        // Dividir por límite de oración (. ? !) cuidando no cortar números ni abreviaturas (Of., Av., hrs.)
+        const sentences = para
+            .split(/(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÑ¡¿*])/)
+            .map((s) => s.trim())
+            .filter(Boolean);
+
+        if (sentences.length <= 1) {
+            chunks.push(para);
+            continue;
+        }
+
+        let current = '';
+        for (const s of sentences) {
+            if (!current) {
+                current = s;
+            } else if ((current + ' ' + s).length <= maxBubbleChars) {
+                current += ' ' + s;
+            } else {
+                chunks.push(current);
+                current = s;
+            }
+        }
+        if (current) chunks.push(current);
+    }
+
+    if (chunks.length <= maxBubbles) return chunks;
+
+    // Agrupar excedente en la última burbuja para no exceder maxBubbles
+    const finalBubbles = chunks.slice(0, maxBubbles - 1);
+    finalBubbles.push(chunks.slice(maxBubbles - 1).join('\n\n'));
+    return finalBubbles;
+}
+
+/**
  * Formatea respuestas del LLM a sintaxis nativa limpia de WhatsApp
  * (convierte **negrita** markdown a *negrita* de WhatsApp y remueve encabezados ###).
  */

@@ -1,4 +1,5 @@
 import { supabase } from '../supabase';
+import { stripMetaAdPrefix } from './deepseek';
 
 export async function generateEmbedding(text: string): Promise<number[] | null> {
     try {
@@ -39,17 +40,21 @@ export async function retrieveContext(
     phone: string,
     recentHistory?: Array<{ role: string; content: string }>
 ): Promise<string> {
-    // Enriquecer consultas cortas ("sí", "valor", "individual") con los últimos 3 turnos para no perder contexto RAG
-    let enrichedQuery = (query || '').trim();
+    // Limpiar el prefijo largo del anuncio de Meta antes de generar el embedding
+    // para que el buscador vectorial solo consulte la pregunta real de la clienta.
+    const { cleanText: cleanQuery } = stripMetaAdPrefix(query || '');
+    let enrichedQuery = cleanQuery;
     if (recentHistory && recentHistory.length > 0 && enrichedQuery.length < 45) {
         const recentSnippet = recentHistory
-            .slice(-4)
-            .map((m) => m.content)
+            .slice(-3)
+            .map((m) => stripMetaAdPrefix(m.content || '').cleanText)
             .filter(Boolean)
             .join(' | ')
-            .slice(0, 600);
-        enrichedQuery = `${recentSnippet} | ${enrichedQuery}`;
+            .slice(0, 350);
+        enrichedQuery = recentSnippet ? `${recentSnippet} | ${enrichedQuery}` : enrichedQuery;
     }
+
+    if (!enrichedQuery.trim()) return '';
 
     const queryVector = await generateEmbedding(enrichedQuery);
     let contextText = '';
@@ -58,8 +63,8 @@ export async function retrieveContext(
         try {
             const { data: matches, error } = await supabase.rpc('match_knowledge', {
                 query_embedding: queryVector,
-                match_threshold: 0.56,
-                match_count: 5,
+                match_threshold: 0.65,
+                match_count: 4,
                 filter_category: null,
                 filter_phone: null
             });
@@ -68,15 +73,20 @@ export async function retrieveContext(
                 console.error("Error retrieving context from Supabase:", error);
             } else if (matches && matches.length > 0) {
                 // Excluir fichas de 'cursos' (ya viven actualizadas en el systemPrompt y duplicarlas induce muros de texto)
-                // y entradas internas de cola de seguimiento.
+                // y entradas internas de cola de seguimiento; deduplicar y acotar a máx. 2 chunks (~900 chars).
+                const seen = new Set<string>();
                 const filteredMatches = matches.filter((m: any) => {
                     const cat = String(m.category || '').toLowerCase();
-                    return cat !== 'cursos' && cat !== 'crm_followup_queue';
+                    if (cat === 'cursos' || cat === 'crm_followup_queue') return false;
+                    const key = String(m.content || '').trim().slice(0, 120);
+                    if (!key || seen.has(key)) return false;
+                    seen.add(key);
+                    return true;
                 });
                 if (filteredMatches.length > 0) {
                     contextText += "\n[MEMORIA DEL RAG - CONTEXTO RECUPERADO]:\n";
-                    filteredMatches.slice(0, 3).forEach((m: any) => {
-                        contextText += `- [${String(m.category || 'general').toUpperCase()}]: ${m.content}\n`;
+                    filteredMatches.slice(0, 2).forEach((m: any) => {
+                        contextText += `- [${String(m.category || 'general').toUpperCase()}]: ${String(m.content || '').slice(0, 420)}\n`;
                     });
                 }
             }
