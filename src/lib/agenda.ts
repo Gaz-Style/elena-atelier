@@ -175,7 +175,8 @@ export async function enviar_correo_confirmacion(
     detalleServicio?: string,
     modalidad: 'taller' | 'domicilio' = 'taller',
     direccion?: string,
-    comuna?: string
+    comuna?: string,
+    skipClientWhatsApp: boolean = false
 ) {
     if (!correo) return;
     
@@ -468,8 +469,8 @@ export async function enviar_correo_confirmacion(
             );
         }
         
-        // Notificación por WhatsApp al CLIENTE
-        if (celular) {
+        // Notificación por WhatsApp al CLIENTE (omitir si viene desde el Bot WhatsApp, porque el propio Bot ya confirma en el chat evitando doble mensaje)
+        if (celular && !skipClientWhatsApp) {
             const cleanPhone = celular.replace(/\D/g, '');
             const finalPhone = cleanPhone.startsWith('56') ? cleanPhone : `56${cleanPhone}`;
 
@@ -864,7 +865,7 @@ export async function agendar_visita(
 
         if (error) throw error;
 
-        // Enviar Correo Electrónico y Notificaciones
+        // Enviar Correo Electrónico y Notificaciones (si viene desde WhatsApp Bot, evitamos doble mensaje al cliente)
         await enviar_correo_confirmacion(
             nombre, 
             apellido, 
@@ -874,7 +875,8 @@ export async function agendar_visita(
             detalleServicio, 
             modalidad, 
             direccion, 
-            comuna
+            comuna,
+            origen === 'whatsapp'
         );
 
         const horaLegible = dateObj.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Santiago' });

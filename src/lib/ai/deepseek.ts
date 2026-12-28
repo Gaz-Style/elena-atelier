@@ -50,8 +50,8 @@ export function sanitizeDeepSeekResponse(content: string): string {
 async function generateGeminiFallbackCompletion({
     messages,
     tools = [],
-    temperature = 0.38,
-    maxTokens = 380,
+    temperature = 0.50,
+    maxTokens = 520,
 }: {
     messages: DeepSeekMessage[];
     tools?: any[];
@@ -145,10 +145,10 @@ export async function generateDeepSeekCompletion({
     messages,
     model = DEEPSEEK_MODELS.FLASH,
     tools = [],
-    temperature = 0.38,
-    presencePenalty = 0,
-    frequencyPenalty = 0.1,
-    maxTokens = 380,
+    temperature = 0.50,
+    presencePenalty = 0.25,
+    frequencyPenalty = 0.15,
+    maxTokens = 520,
 }: {
     messages: DeepSeekMessage[];
     model?: string;
