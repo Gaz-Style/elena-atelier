@@ -31,20 +31,21 @@ const COURSES = [
         price: 70000,
         duoPrice: 110000,
         duration: '3 sesiones · 6 horas',
-        groupSize: 'Grupos reducidos',
+        groupSize: 'Máx. 4 personas/bloque',
         image: '/curso-iniciacion.png',
         badge: 'Inscripciones Abiertas',
         featured: true,
-        description: 'Aprende a usar la máquina de coser desde cero con profesoras de los más prestigiosos atelieres de alta costura de Santiago y crea tu primer proyecto.',
+        description: 'Aprende a usar la máquina de coser doméstica desde cero con Tiara Velásquez y Elena Rojas y confecciona tu primer estuche con cierre con certificado incluido.',
         includes: [
-            'Uso de máquina de coser recta',
-            'Funciones y partes principales',
-            'Primer proyecto: Estuche con cierre',
-            'Materiales incluidos',
+            'Máquinas domésticas (o trae la tuya)',
+            'Proyecto final: Estuche con cierre',
+            'Telas, hilos, cierres, tijeras y alfileres',
+            'Certificado oficial entregado por Elena',
         ],
         ideal: 'Si nunca has cosido, buscas un hobby creativo o quieres iniciarte como emprendedora.',
-        schedules: ['Sábados de 10:00 a 20:00 hrs (bloques de 2 h · break 15 min)'],
+        schedules: ['Sábados desde 9 de enero · bloques de 2 h (10:00 a 20:00 hrs)'],
         available: true,
+        programHref: '/cursos/iniciacion',
     },
     {
         id: 'confeccion',
@@ -370,7 +371,7 @@ export default function CursosPage() {
                                     </div>
 
                                     <Link
-                                        href={`/cursos/inscripcion?curso=${course.id}`}
+                                        href={'programHref' in course && course.programHref ? (course.programHref as string) : `/cursos/inscripcion?curso=${course.id}`}
                                         className={`w-full flex items-center justify-center gap-2 py-4 text-xs uppercase tracking-widest font-bold rounded-sm transition-all ${
                                             !course.available
                                                 ? 'bg-white/5 text-white/60 hover:bg-white/10 border border-white/10'
@@ -379,7 +380,12 @@ export default function CursosPage() {
                                                     : 'bg-white/10 text-white hover:bg-white/20 border border-white/10'
                                         }`}
                                     >
-                                        {course.available ? 'Quiero Inscribirme' : 'Próximamente · Lista de Espera'} <ChevronRight className="w-3.5 h-3.5" />
+                                        {'programHref' in course && course.programHref
+                                            ? 'Ver Programa'
+                                            : course.available
+                                                ? 'Quiero Inscribirme'
+                                                : 'Próximamente · Lista de Espera'}{' '}
+                                        <ChevronRight className="w-3.5 h-3.5" />
                                     </Link>
                                 </div>
                             </div>
@@ -399,7 +405,7 @@ export default function CursosPage() {
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                         {[
                             { icon: Award, title: 'Experiencia comprobada', desc: 'Más de 4 años y 500 alumnas formadas en un ambiente exclusivo de alta costura, no una academia masiva.' },
-                            { icon: Users, title: 'Grupos muy reducidos', desc: 'Máximo 6 personas por clase. Tu aprendizaje tiene atención personalizada, porque nos importa que aprendas bien.' },
+                            { icon: Users, title: 'Grupos muy reducidos', desc: 'Máximo 4 personas por bloque. Tu aprendizaje tiene atención personalizada, porque nos importa que aprendas bien.' },
                             { icon: Sparkles, title: 'Materiales incluidos', desc: 'No tienes que comprar nada. Cada curso incluye todos los materiales que necesitas para completar tu proyecto.' },
                         ].map(item => (
                             <div key={item.title} className="p-8 border border-white/10 rounded-sm bg-white/5 space-y-4">
