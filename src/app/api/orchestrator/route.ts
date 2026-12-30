@@ -15,7 +15,7 @@ import {
     normalizeRealEmail,
 } from '@/lib/ai/tools';
 import { retrieveContext, saveClientMemory } from '@/lib/ai/rag';
-import { consultar_disponibilidad, agendar_visita } from '@/lib/agenda';
+import { consultar_disponibilidad } from '@/lib/agenda';
 import { MAINTENANCE_MODE, MAINTENANCE_CONFIG } from '@/lib/maintenance';
 import {
     cancelPendingFollowUps,
@@ -173,19 +173,39 @@ export async function processAITasks(supabase: any, specificTaskIds?: string[]) 
                                         }
                                     }
 
-                                    const { data: latestMsgs } = await supabase
-                                        .from('crm_whatsapp_messages')
-                                        .select('sender_type, created_at')
-                                        .eq('chat_id', task.payload.chat_id)
-                                        .order('created_at', { ascending: false })
-                                        .limit(1);
+                                    // Verificar con precisión si otra respuesta del bot YA incluyó este mensaje exacto (evita descartar mensajes que llegan mientras la tarea anterior estaba pensando, como "Apellido Medina!")
+                                    let currentMsgCreatedAt = task.created_at;
+                                    if (savedMessageId) {
+                                        const { data: thisMsgRow } = await supabase
+                                            .from('crm_whatsapp_messages')
+                                            .select('created_at')
+                                            .eq('id', savedMessageId)
+                                            .maybeSingle();
+                                        if (thisMsgRow?.created_at) {
+                                            currentMsgCreatedAt = thisMsgRow.created_at;
+                                        }
+                                    }
 
-                                    const latestMsg = latestMsgs?.[0];
-                                    const isLatestFromBotRecently =
-                                        latestMsg?.sender_type === 'bot' &&
-                                        (Date.now() - new Date(latestMsg.created_at).getTime()) < 35 * 1000;
+                                    const twoMinAgo = new Date(Date.now() - 120 * 1000).toISOString();
+                                    const { data: recentCompletedReplies } = await supabase
+                                        .from('ai_agent_tasks')
+                                        .select('id, result, processed_at')
+                                        .eq('agent_role', 'whatsapp_closer')
+                                        .eq('status', 'completed')
+                                        .filter('payload->>chat_id', 'eq', task.payload.chat_id)
+                                        .gte('processed_at', twoMinAgo)
+                                        .order('processed_at', { ascending: false })
+                                        .limit(5);
 
-                                    if (isLatestFromBotRecently) {
+                                    const alreadyCoveredByEarlierReply = (recentCompletedReplies || []).some((t: any) => {
+                                        if (t.id === task.id) return false;
+                                        if (t.result?.action !== 'reply') return false;
+                                        const coveredAt = t.result?.last_customer_msg_at;
+                                        if (!coveredAt) return false;
+                                        return new Date(coveredAt).getTime() >= new Date(currentMsgCreatedAt).getTime();
+                                    });
+
+                                    if (alreadyCoveredByEarlierReply) {
                                         await supabase
                                             .from('ai_agent_tasks')
                                             .update({
@@ -208,17 +228,22 @@ export async function processAITasks(supabase: any, specificTaskIds?: string[]) 
                         // Ya no se inyecta todo el bloque duro en la memoria.
                         let catalogContext = '';
 
-                        // Obtener historial reciente del chat (últimos 6 mensajes) para darle contexto completo a la IA
+                        // Obtener historial reciente del chat (últimos 15 mensajes) + marca de tiempo del último mensaje del cliente
                         let conversationHistory: any[] = [];
+                        let lastCustomerMsgAt: string = task.created_at;
                         if (task.payload.chat_id) {
                             const { data: pastMsgs } = await supabase
                                 .from('crm_whatsapp_messages')
-                                .select('sender_type, content')
+                                .select('sender_type, content, created_at')
                                 .eq('chat_id', task.payload.chat_id)
                                 .order('created_at', { ascending: false })
                                 .limit(15);
                             
                             if (pastMsgs && pastMsgs.length > 0) {
+                                const latestCustomerRow = pastMsgs.find((m: any) => m.sender_type === 'customer');
+                                if (latestCustomerRow?.created_at) {
+                                    lastCustomerMsgAt = latestCustomerRow.created_at;
+                                }
                                 // Invertir para orden cronológico
                                 conversationHistory = pastMsgs.reverse().map((m: any) => ({
                                     role: m.sender_type === 'customer' ? 'user' : 'assistant',
@@ -500,14 +525,36 @@ export async function processAITasks(supabase: any, specificTaskIds?: string[]) 
                             }
                         }
                         
-                        if (cName && cEmail) {
-                            const [nombre, ...apellidos] = cName.split(' ');
-                            const apellido = apellidos.join(' ');
-                            ragContext += `\n[CRM DATA]: Este cliente ya está registrado en tu base de datos. Su celular es ${recipientPhone}. Su nombre es "${nombre}"${apellido ? `, su apellido es "${apellido}"` : ''} y su correo es "${cEmail}". YA tienes su nombre y correo: llámala por su nombre con cercanía y NO le vuelvas a pedir nombre ni correo.`;
-                        } else if (cName && !cEmail) {
-                            ragContext += `\n[CRM DATA]: Ya conocemos el nombre de esta persona: "${cName}" (celular ${recipientPhone}). Llámala por su nombre con cercanía y NO vuelvas a preguntarle cómo se llama. Aún NO tenemos su correo electrónico (pídelo solo más adelante cuando ya hayan conversado y quiera recibir el detalle/link o agendar una cita).`;
+                        // Evaluar si el nombre guardado en CRM es real o solo un apodo/perfil de WhatsApp sin verificar
+                        const customerChatTextForName = conversationHistory
+                            .filter((m: any) => m.role === 'user')
+                            .map((m: any) => String(m.content || ''))
+                            .join(' ')
+                            .toLowerCase();
+                        const hasRealNameRaw = Boolean(cName && !isGenericCustomerName(cName));
+                        const rawFirstName = hasRealNameRaw ? cName.trim().split(/\s+/)[0] : '';
+                        const isUnverifiedProfileOnly =
+                            hasRealNameRaw &&
+                            !cEmail &&
+                            Boolean(whatsappProfileName) &&
+                            cName.trim().toLowerCase() === whatsappProfileName.trim().toLowerCase() &&
+                            !customerChatTextForName.includes(rawFirstName.toLowerCase());
+                        if (isUnverifiedProfileOnly) {
+                            cName = '';
+                        }
+
+                        const verifiedNameParts = cName ? cName.trim().split(/\s+/) : [];
+                        const verifiedFirstName = verifiedNameParts[0] || '';
+                        const verifiedLastName = verifiedNameParts.slice(1).join(' ');
+
+                        if (verifiedFirstName && verifiedLastName && cEmail) {
+                            ragContext += `\n[CRM DATA]: Este cliente ya está registrado con ficha completa. Celular: ${recipientPhone}. Nombre: "${verifiedFirstName}", Apellido: "${verifiedLastName}", Correo: "${cEmail}". Puedes llamarla por su nombre (${verifiedFirstName}) y ya tienes los 3 datos obligatorios para agendar.`;
+                        } else if (verifiedFirstName && cEmail && !verifiedLastName) {
+                            ragContext += `\n[CRM DATA]: Conocemos su primer nombre ("${verifiedFirstName}") y correo ("${cEmail}"), pero aún NO tenemos su APELLIDO. Antes de agendar cualquier cita debes pedirle su apellido.`;
+                        } else if (verifiedFirstName && !cEmail) {
+                            ragContext += `\n[CRM DATA]: Conocemos que se presentó como "${cName}" (celular ${recipientPhone}), pero aún NO tenemos su ${verifiedLastName ? 'correo electrónico' : 'apellido ni correo electrónico'}. Antes de agendar cualquier cita DEBES pedirle los datos faltantes (${verifiedLastName ? 'correo electrónico' : 'apellido y correo electrónico'}).`;
                         } else {
-                            ragContext += `\n[CRM DATA]: Este es un cliente NUEVO del que aún NO sabemos su nombre ni correo. Recuerda entregarle la dirección física del taller (Av Tabancura 1091 Of 319 Vitacura) solo cuando corresponda (ej. al agendar cita presencial o si pregunta dónde estamos).`;
+                            ragContext += `\n[CRM DATA]: Cliente NUEVO del que aún NO sabemos su nombre, apellido ni correo. PROHIBIDO adivinar o usar su nombre/apodo de perfil de WhatsApp. Antes de agendar cualquier cita DEBES pedirle explícitamente su Nombre, Apellido y Correo electrónico.`;
                         }
 
                         // Verificar si el cliente ya tiene una cita agendada en la tabla agendamientos
@@ -613,18 +660,19 @@ REGLAS ABSOLUTAS DE DISPONIBILIDAD Y AGENDA:
                             console.error("Error cargando reglas dinámicas de bot_knowledge_base:", rulesErr);
                         }
 
-                        // DETECCIÓN DE CONTEXTO DE CONVERSACIÓN (CURSOS VS ARREGLOS/NOVIAS)
-                        const fullChatText = [
-                            ...conversationHistory.map((m: any) => m.content || ''),
+                        // DETECCIÓN DE CONTEXTO DE CONVERSACIÓN (SOLO MENSAJES DEL CLIENTE + ORIGEN, NUNCA MENSAJES DEL BOT)
+                        const customerOnlyChatText = [
+                            ...conversationHistory.filter((m: any) => m.role === 'user').map((m: any) => m.content || ''),
                             userMessage || '',
                             origenMarketing || '',
                         ].join(' ');
+                        const fullChatText = customerOnlyChatText;
                         const isCourseConversation =
                             /curso|clases?\s+de\s+(costura|verano)|taller\s+de\s+(verano|costura)|aprende[r]?\s+a\s+coser|coser\s+desde\s+cero|verano\s+creativo|primer\s+acercamiento\s+al\s+dise[ñn]o|iniciaci[oó]n\s+a\s+la\s+costura|dise[ñn]adora\s+de\s+moda|madre\s+e\s+hija|pack\s+2|regala\s+esta\s+experiencia|navidad_iniciacion|verano_iniciacion|asesor[ií]a\s+personalizada|patronaje|horarios\s+los\s+s[aá]bados\s+en\s+verano/i.test(
-                                fullChatText
+                                customerOnlyChatText
                             );
                         const isFromMetaCourseAd =
-                            /LLEGÓ DESDE ANUNCIO META/i.test(fullChatText) ||
+                            /LLEGÓ DESDE ANUNCIO META/i.test(customerOnlyChatText) ||
                             origenMarketing.toLowerCase().includes('meta_');
 
                         // Detectar si es el primer contacto del bot (o tras >18h sin respuesta del bot)
@@ -643,25 +691,10 @@ REGLAS ABSOLUTAS DE DISPONIBILIDAD Y AGENDA:
                             }
                         }
 
-                        const customerChatTextForName = conversationHistory
-                            .filter((m: any) => m.role === 'user')
-                            .map((m: any) => String(m.content || ''))
-                            .join(' ')
-                            .toLowerCase();
-                        const hasRealNameRaw = Boolean(cName && !isGenericCustomerName(cName));
-                        const rawFirstName = hasRealNameRaw ? cName.trim().split(/\s+/)[0] : '';
-                        // Solo usar el nombre al tutear si ya tiene correo real en CRM (cliente previo) o si ella misma escribió su nombre en el chat
-                        // (evita llamar por un apodo de perfil de WhatsApp como "Barbi" cuando nunca se presentó)
-                        const isUnverifiedProfileOnly =
-                            hasRealNameRaw &&
-                            !cEmail &&
-                            Boolean(whatsappProfileName) &&
-                            cName.trim().toLowerCase() === whatsappProfileName.trim().toLowerCase() &&
-                            !customerChatTextForName.includes(rawFirstName.toLowerCase());
-                        const hasRealName = hasRealNameRaw && !isUnverifiedProfileOnly;
-                        const firstName = hasRealName ? rawFirstName : '';
+                        const hasRealName = Boolean(cName && !isGenericCustomerName(cName));
+                        const firstName = hasRealName ? cName.trim().split(/\s+/)[0] : '';
                         const lastBotMessage = [...conversationHistory].reverse().find((m: any) => m.role === 'assistant')?.content || '';
-                        const lastBotAskedName = /cu[aá]l es tu nombre|c[oó]mo te llamas|con qui[eé]n tenemos el gusto/i.test(lastBotMessage);
+                        const lastBotAskedName = /cu[aá]l es tu nombre|c[oó]mo te llamas|con qui[eé]n tenemos el gusto|nombre,\s*apellido/i.test(lastBotMessage);
 
                         // Sanitizar prefijo de anuncio Meta para que DeepSeek vea únicamente la pregunta real de la clienta
                         let detectedAdHeadline: string | null = null;
@@ -703,7 +736,12 @@ IDENTIDAD, TONO Y CLARIDAD:
 1. RESPONDE SIEMPRE LO QUE PREGUNTÓ CON PRECISIÓN: Dale la respuesta directa y útil sin evadir preguntas ni repetir lo que ya dijiste el turno anterior. Nunca digas "¿cuál de los dos bloques?" sin haberle nombrado primero cuáles son esos bloques.
 2. LEE Y RESPETA LO QUE YA DIJO LA CLIENTA: Si ya escribió "Individual" o "para mi hija", responde sobre eso sin repetir la otra opción ni preguntar de nuevo para quién es. Si ya están conversando, NUNCA vuelvas a saludar ni presentarte. No la llames por nombre salvo que ella ya se haya presentado en el chat o tenga ficha previa confirmada en [CRM DATA].
 3. CONVERSA DE A UN PASO (MÁXIMO 1 PREGUNTA): Avanza de forma orgánica y humana. Pide nombre o correo solo cuando haya intención real de agendar o recibir detalle.
-4. VÁLVULA DE ESCAPE — DERIVACIÓN A JULIETA: Si la persona pide algo fuera del catálogo estándar (ya sabe coser, tiene máquina Overlock, busca clases avanzadas, patronaje en vivo, horarios en semana o un proyecto complejo a medida), NO la fuerces al curso básico ni insistas con la asesoría de 1 hora. Valida su experiencia con calidez, dile que Julieta revisará su caso para armarle una propuesta a medida, pídele su nombre y correo si aún no los tienes, y ejecuta 'solicitar_asistencia_humana' de inmediato. (Aplica también ante quejas formales o si pide hablar con una persona).
+4. VÁLVULA DE ESCAPE — DERIVACIÓN A EQUIPO HUMANO (JULIETA):
+   - **PLAZOS Y FECHAS DE ENTREGA DE PRENDAS (REGLA INQUEBRANTABLE):** **PROHIBIDO** asegurar, prometer ni estimar si una prenda alcanzará a estar lista para una fecha concreta (nunca digas "hay buenas chances de tenerlo listo el 31", "alcanzamos para el jueves", ni "demora 3 a 5 días" cuando te pregunten por un plazo o fecha puntual). Si el cliente pregunta **si su arreglo/confección alcanza a estar listo para una fecha concreta** (ej. "lo necesito para el jueves", "¿alcanzan para el 31?", "¿cuándo estará listo?") o consulta **cuándo estará lista una prenda ya ingresada al taller**:
+     1) Aclara con calidez que **las fechas de entrega las confirma directamente nuestro equipo de taller** según la carga actual y el tipo de prenda, por lo que no puedes asegurar fecha por aquí sin revisarlo con ellas.
+     2) **NO agendes la cita todavía** si el cliente condiciona el servicio a esa fecha de entrega.
+     3) Ejecuta **INMEDIATAMENTE** 'solicitar_asistencia_humana' (urgencia 'alta') para que el equipo revise y le confirme directo al cliente.
+   - **CASOS FUERA DE CATÁLOGO:** Si pide algo fuera del catálogo estándar (ya sabe coser, tiene Overlock, busca clases avanzadas, patronaje en vivo, horarios en semana o alta costura compleja), valida su caso, dile que Julieta lo revisará para armarle una propuesta a medida y ejecuta 'solicitar_asistencia_humana' de inmediato (también ante reclamos o si pide hablar con una persona).
 
 FECHA ACTUAL: ${santiagoTime}.
 Usa SIEMPRE el calendario real adjunto en el contexto; nunca inventes horas disponibles ni menciones "colación" o "taller cerrado" (si un día no tiene cupos, di que la agenda de ese día está completa).
@@ -711,7 +749,7 @@ Usa SIEMPRE el calendario real adjunto en el contexto; nunca inventes horas disp
 DATOS REALES DEL ATELIER (ÚSALOS SEGÚN LO QUE PREGUNTE LA CLIENTA):
 - Dirección: Av. Tabancura 1091, Of. 319, Vitacura (estacionamiento en el edificio). Entrégala si pregunta dónde queda o al coordinar visita presencial; si pidió servicio a domicilio, NUNCA menciones Tabancura.
 - Horario de arreglos y confección (con cita previa): Lunes a Viernes 10:00 a 19:00 hrs · Sábados 10:00 a 14:00 hrs (Domingos cerrado).
-- Urgencia (<45 días para evento): transmite que estamos contra el tiempo y conviene agendar pronto para evaluar y cotizar bien.
+- Plazos de entrega y urgencias: NUNCA prometas fecha de entrega ni digas "alcanzamos" o "hay buenas chances" para una fecha concreta; cualquier confirmación de plazo de entrega se consulta con el equipo de taller mediante 'solicitar_asistencia_humana'.
 - Servicio a Domicilio: la modista va SOLO a tomar medidas, probar con alfileres y retirar prendas (se cosen en el taller). Disponible Lunes a Viernes a las 11:00, 14:30 o 17:00 hrs (no fines de semana). Valor promocional: $10.000 — EXCEPCIÓN: si menciona la "Gift Card de Navidad" o "Servicio a Domicilio de cortesía", la visita es $0 (sin costo) en Vitacura, Las Condes y Lo Barnechea.
 - Cursos de Costura (Temporada Verano 2027 — no menciones Navidad):
   * *Iniciación a la Costura* (ABIERTO · inicio sábado 9 de enero · programa en https://www.elenalacosturera.cl/cursos/iniciacion): 3 clases prácticas de 2 horas (6 h totales) los sábados en Vitacura, grupos reducidos de *máximo 4 personas por bloque*. Bloques de mañana: *10:00–12:00* y *12:00–14:00*; bloques de tarde: *14:00–16:00*, *16:00–18:00* y *18:00–20:00* (cuando elija mañana o tarde, entrégale de inmediato los bloques exactos de ese turno; nunca digas que dura 10 horas). Desde 2° Medio sin tope de edad, sin experiencia previa. Se practica en *máquinas de coser domésticas* del taller (y si la alumna tiene su propia máquina, puede traerla para aprender a usarla) con *todos los materiales incluidos* (telas, hilos, cierres, tijeras y alfileres). *Individual: $70.000* | *Dúo / Pack 2: $110.000* (abierto para venir con amiga, hija, hermana o quien prefiera). *6 meses de vigencia* para coordinar los sábados con calma y *reprogramación avisando con 24 horas de anticipación* (nunca uses "Pase de Regalo digital"). Dictado por la diseñadora y profesora *Tiara Velásquez* junto a *Elena Rojas*, quien entrega un *certificado de curso completado satisfactoriamente* al terminar.
@@ -730,7 +768,10 @@ DATOS REALES DEL ATELIER (ÚSALOS SEGÚN LO QUE PREGUNTE LA CLIENTA):
 
 HERRAMIENTAS Y LÍMITES OPERATIVOS:
 - Precios de arreglos/vestidos/novias: usa siempre 'consultar_precio' y entrega el valor referencial "desde $..." explicando brevemente qué detalles influyen.
-- Citas (taller, domicilio o visita para conocer cursos): ofrece disponibilidad con **máximo 1 opción de mañana y 1 de tarde** (nunca listes 7 horas de golpe) cuando la persona quiera agendar; usa 'consultar_disponibilidad' si pide otra fecha y confirma una cita o cancelación ÚNICAMENTE tras ejecutar con éxito 'agendar_visita' o 'cancelar_cita' (para domicilio pide dirección completa y comuna; si entrega nombre y apellido juntos, no vuelvas a pedir el apellido).
+- Citas (taller, domicilio o visita para conocer cursos — REGLA ESTRICTA DE REGISTRO):
+  * Ofrece disponibilidad con **máximo 1 opción de mañana y 1 de tarde** (nunca listes 7 horas de golpe) y usa 'consultar_disponibilidad' si pide otra fecha.
+  * **OBLIGATORIO ANTES DE AGENDAR:** Para registrar CUALQUIER cita en el sistema necesitas SIEMPRE los 3 datos reales del cliente: **Nombre, Apellido y Correo electrónico** (y si es a domicilio, también **Dirección completa y Comuna**). Si falta alguno según [CRM DATA], pídelos todos juntos en un solo mensaje breve ANTES de llamar a 'agendar_visita'.
+  * **PROHIBIDO CONFIRMAR SIN REGISTRO:** JAMÁS digas "quedó agendada", "quedaste agendada", "te agendé" ni "cita confirmada" si NO ejecutaste 'agendar_visita' y recibiste status="success". Lo mismo aplica para 'cancelar_cita'.
 - Leads de cursos: usa 'guardar_datos_lead' discretamente cuando el interesado entregue datos nuevos (nombre, modalidad, horario o curso). Usa 'registrar_interesado_curso' SOLO si pide explícitamente el detalle por correo o pagar online.
 - Fotos: sí puedes ver fotos (si preguntan, diles que la envíen con confianza), pero nunca insistas en pedir foto si ya describieron bien la prenda.
 - Recordatorios y memoria: usa 'programar_seguimiento_automatico' si piden hablar más tarde, y 'guardar_memoria_cliente' para preferencias útiles.
@@ -804,10 +845,6 @@ ${ragContext}`;
                                         funcArgs = {};
                                     }
 
-                                    if (funcName === 'agendar_visita') {
-                                        wasAgendarExecuted = true;
-                                        wasLeadSaved = true;
-                                    }
                                     if (funcName === 'registrar_interesado_curso') {
                                         wasCourseLeadRegistered = true;
                                         wasLeadSaved = true;
@@ -935,6 +972,15 @@ ${ragContext}`;
                                         }
                                     } else {
                                         toolResult = await executeAtelierTool(funcName, funcArgs, toolExtraData);
+                                        if (funcName === 'agendar_visita') {
+                                            try {
+                                                const parsedAg = JSON.parse(String(toolResult));
+                                                if (parsedAg?.status === 'success') {
+                                                    wasAgendarExecuted = true;
+                                                    wasLeadSaved = true;
+                                                }
+                                            } catch {}
+                                        }
                                     }
 
                                     dsMessages.push({
@@ -1068,78 +1114,37 @@ ${ragContext}`;
                                 }
                             }
 
-                            // SALVAGUARDA DE SEGURIDAD PARA AGENDAMIENTO:
-                            const isVerbalConfirmation = /te agendé|quedaste agendad|cita confirmada|te dejé agendad/i.test(aiReply);
+                            // BLOQUEO ANTI-ALUCINACIÓN DE CITAS NO REGISTRADAS:
+                            // Jamás permitir que el bot diga "quedó agendada / te agendé / cita confirmada" si agendar_visita NO devolvió status="success".
+                            const isVerbalConfirmation = /te\s+agend[eé]|quedaste\s+agendad|qued[oó]\s+agendad|cita\s+confirmada|te\s+dej[eé]\s+agendad|qued[oó]\s+reservada\s+(tu|la)\s+(cita|visita)/i.test(aiReply);
 
-                            if (!wasAgendarExecuted && isVerbalConfirmation) {
-                                console.warn('[FAIL-SAFE AGENDA] El bot confirmó verbalmente la cita pero no ejecutó la tool. Ejecutando salvaguarda...');
-                                try {
-                                    const allText = conversationHistory.map((m: any) => m.content).join(' ') + ' ' + userMessage;
-                                    const emailMatch = allText.match(/[\w.-]+@[\w.-]+\.\w+/);
-                                    const targetEmail = emailMatch ? emailMatch[0] : cEmail;
-
-                                    let targetNombre = 'Cliente';
-                                    let targetApellido = 'Atelier';
-
-                                    if (cName) {
-                                        const parts = cName.split(' ');
-                                        targetNombre = parts[0];
-                                        targetApellido = parts.slice(1).join(' ') || 'Atelier';
-                                    } else {
-                                        const userMsgs = conversationHistory.filter((m: any) => m.role === 'user').map((m: any) => m.content);
-                                        for (const msg of userMsgs.reverse()) {
-                                            const clean = msg.replace(/[\w.-]+@[\w.-]+\.\w+/, '').replace(/,/g, '').trim();
-                                            const words = clean.split(/\s+/).filter((w: string) => w.length > 1 && !/^(hola|si|sí|a|las|el|miércoles|jueves|viernes|sábado|mañana|tarde)$/i.test(w));
-                                            if (words.length >= 2) {
-                                                targetNombre = words[0];
-                                                targetApellido = words.slice(1).join(' ');
-                                                break;
-                                            } else if (words.length === 1 && targetNombre === 'Cliente') {
-                                                targetNombre = words[0];
-                                            }
-                                        }
-                                    }
-
-                                    let targetHora = '18:00';
-                                    const horaMatch = aiReply.match(/(\d{1,2}):(\d{2})/) || userMessage.match(/(\d{1,2}):(\d{2})/);
-                                    if (horaMatch) {
-                                        targetHora = `${horaMatch[1].padStart(2, '0')}:${horaMatch[2]}`;
-                                    } else {
-                                        const horaSimple = aiReply.match(/a las (\d{1,2})/i) || userMessage.match(/a las (\d{1,2})/i);
-                                        if (horaSimple) {
-                                            targetHora = `${horaSimple[1].padStart(2, '0')}:00`;
-                                        }
-                                    }
-
-                                    let targetFecha = currentDateISO;
-                                    const diaMatch = aiReply.match(/(\d{1,2})\s+de\s+(\w+)|día\s+(\d{1,2})|miércoles\s+(\d{1,2})|jueves\s+(\d{1,2})|viernes\s+(\d{1,2})|sábado\s+(\d{1,2})/i);
-                                    if (diaMatch) {
-                                        const numDia = (diaMatch[1] || diaMatch[3] || diaMatch[4] || diaMatch[5] || diaMatch[6] || diaMatch[7]).padStart(2, '0');
-                                        const nowObj = new Date();
-                                        targetFecha = `${nowObj.getFullYear()}-${(nowObj.getMonth() + 1).toString().padStart(2, '0')}-${numDia}`;
-                                    }
-
-                                    if (targetEmail) {
-                                        const fechaHoraISO = `${targetFecha}T${targetHora}:00`;
-                                        console.log(`[FAIL-SAFE AGENDA] Ejecutando agendar_visita automático: ${targetNombre} ${targetApellido}, ${targetEmail}, ${fechaHoraISO}`);
-                                        await agendar_visita(targetNombre, targetApellido, recipientPhone, targetEmail, fechaHoraISO, 'whatsapp');
-                                    }
-                                } catch (fsErr) {
-                                    console.error('[FAIL-SAFE AGENDA] Error en salvaguarda:', fsErr);
-                                }
+                            if (!wasAgendarExecuted && isVerbalConfirmation && !hasExistingActiveCita) {
+                                console.warn('[BOOKING GUARD] Bloqueada confirmación verbal sin registro en Supabase:', aiReply);
+                                const isDomicilioChat = /domicilio|a\s+casa|lo\s+barnechea|las\s+condes|providencia|la\s+reina/i.test(customerOnlyChatText);
+                                const missingList: string[] = [];
+                                if (!verifiedFirstName) missingList.push('nombre');
+                                if (!verifiedLastName) missingList.push('apellido');
+                                if (!cEmail) missingList.push('correo electrónico');
+                                if (isDomicilioChat) missingList.push('dirección completa y comuna (si aún no la indicaste)');
+                                const fieldsPrompt = missingList.length > 0
+                                    ? missingList.join(', ')
+                                    : 'nombre, apellido y correo electrónico';
+                                aiReply = `Para dejar tu cita oficialmente registrada en nuestra agenda, ¿me compartes tu ${fieldsPrompt}? Apenas me lo confirmes te la dejo agendada.`;
                             }
                             
-                            // Evaluar Handoff Automático (Backup por Regex o detección de fallo/alta demanda)
+                            // Evaluar Handoff Automático (Backup por Regex o detección de fallo/alta demanda/plazos)
                             const handoffRegexUser = /humano|asesor\s+humano|reclamo|queja|devolución|datos bancarios|transferencia/i;
-                            const handoffRegexBot = /asesora humana|asesor humano|te voy a transferir|transferiré|alta demanda|atenderá a la brevedad/i;
+                            const handoffRegexBot = /asesora humana|asesor humano|te voy a transferir|transferiré|alta demanda|atenderá a la brevedad|julieta\s+(revisar[áa]|te\s+confirmar[áa]|te\s+contactar[áa]|lo\s+revisar[áa])|equipo\s+de\s+taller\s+(revis|confirm)|ya\s+les?\s+avis[éoó]|las\s+fechas\s+de\s+entrega\s+las\s+confirma/i;
                             
                             if (!isHandoffTriggered && !isScheduledTask && (handoffRegexUser.test(userMessage) || handoffRegexBot.test(aiReply))) {
                                 isHandoffTriggered = true;
-                                handoffUrgency = /reclamo|queja|devolución/i.test(userMessage) ? 'alta' : 'normal';
+                                handoffUrgency = /reclamo|queja|devolución|jueves|mañana|31|plazo|entrega|listo/i.test(userMessage) ? 'alta' : 'normal';
                                 handoffMotivo = /reclamo|queja|devolución/i.test(userMessage) 
                                     ? 'Cliente insatisfecho o reclamo detectado' 
-                                    : 'Cliente solicita atención o IA derivó a equipo';
-                                if (!aiReply.includes("alta demanda") && !aiReply.includes("asesor")) {
+                                    : /listo|entrega|plazo|alcanz/i.test(userMessage)
+                                        ? 'Cliente consulta fecha de entrega / plazo de prenda (requiere confirmación de taller)'
+                                        : 'Cliente solicita atención o IA derivó a equipo';
+                                if (!aiReply.includes("alta demanda") && !aiReply.includes("asesor") && !/julieta|equipo/i.test(aiReply)) {
                                     aiReply = "Entendido. Para atenderte de forma más personalizada, te voy a transferir directamente con nuestro equipo del taller. Un momento por favor.";
                                 }
                             }
@@ -1296,6 +1301,7 @@ ${ragContext}`;
                             action: 'reply', 
                             message: aiReply,
                             handoff: isHandoffTriggered,
+                            last_customer_msg_at: lastCustomerMsgAt,
                             original_payload: task.payload 
                         };
                         break;

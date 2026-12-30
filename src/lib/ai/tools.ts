@@ -21,10 +21,29 @@ export function buildWhatsAppPlaceholderEmail(phone: string): string {
     return `wa.${digits}@cliente.elenalacosturera.cl`;
 }
 
+const SUSPICIOUS_BUSINESS_OR_JUNK_NAME =
+    /\b(cer[aá]mica|mariscos|congelados|spa|ltda|s\.a\.|tienda|store|shop|boutique|estudio|studio|atelier|comercial|chile|servicios|distribuidora|ventas?|importadora|confecciones|sastrer[ií]a|peluquer[ií]a|inmobiliaria|arquitectura|consultora|producciones|eventos|dise[ñn]o|oficial)\b/i;
+
 export function isGenericCustomerName(name?: string | null): boolean {
     const clean = String(name || '').trim();
     if (!clean || clean.length < 2) return true;
-    return /^(cliente|interesad[ao]|prospecto|usuario|desconocid[ao])(\s+(whatsapp|atelier|curso))?$/i.test(clean);
+    if (/^(cliente|interesad[ao]|prospecto|usuario|desconocid[ao]|lead)(\s+(whatsapp|atelier|curso))?$/i.test(clean)) return true;
+    if (/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(clean)) return true;
+    if (/\.\.|__|[@#$%^&*+=<>~`|\\/]/.test(clean)) return true;
+    if (SUSPICIOUS_BUSINESS_OR_JUNK_NAME.test(clean)) return true;
+    // Must contain at least 2 real letters
+    const lettersOnly = clean.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ]/g, '');
+    if (lettersOnly.length < 2) return true;
+    return false;
+}
+
+export function sanitizePersonName(name?: string | null): string {
+    const clean = String(name || '')
+        .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (isGenericCustomerName(clean)) return '';
+    return clean;
 }
 
 export function normalizeRealEmail(email?: string | null): string {
@@ -71,21 +90,21 @@ export const ATELIER_TOOLS = [
         type: 'function',
         function: {
             name: 'agendar_visita',
-            description: 'Utilizar para agendar una cita presencial en el taller o una visita a domicilio cuando el cliente haya confirmado la fecha, hora, modalidad y sus datos.',
+            description: 'Utilizar SOLO cuando el cliente YA entregó explícitamente su nombre, apellido y correo electrónico real (y dirección + comuna si es domicilio) y confirmó fecha y hora. NUNCA llamar con campos vacíos ni confirmar la cita antes de recibir status="success".',
             parameters: {
                 type: 'object',
                 properties: {
                     nombre: {
                         type: 'string',
-                        description: 'Solo el primer nombre del cliente.',
+                        description: 'Primer nombre real del cliente entregado en la conversación (NUNCA vacío ni apodo de WhatsApp).',
                     },
                     apellido: {
                         type: 'string',
-                        description: 'Solo el apellido del cliente.',
+                        description: 'Apellido real del cliente entregado en la conversación (OBLIGATORIO, NUNCA vacío).',
                     },
                     correo: {
                         type: 'string',
-                        description: 'Correo electrónico del cliente.',
+                        description: 'Correo electrónico real del cliente (OBLIGATORIO, ej: nombre@gmail.com, NUNCA vacío).',
                     },
                     fecha: {
                         type: 'string',
@@ -127,7 +146,7 @@ export const ATELIER_TOOLS = [
         type: 'function',
         function: {
             name: 'solicitar_asistencia_humana',
-            description: 'Utilizar esta herramienta INMEDIATAMENTE si el cliente tiene un reclamo, pide hablar con un humano, solicita alta costura, o pide que le contactemos/hablemos más tarde (ej. "escríbeme en 5 min").',
+            description: 'Utilizar esta herramienta INMEDIATAMENTE si: (1) el cliente pregunta si su prenda alcanza a estar lista para una fecha concreta o pide confirmar plazo de entrega (ej. "lo necesito para el jueves", "¿me lo entregan el 31?"), (2) consulta cuándo estará lista una prenda ya ingresada al taller, (3) pide algo fuera del catálogo estándar (clases avanzadas, Overlock, alta costura a medida), o (4) tiene un reclamo o pide hablar con un humano.',
             parameters: {
                 type: 'object',
                 properties: {
@@ -415,10 +434,10 @@ export async function upsertWhatsAppLead(params: UpsertLeadParams): Promise<{
             existingCust = data?.[0] || null;
         }
 
+        // NUNCA guardar el nombre de perfil de WhatsApp (apodos/emojis/empresas como "Vic ✨️" o "Cerámica Gres") como nombre real del cliente.
         const effectiveCustomerName =
             validName ||
-            (!isGenericCustomerName(existingCust?.full_name) ? existingCust.full_name : '') ||
-            (!isGenericCustomerName(params.whatsappProfileName) ? String(params.whatsappProfileName || '').trim() : '');
+            (!isGenericCustomerName(existingCust?.full_name) ? existingCust.full_name : '');
 
         if (existingCust?.id) {
             customerId = existingCust.id;
@@ -492,8 +511,7 @@ export async function upsertWhatsAppLead(params: UpsertLeadParams): Promise<{
     const finalName =
         validName ||
         (!isGenericCustomerName(existingCust?.full_name) ? existingCust.full_name : '') ||
-        (!isGenericCustomerName(params.whatsappProfileName) ? String(params.whatsappProfileName || '').trim() : '') ||
-        'Interesada WhatsApp';
+        (isCourseCategory ? 'Interesada WhatsApp' : 'Lead WhatsApp');
     const finalEmail = realEmail || (!isPlaceholderEmail(existingCust?.email) ? String(existingCust.email).trim().toLowerCase() : '');
 
     // Calcular lead_score progresivo (nunca bajar un score previo más alto)
@@ -645,14 +663,44 @@ export async function executeAtelierTool(name: string, args: any, extraData?: an
             return JSON.stringify({ status: 'success', disponibilidad: resultado });
         }
         if (name === 'agendar_visita') {
-            const nombre = args.nombre || '';
-            const apellido = args.apellido || '';
+            let nombre = sanitizePersonName(args.nombre);
+            let apellido = sanitizePersonName(args.apellido);
+            // Si el modelo pasó nombre y apellido juntos en `nombre` y dejó `apellido` vacío, separarlos
+            if (nombre && !apellido && nombre.includes(' ')) {
+                const parts = nombre.split(/\s+/);
+                nombre = parts[0];
+                apellido = parts.slice(1).join(' ');
+            }
             const celular = extraData?.celular || '';
-            const correo = args.correo || '';
-            const fecha_hora = `${args.fecha}T${args.hora}:00`;
-            const modalidad = args.modalidad || 'taller';
-            const direccion = args.direccion || '';
-            const comuna = args.comuna || '';
+            const correo = normalizeRealEmail(args.correo) || normalizeRealEmail(extraData?.existingEmail);
+            const fecha = String(args.fecha || '').trim();
+            const hora = String(args.hora || '').trim();
+            const modalidad: 'taller' | 'domicilio' = args.modalidad === 'domicilio' ? 'domicilio' : 'taller';
+            const direccion = String(args.direccion || '').trim();
+            const comuna = String(args.comuna || '').trim();
+
+            // VALIDACIÓN DURA OBLIGATORIA ANTES DE REGISTRAR CUALQUIER CITA
+            const faltantes: string[] = [];
+            if (!nombre) faltantes.push('nombre');
+            if (!apellido) faltantes.push('apellido');
+            if (!correo) faltantes.push('correo electrónico');
+            if (!fecha || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) faltantes.push('fecha');
+            if (!hora || !/^\d{1,2}:\d{2}$/.test(hora)) faltantes.push('hora');
+            if (modalidad === 'domicilio') {
+                if (direccion.length < 4) faltantes.push('dirección completa');
+                if (comuna.length < 3) faltantes.push('comuna');
+            }
+
+            if (faltantes.length > 0) {
+                console.warn('[agendar_visita] Bloqueada por datos incompletos:', { faltantes, args });
+                return JSON.stringify({
+                    status: 'missing_fields',
+                    faltantes,
+                    instruccion: `NO se agendó ninguna cita todavía porque faltan estos datos obligatorios: ${faltantes.join(', ')}. PROHIBIDO decir "quedó agendada" o "te agendé". Pide amablemente al cliente en un solo mensaje los datos faltantes (${faltantes.join(', ')}) para poder registrar su cita en el sistema.`,
+                });
+            }
+
+            const fecha_hora = `${fecha}T${hora.padStart(5, '0')}:00`;
             const detalleFinal = [args.tipo_servicio, args.notas].filter(Boolean).join(' - ') || 'Cita general';
             const resultado = await agendar_visita(
                 nombre, 
@@ -667,7 +715,7 @@ export async function executeAtelierTool(name: string, args: any, extraData?: an
                 direccion,
                 comuna
             );
-            if (resultado.includes('error interno') || resultado.includes('Lo siento') || resultado.includes('no atiende') || resultado.includes('exclusivamente de Lunes')) {
+            if (resultado.includes('error interno') || resultado.includes('Lo siento') || resultado.includes('no atiende') || resultado.includes('exclusivamente de Lunes') || resultado.includes('datos obligatorios') || resultado.includes('completamente llena')) {
                 return JSON.stringify({ status: 'error', reason: resultado });
             }
             // Cancelar cualquier seguimiento pendiente porque ya agendó
@@ -713,11 +761,10 @@ export async function executeAtelierTool(name: string, args: any, extraData?: an
             const meta = COURSE_CATALOG_META[courseId];
             const modalidad: 1 | 2 = args.modalidad === 2 && courseId === 'iniciacion' ? 2 : 1;
             const finalPrice = modalidad === 2 && meta.duoPrice ? meta.duoPrice : meta.price;
-            const candidateName = String(args.nombre || '').trim();
+            const candidateName = sanitizePersonName(args.nombre);
             const fullName =
-                (!isGenericCustomerName(candidateName) ? candidateName : '') ||
+                candidateName ||
                 (!isGenericCustomerName(extraData?.existingName) ? String(extraData?.existingName).trim() : '') ||
-                (!isGenericCustomerName(extraData?.whatsappProfileName) ? String(extraData?.whatsappProfileName).trim() : '') ||
                 'Interesada WhatsApp';
             const email = normalizeRealEmail(args.correo) || normalizeRealEmail(extraData?.existingEmail);
             const isGift = Boolean(args.es_regalo);
@@ -926,18 +973,27 @@ export async function executeAtelierTool(name: string, args: any, extraData?: an
                 .neq('estado', 'cancelado')
                 .gte('fecha_hora', new Date(Date.now() - 2 * 60 * 60000).toISOString())
                 .order('fecha_hora', { ascending: true })
-                .limit(1);
+                .limit(5);
 
             if (!citas || citas.length === 0) {
                 return JSON.stringify({ status: 'not_found', message: 'No se encontraron citas activas próximas para este número.' });
             }
 
-            const cita = citas[0];
-            const nuevaNota = [cita.notas, `[Cancelada por cliente vía WhatsApp: ${args.motivo || 'Sin motivo'}]`].filter(Boolean).join(' | ');
-            await supabase
-                .from('agendamientos')
-                .update({ estado: 'cancelado', notas: nuevaNota })
-                .eq('id', cita.id);
+            const fechasCanceladas: string[] = [];
+            for (const cita of citas) {
+                const nuevaNota = [cita.notas, `[Cancelada por cliente vía WhatsApp: ${args.motivo || 'Sin motivo'}]`].filter(Boolean).join(' | ');
+                await supabase
+                    .from('agendamientos')
+                    .update({ estado: 'cancelado', notas: nuevaNota })
+                    .eq('id', cita.id);
+                fechasCanceladas.push(
+                    new Intl.DateTimeFormat('es-CL', {
+                        timeZone: 'America/Santiago',
+                        dateStyle: 'full',
+                        timeStyle: 'short',
+                    }).format(new Date(cita.fecha_hora))
+                );
+            }
 
             await cancelPendingFollowUps({
                 chatId: extraData?.chatId,
@@ -945,16 +1001,14 @@ export async function executeAtelierTool(name: string, args: any, extraData?: an
                 reason: 'appointment_cancelled_by_client',
             });
 
-            const fechaLegible = new Intl.DateTimeFormat('es-CL', {
-                timeZone: 'America/Santiago',
-                dateStyle: 'full',
-                timeStyle: 'short',
-            }).format(new Date(cita.fecha_hora));
+            const citaPrincipal = citas[citas.length - 1];
+            const fechaLegible = fechasCanceladas[fechasCanceladas.length - 1];
 
             return JSON.stringify({
                 status: 'success',
                 cita_cancelada: fechaLegible,
-                cliente: `${cita.nombre || ''} ${cita.apellido || ''}`.trim(),
+                total_canceladas: citas.length,
+                cliente: `${citaPrincipal.nombre || ''} ${citaPrincipal.apellido || ''}`.trim(),
                 message: `Hora del ${fechaLegible} liberada correctamente en la agenda.`,
             });
         }

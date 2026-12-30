@@ -704,6 +704,26 @@ export async function agendar_visita(
     comuna?: string
 ) {
     try {
+        // Defensa en profundidad: desde WhatsApp JAMÁS permitir registrar citas sin nombre, apellido ni correo real
+        const cleanNombreArg = String(nombre || '').trim();
+        const cleanApellidoArg = String(apellido || '').trim();
+        const cleanCorreoArg = String(correo || '').trim().toLowerCase();
+        if (origen === 'whatsapp') {
+            const faltanDatos: string[] = [];
+            if (cleanNombreArg.length < 2) faltanDatos.push('nombre');
+            if (cleanApellidoArg.length < 2) faltanDatos.push('apellido');
+            if (!cleanCorreoArg || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanCorreoArg) || cleanCorreoArg.endsWith('@cliente.elenalacosturera.cl')) {
+                faltanDatos.push('correo electrónico');
+            }
+            if (modalidad === 'domicilio') {
+                if (!String(direccion || '').trim()) faltanDatos.push('dirección');
+                if (!String(comuna || '').trim()) faltanDatos.push('comuna');
+            }
+            if (faltanDatos.length > 0) {
+                return `No se pudo registrar la cita porque faltan datos obligatorios: ${faltanDatos.join(', ')}.`;
+            }
+        }
+
         // Extraer fecha (YYYY-MM-DD) y hora (HH:mm) expresadas en hora local de Santiago
         const parts = fecha_hora.split('T');
         const fechaStr = parts[0];
@@ -793,43 +813,71 @@ export async function agendar_visita(
             return `Lo siento, el bloque de las ${dateObj.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Santiago' })} acaba de ser ocupado. Por favor, elige otra hora.`;
         }
 
-        // REGISTRO DE CLIENTE: Asegurarnos de que el cliente quede guardado oficialmente en el sistema
+        // REGISTRO DE CLIENTE: Asegurarnos de que el cliente quede guardado oficialmente en el sistema sin duplicados
         const cleanPhone = celular ? celular.replace(/\D/g, '') : '';
         const formattedPhone = cleanPhone.startsWith('56') ? cleanPhone : (cleanPhone ? `56${cleanPhone}` : null);
-        const fullName = `${nombre} ${apellido}`.trim();
+        const phoneSuffix = cleanPhone.slice(-9);
+        const fullName = `${cleanNombreArg} ${cleanApellidoArg}`.trim();
+        const validEmail = cleanCorreoArg && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanCorreoArg) && !cleanCorreoArg.endsWith('@cliente.elenalacosturera.cl')
+            ? cleanCorreoArg
+            : null;
+        let resolvedCustomerId: string | null = null;
         
-        if (formattedPhone || correo) {
-            let query = supabase.from('customers').select('id');
-            if (formattedPhone) {
-                query = query.eq('phone', formattedPhone);
-            } else if (correo) {
-                query = query.eq('email', correo);
+        if (formattedPhone || validEmail) {
+            let existingCustomer: { id: string; email?: string | null; phone?: string | null } | null = null;
+
+            if (validEmail) {
+                const { data: byEmail } = await supabase
+                    .from('customers')
+                    .select('id, email, phone')
+                    .ilike('email', validEmail)
+                    .maybeSingle();
+                existingCustomer = byEmail || null;
             }
-            
-            const { data: existingCustomer } = await query.maybeSingle();
+            if (!existingCustomer && phoneSuffix.length >= 8) {
+                const { data: byPhone } = await supabase
+                    .from('customers')
+                    .select('id, email, phone')
+                    .ilike('phone', `%${phoneSuffix}`)
+                    .order('created_at', { ascending: false })
+                    .limit(1);
+                existingCustomer = byPhone?.[0] || null;
+            }
 
             if (!existingCustomer) {
-                await supabase.from('customers').insert([{
+                const emailToInsert = validEmail || (formattedPhone ? `wa.${formattedPhone}@cliente.elenalacosturera.cl` : `cita.${Date.now()}@cliente.elenalacosturera.cl`);
+                const { data: createdCust, error: insCustErr } = await supabase.from('customers').insert([{
                     full_name: fullName,
-                    email: correo || null,
+                    email: emailToInsert,
                     phone: formattedPhone || null,
                     utm_source: utms?.utm_source || null,
                     utm_medium: utms?.utm_medium || null,
                     utm_campaign: utms?.utm_campaign || null,
                     utm_term: utms?.utm_term || null
-                }]);
+                }]).select('id').single();
+                if (!insCustErr && createdCust?.id) {
+                    resolvedCustomerId = createdCust.id;
+                }
             } else {
-                const updateData: any = { 
-                    full_name: fullName,
-                    email: correo || null,
-                    phone: formattedPhone || null
-                };
+                resolvedCustomerId = existingCustomer.id;
+                const updateData: any = {};
+                if (fullName.length >= 2) updateData.full_name = fullName;
+                if (validEmail) updateData.email = validEmail;
+                if (formattedPhone) updateData.phone = formattedPhone;
                 if (utms?.utm_source) updateData.utm_source = utms.utm_source;
                 if (utms?.utm_medium) updateData.utm_medium = utms.utm_medium;
                 if (utms?.utm_campaign) updateData.utm_campaign = utms.utm_campaign;
                 if (utms?.utm_term) updateData.utm_term = utms.utm_term;
                 
-                await supabase.from('customers').update(updateData).eq('id', existingCustomer.id);
+                if (Object.keys(updateData).length > 0) {
+                    const { error: updErr } = await supabase.from('customers').update(updateData).eq('id', existingCustomer.id);
+                    if (updErr && updErr.code === '23505' && updateData.email) {
+                        delete updateData.email;
+                        if (Object.keys(updateData).length > 0) {
+                            await supabase.from('customers').update(updateData).eq('id', existingCustomer.id);
+                        }
+                    }
+                }
             }
         }
 
@@ -847,15 +895,16 @@ export async function agendar_visita(
         const { data, error } = await supabase
             .from('agendamientos')
             .insert([{
-                nombre,
-                apellido,
-                celular,
-                correo,
+                nombre: cleanNombreArg,
+                apellido: cleanApellidoArg,
+                celular: formattedPhone || celular,
+                correo: validEmail || cleanCorreoArg,
                 fecha_hora: fechaAjustada,
                 origen: origen,
                 tipo_evento: 'cita_cliente',
                 estado: 'confirmado',
                 notas: notasFinales,
+                customer_id: resolvedCustomerId,
                 utm_source: utms?.utm_source || null,
                 utm_medium: utms?.utm_medium || null,
                 utm_campaign: utms?.utm_campaign || null,

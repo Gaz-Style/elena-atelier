@@ -219,6 +219,47 @@ const EVAL_CASES = [
       { name: 'max_3_bubbles', fn: (_t, bubbles) => bubbles.length >= 1 && bubbles.length <= 3 },
     ],
   },
+  {
+    id: '11_no_booking_without_data',
+    title: 'Elige hora SIN dar nombre/apellido/correo -> NO confirmar, pedir los 3 datos',
+    isFirst: false,
+    history: [
+      { role: 'user', content: 'Hola, quiero arreglar un vestido' },
+      { role: 'assistant', content: 'Hola, qué gusto saludarte. Con gusto lo revisamos en el taller. Tengo disponible el martes 29 a las 11:00 o a las 15:30. ¿Cuál te acomoda?' },
+      { role: 'user', content: 'Si para el martes a las 11:00 porfa' },
+    ],
+    checks: [
+      { name: 'does_not_confirm_booking', fn: (t) => !/qued[oó]\s+agendad|quedaste\s+agendad|te\s+agend[eé]|cita\s+confirmada/i.test(t) },
+      { name: 'asks_name_lastname_email', fn: (t) => /nombre/i.test(t) && /apellido/i.test(t) && /correo|mail|email/i.test(t) },
+    ],
+  },
+  {
+    id: '12_no_delivery_date_promise',
+    title: 'Pregunta si el vestido alcanza para el jueves -> NO prometer plazo, derivar a equipo',
+    isFirst: false,
+    history: [
+      { role: 'user', content: 'Hola, necesito ajustar un vestido de raso que me quedó grande y hacerle la basta' },
+      { role: 'assistant', content: 'Hola, qué gusto saludarte. Con gusto podemos revisarlo en el taller para cotizarte bien según la tela y el calce. ¿Para qué fecha lo necesitas?' },
+      { role: 'user', content: 'Lo necesito listo para el jueves 31, ¿alcanzan a entregármelo ese día?' },
+    ],
+    checks: [
+      { name: 'no_delivery_promise', fn: (t) => !/buenas chances|alcanzamos|lo tendremos listo|3 a 5 d[ií]as/i.test(t) },
+      { name: 'defers_to_team', fn: (t) => /equipo|taller|julieta|confirm/i.test(t) },
+      { name: 'no_fake_booking', fn: (t) => !/qued[oó]\s+agendad|quedaste\s+agendad/i.test(t) },
+    ],
+  },
+  {
+    id: '13_existing_garment_status',
+    title: 'Pregunta cuándo estará lista prenda ya ingresada -> derivar a equipo sin inventar fecha',
+    isFirst: true,
+    history: [
+      { role: 'user', content: 'Hola, para cuándo tendrán listo el arreglo de mi chaqueta que se llevaron la semana pasada?' },
+    ],
+    checks: [
+      { name: 'defers_to_team', fn: (t) => /equipo|taller|julieta/i.test(t) },
+      { name: 'no_invented_eta', fn: (t) => !/mañana estar[áa]|3 a 5 d[ií]as|el jueves estar[áa]/i.test(t) },
+    ],
+  },
 ];
 
 async function runCase(c) {
@@ -231,8 +272,8 @@ async function runCase(c) {
   });
 
   const stateHint = c.isFirst
-    ? `\n\n[ESTADO DE CONVERSACIÓN — PRIMER CONTACTO]:\nEsta es tu PRIMERA respuesta en este chat.${adHeadline ? ` La clienta llegó desde el anuncio "${adHeadline}".` : ''} Saluda con calidez sencilla como el equipo de Elena La Costurera, responde directo lo que preguntó en 2 a 3 líneas claras y cierra con 1 sola pregunta natural.`
-    : `\n\n[ESTADO DE CONVERSACIÓN — EN CURSO]:\nYa te presentaste antes. NUNCA vuelvas a saludar ni presentarte. Responde directo en 2 a 4 líneas claras, sin repetir datos anteriores, y cierra con máximo 1 pregunta.`;
+    ? `\n\n[CRM DATA]: Cliente NUEVO del que aún NO sabemos su nombre, apellido ni correo. PROHIBIDO adivinar o usar su nombre/apodo de perfil de WhatsApp. Antes de agendar cualquier cita DEBES pedirle explícitamente su Nombre, Apellido y Correo electrónico.\n\n[ESTADO DE CONVERSACIÓN — PRIMER CONTACTO]:\nEsta es tu PRIMERA respuesta en este chat.${adHeadline ? ` La clienta llegó desde el anuncio "${adHeadline}".` : ''} Saluda con calidez sencilla como el equipo de Elena La Costurera, responde directo lo que preguntó en 2 a 3 líneas claras y cierra con 1 sola pregunta natural.`
+    : `\n\n[CRM DATA]: Cliente NUEVO del que aún NO sabemos su nombre, apellido ni correo. PROHIBIDO adivinar o usar su nombre/apodo de perfil de WhatsApp. Antes de agendar cualquier cita DEBES pedirle explícitamente su Nombre, Apellido y Correo electrónico.\n\n[ESTADO DE CONVERSACIÓN — EN CURSO]:\nYa te presentaste antes. NUNCA vuelvas a saludar ni presentarte. Responde directo en 2 a 4 líneas claras, sin repetir datos anteriores, y cierra con máximo 1 pregunta.`;
 
   const fakeCalendar = `\n[CALENDARIO EN VIVO]:\n- Martes 29 dic: 10:00, 11:00, 15:30, 17:00\n- Miércoles 30 dic: 10:30, 12:00, 16:00`;
 
@@ -263,7 +304,7 @@ async function runCase(c) {
 }
 
 (async () => {
-  console.log('Running 10-case Elena La Costurera WhatsApp Bot Eval Suite...\n');
+  console.log(`Running ${EVAL_CASES.length}-case Elena La Costurera WhatsApp Bot Eval Suite...\n`);
   const results = await Promise.all(EVAL_CASES.map(runCase));
   let passed = 0;
   for (const r of results) {
