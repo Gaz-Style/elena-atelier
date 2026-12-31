@@ -10,6 +10,9 @@ export interface Customer {
   email: string;
   phone: string;
   measurements?: any;
+  birthday?: string | null;
+  utm_campaign?: string | null;
+  utm_term?: string | null;
 }
 
 export interface CartItem {

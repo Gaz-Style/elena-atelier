@@ -368,6 +368,23 @@ export async function sendOrderConfirmationEmailAction(payload: {
                     category: item.order_type === 'bespoke' ? 'Alta Costura' : 'Prenda',
                     notes: item.notes || ''
                 }));
+            } else if (orderId > 0 && dbBalance === 0) {
+                // Si el saldo saldado corresponde a una venta solo de cursos,
+                // payOrderBalanceAction -> sendOrderConfirmationEmailByOrderIdAction ya envió el correo de bienvenida.
+                const baseRef = `order_${orderId}`;
+                const { data: courseCandidates } = await supabase
+                    .from('course_leads')
+                    .select('id, message, chat_transcript')
+                    .ilike('message', `%${baseRef}%`)
+                    .limit(5);
+                const isCourseOnlyBalance = (courseCandidates || []).some((lead: any) => {
+                    const ref = lead?.chat_transcript?.enrollment?.payment_ref;
+                    const msg = String(lead?.message || '');
+                    return ref === baseRef || msg.includes(`[POS ${baseRef} `) || msg.includes(`[POS ${baseRef}·`) || msg.includes(`[POS ${baseRef}]`);
+                });
+                if (isCourseOnlyBalance) {
+                    return { success: true };
+                }
             }
         }
 
@@ -666,6 +683,146 @@ export async function sendOrderConfirmationEmailAction(payload: {
     }
 }
 
+async function syncAndSendPOSCourseWelcomeEmails(
+    baseOrderId: string,
+    supabase: ReturnType<typeof getAdminClient>,
+    options: {
+        isCompleted: boolean;
+        paidAmount: number;
+        paymentMethod?: string | null;
+        customerEmail?: string;
+        customerName?: string;
+    }
+): Promise<{ hasCourseLeads: boolean; sentCount: number; courseLeads: any[] }> {
+    // No interferir con inscripciones online (/cursos/inscripcion -> prefijo CUR_)
+    if (!baseOrderId || baseOrderId.startsWith('CUR_') || baseOrderId.startsWith('order_CUR_')) {
+        return { hasCourseLeads: false, sentCount: 0, courseLeads: [] };
+    }
+
+    const { data: candidates } = await supabase
+        .from('course_leads')
+        .select('id, full_name, email, phone, course_id, course_name, status, message, chat_transcript')
+        .ilike('message', `%${baseOrderId}%`)
+        .limit(20);
+
+    const matchedLeads = (candidates || []).filter((lead: any) => {
+        const ref = lead?.chat_transcript?.enrollment?.payment_ref;
+        const msg = String(lead?.message || '');
+        return ref === baseOrderId || msg.includes(`[POS ${baseOrderId} `) || msg.includes(`[POS ${baseOrderId}·`) || msg.includes(`[POS ${baseOrderId}]`);
+    });
+
+    if (matchedLeads.length === 0) {
+        return { hasCourseLeads: false, sentCount: 0, courseLeads: [] };
+    }
+
+    let sentCount = 0;
+    const nowIso = new Date().toISOString();
+
+    for (const lead of matchedLeads) {
+        const existingTranscript = lead.chat_transcript && typeof lead.chat_transcript === 'object' && !Array.isArray(lead.chat_transcript)
+            ? lead.chat_transcript
+            : {};
+        const existingEnrollment = existingTranscript.enrollment || {};
+        const existingHistory = Array.isArray(existingTranscript.history)
+            ? existingTranscript.history
+            : Array.isArray(lead.chat_transcript)
+                ? lead.chat_transcript
+                : [];
+
+        const itemTotal = Number(existingEnrollment.total_amount || 0);
+        const alreadySent = Boolean(existingEnrollment.welcome_email_sent_at);
+
+        const targetEmail = (lead.email && !lead.email.includes('cliente.elenalacosturera.cl'))
+            ? lead.email
+            : (options.customerEmail && !options.customerEmail.includes('cliente.elenalacosturera.cl') ? options.customerEmail : '');
+
+        let welcomeSentAt = existingEnrollment.welcome_email_sent_at || null;
+
+        if (options.isCompleted && !alreadySent && targetEmail) {
+            try {
+                const { sendCourseWelcomeEmail } = await import('@/lib/email');
+                const mailRes = await sendCourseWelcomeEmail({
+                    to: targetEmail,
+                    name: lead.full_name || options.customerName || 'Alumna',
+                    courseName: lead.course_name || 'Curso Elena La Costurera',
+                    amount: itemTotal > 0 ? itemTotal : options.paidAmount,
+                    buyOrder: baseOrderId,
+                });
+                if (mailRes?.success) {
+                    welcomeSentAt = nowIso;
+                    sentCount += 1;
+                }
+            } catch (mailErr) {
+                console.error(`Error enviando sendCourseWelcomeEmail diferido para ${baseOrderId}:`, mailErr);
+            }
+        }
+
+        const updatedEnrollment = {
+            ...existingEnrollment,
+            paid_amount: options.isCompleted
+                ? (itemTotal > 0 ? itemTotal : options.paidAmount)
+                : Math.min(itemTotal > 0 ? itemTotal : options.paidAmount, options.paidAmount),
+            payment_method: options.paymentMethod || existingEnrollment.payment_method || 'POS Presencial',
+            ...(welcomeSentAt ? { welcome_email_sent_at: welcomeSentAt } : {}),
+        };
+
+        await supabase
+            .from('course_leads')
+            .update({
+                ...(options.isCompleted ? { status: 'pagado' } : {}),
+                ...(targetEmail && !lead.email ? { email: targetEmail } : {}),
+                chat_transcript: {
+                    ...existingTranscript,
+                    enrollment: updatedEnrollment,
+                    history: existingHistory,
+                },
+                updated_at: nowIso,
+            })
+            .eq('id', lead.id);
+    }
+
+    try {
+        revalidatePath('/admin/cursos');
+    } catch {
+        // Ignorar si se ejecuta desde un webhook sin contexto de ruta
+    }
+
+    return { hasCourseLeads: true, sentCount, courseLeads: matchedLeads };
+}
+
+export async function resendCourseWelcomeEmailAction(payload: {
+    customerEmail: string;
+    customerName: string;
+    orderId: string | number;
+    items: { name: string; price: number }[];
+}) {
+    try {
+        const { customerEmail, customerName, orderId, items } = payload;
+        if (!customerEmail) return { success: false, error: 'Cliente sin correo registrado.' };
+
+        const { sendCourseWelcomeEmail } = await import('@/lib/email');
+        const buyOrder = String(orderId).startsWith('order_') ? String(orderId) : `order_${orderId}`;
+        const courseItems = items.length > 0 ? items : [{ name: 'Curso Elena La Costurera', price: 0 }];
+
+        for (const item of courseItems) {
+            const res = await sendCourseWelcomeEmail({
+                to: customerEmail,
+                name: customerName || 'Alumna',
+                courseName: item.name,
+                amount: Number(item.price || 0),
+                buyOrder,
+            });
+            if (!res?.success) {
+                return { success: false, error: String(res?.error || 'No se pudo enviar el correo de bienvenida.') };
+            }
+        }
+        return { success: true };
+    } catch (err: unknown) {
+        console.error('Error en resendCourseWelcomeEmailAction:', err);
+        return { success: false, error: err instanceof Error ? err.message : String(err) };
+    }
+}
+
 export async function sendOrderConfirmationEmailByOrderIdAction(posOrderId: string) {
     const { createClient: createSupabaseClient } = await import('@supabase/supabase-js');
     const supabase = createSupabaseClient(
@@ -700,11 +857,6 @@ export async function sendOrderConfirmationEmailByOrderIdAction(posOrderId: stri
             }
         }
 
-        if (!customerEmail) {
-            console.log(`La orden ${posOrderId} no tiene un correo de cliente asociado. Omitiendo envío.`);
-            return { success: true, message: 'Cliente sin correo registrado' };
-        }
-
         // 3. Obtener prendas asociadas a la orden (usando ID base si es saldo)
         const baseOrderId = posOrderId.split('_balance_')[0];
         const { data: prodOrders } = await supabase
@@ -713,10 +865,37 @@ export async function sendOrderConfirmationEmailByOrderIdAction(posOrderId: stri
             .eq('pos_order_id', baseOrderId);
 
         const ordersList = prodOrders || [];
+
+        // 3.5 Resumen financiero canónico (necesario tanto para cursos como para prendas)
+        const { getOrderFinancialSummary } = await import('@/lib/orders/order-financial-service');
+        const finSummary = await getOrderFinancialSummary(baseOrderId, supabase);
+        const totalCanonical = finSummary?.totalAmount ?? sale.total_amount;
+        const paidCanonical = finSummary?.totalPaid ?? sale.paid_amount;
+        const isCompleted = finSummary?.isFullyPaid ?? (sale.status === 'completed' || sale.status === 'paid' || Number(paidCanonical || 0) >= Number(totalCanonical || 0));
+
+        // 3.6 Interceptar órdenes de Cursos del POS (Point, Webpay POS, Pago de Saldo)
+        const courseSync = await syncAndSendPOSCourseWelcomeEmails(baseOrderId, supabase, {
+            isCompleted,
+            paidAmount: Number(paidCanonical || 0),
+            paymentMethod: sale.payment_method,
+            customerEmail,
+            customerName,
+        });
+
+        // Si es una venta SOLO de cursos y ya se completó el pago, no enviar correo de prendas
+        if (courseSync.hasCourseLeads && ordersList.length === 0 && isCompleted) {
+            return { success: true };
+        }
+
+        if (!customerEmail) {
+            console.log(`La orden ${posOrderId} no tiene un correo de cliente asociado. Omitiendo envío.`);
+            return { success: true, message: 'Cliente sin correo registrado' };
+        }
+
         const itemCount = ordersList.length || 1;
         const averagePrice = Math.round(sale.total_amount / itemCount);
-        
-        const mappedItems = ordersList.map((item, idx) => {
+
+        let mappedItems = ordersList.map((item, idx) => {
             const price = (item.price && Number(item.price) > 0)
                 ? Number(item.price)
                 : (idx === itemCount - 1 ? (sale.total_amount - averagePrice * (itemCount - 1)) : averagePrice);
@@ -727,6 +906,16 @@ export async function sendOrderConfirmationEmailByOrderIdAction(posOrderId: stri
                 notes: item.notes || ''
             };
         });
+
+        // Si es un abono parcial de un curso sin prendas, mostrar el curso en el comprobante de abono
+        if (mappedItems.length === 0 && courseSync.hasCourseLeads) {
+            mappedItems = courseSync.courseLeads.map((lead: any) => ({
+                name: lead.course_name || 'Curso Elena La Costurera',
+                price: Number(lead?.chat_transcript?.enrollment?.total_amount || totalCanonical || 0),
+                category: 'Cursos',
+                notes: lead?.chat_transcript?.enrollment?.teacher_notes || ''
+            }));
+        }
 
         // 4. Extraer desgloses mixtos si los hay
         let splitCash: number | undefined = undefined;
@@ -742,12 +931,6 @@ export async function sendOrderConfirmationEmailByOrderIdAction(posOrderId: stri
         const deliveryDateStr = firstOrder?.deadline || firstOrder?.final_delivery_date || '';
 
         // 5. Enviar el correo usando la plantilla existente con el resumen financiero canónico
-        const { getOrderFinancialSummary } = await import('@/lib/orders/order-financial-service');
-        const finSummary = await getOrderFinancialSummary(baseOrderId, supabase);
-        const totalCanonical = finSummary?.totalAmount ?? sale.total_amount;
-        const paidCanonical = finSummary?.totalPaid ?? sale.paid_amount;
-        const isCompleted = finSummary?.isFullyPaid ?? (sale.status === 'completed' || sale.status === 'paid' || Number(paidCanonical || 0) >= Number(totalCanonical || 0));
-
         return await sendOrderConfirmationEmailAction({
             customerEmail,
             customerName,
@@ -1013,6 +1196,30 @@ export async function createPOSOrdersAction(payload: {
             })
             .eq('pos_order_id', internalId);
 
+        // Si cambió de método (ej. canceló Point y pagó en Efectivo) y la orden tiene cursos, sincronizar y enviar bienvenida
+        if (items.some(i => i.category === 'Cursos')) {
+            try {
+                let custInfo: { full_name?: string; email?: string } = {};
+                if (finalCustomerId) {
+                    const { data: cRow } = await supabase
+                        .from('customers')
+                        .select('full_name, email')
+                        .eq('id', finalCustomerId)
+                        .maybeSingle();
+                    if (cRow) custInfo = cRow;
+                }
+                await syncAndSendPOSCourseWelcomeEmails(internalId, getAdminClient(), {
+                    isCompleted: derivedStatus === 'paid',
+                    paidAmount,
+                    paymentMethod: finalPaymentMethod,
+                    customerEmail: custInfo.email,
+                    customerName: custInfo.full_name,
+                });
+            } catch (courseRetryErr) {
+                console.error('Error sincronizando curso en orden existente:', courseRetryErr);
+            }
+        }
+
         revalidatePath('/admin/pos');
         revalidatePath('/admin/sales');
         revalidatePath('/admin/production-board');
@@ -1238,6 +1445,7 @@ export async function createPOSOrdersAction(payload: {
                 const nowDate = new Date();
                 const expiresDate = new Date(nowDate.getTime() + 180 * 24 * 60 * 60 * 1000);
                 const sessionCount = inferredCourseId === 'asesoria' ? 1 : 3;
+                const willSendWelcomeNow = derivedStatus === 'paid' && Boolean(cleanEmail);
                 const enrollmentPayload = {
                     enrollment: {
                         modalidad: isDuoCourse ? 2 : 1,
@@ -1251,6 +1459,7 @@ export async function createPOSOrdersAction(payload: {
                         preferred_block: blockMatch ? `${blockMatch[1]}–${blockMatch[2]}` : '',
                         brings_own_machine: false,
                         teacher_notes: cItem.notes || '',
+                        ...(willSendWelcomeNow ? { welcome_email_sent_at: nowDate.toISOString() } : {}),
                         sessions: Array.from({ length: sessionCount }, (_, idx) => ({
                             number: idx + 1,
                             date: '',
@@ -3466,5 +3675,30 @@ export async function getBridalInstallmentToPayAction(projectId: string, install
             deadline: project.event_date || '',
         },
     };
+}
+
+export async function redeemNewYearGiftCardAction(customerId: string, code: string) {
+    try {
+        if (!customerId || !code) return { success: false, error: 'Datos incompletos' };
+        const supabaseAdmin = getAdminClient();
+        const todayCL = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' }); // YYYY-MM-DD
+        const cleanCode = code.split('|')[0].trim().toUpperCase();
+        const { error } = await supabaseAdmin
+            .from('customers')
+            .update({
+                utm_campaign: 'regalo_ano_nuevo_2027',
+                utm_term: `${cleanCode}|CANJEADO:${todayCL}`,
+            })
+            .eq('id', customerId);
+        if (error) {
+            console.error('[redeemNewYearGiftCardAction] error:', error);
+            return { success: false, error: error.message };
+        }
+        revalidatePath('/admin/crm');
+        return { success: true, redeemedAt: todayCL };
+    } catch (err: any) {
+        console.error('[redeemNewYearGiftCardAction] exception:', err);
+        return { success: false, error: err?.message || 'Error al marcar canje' };
+    }
 }
 

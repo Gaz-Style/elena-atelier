@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { buildNewYearGiftCardCode } from '@/lib/promos';
 
 export async function POST(req: Request) {
   try {
@@ -16,6 +17,8 @@ export async function POST(req: Request) {
       );
     }
 
+    const code = buildNewYearGiftCardCode(fullName);
+
     const supabase = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.SUPABASE_SERVICE_ROLE_KEY!
@@ -24,15 +27,18 @@ export async function POST(req: Request) {
     // Buscar si el cliente ya existe por correo
     const { data: existing } = await supabase
       .from('customers')
-      .select('id, full_name, phone')
+      .select('id, full_name, phone, utm_term')
       .ilike('email', email)
       .limit(1)
       .maybeSingle();
 
     if (existing?.id) {
+      const alreadyRedeemed = Boolean(existing.utm_term && /CANJEAD/i.test(existing.utm_term));
       const updatePayload: Record<string, any> = {
         birthday,
         marketing_opt_in: true,
+        utm_campaign: 'regalo_ano_nuevo_2027',
+        utm_term: alreadyRedeemed ? existing.utm_term : code,
       };
       if (fullName) updatePayload.full_name = fullName;
       if (phone) updatePayload.phone = phone;
@@ -57,6 +63,7 @@ export async function POST(req: Request) {
           utm_source: 'email',
           utm_medium: 'campaign',
           utm_campaign: 'regalo_ano_nuevo_2027',
+          utm_term: code,
         },
       ]);
 
@@ -65,15 +72,6 @@ export async function POST(req: Request) {
         return NextResponse.json({ success: false, error: 'No pudimos registrar tu beneficio.' }, { status: 500 });
       }
     }
-
-    // Código limpio y fácil de recordar basado en iniciales + 2027
-    const cleanFirst = fullName
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-zA-Z]/g, '')
-      .slice(0, 4)
-      .toUpperCase() || 'VIP';
-    const code = `ELENA20-${cleanFirst}`;
 
     return NextResponse.json({
       success: true,

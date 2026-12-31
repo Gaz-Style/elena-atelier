@@ -4,8 +4,9 @@ import React, { useState, useEffect } from 'react';
 import { usePOS, Customer } from './POSContext';
 import { getCustomers, createCustomer } from '@/app/admin/crm/actions';
 import { getPendingBalancesAction } from '@/app/admin/pos/actions';
-import { Search, Plus, User, ArrowRight, Wallet, AlertCircle } from 'lucide-react';
+import { Search, Plus, User, ArrowRight, Wallet, AlertCircle, Gift, CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { getNewYearGiftCardStatus, formatBirthdayShort } from '@/lib/promos';
 
 export default function Step1Customer() {
   const { 
@@ -105,7 +106,30 @@ export default function Step1Customer() {
               <User className="w-8 h-8 text-emerald-600" />
             </div>
             <h3 className="text-xl font-semibold text-zinc-900">{selectedCustomer.full_name}</h3>
-            <p className="text-zinc-500 text-sm mt-1">{selectedCustomer.phone} • {selectedCustomer.email || 'Sin correo'}</p>
+            <p className="text-zinc-500 text-sm mt-1">
+              {selectedCustomer.phone} • {selectedCustomer.email || 'Sin correo'}
+              {selectedCustomer.birthday ? ` • 🎂 ${formatBirthdayShort(selectedCustomer.birthday)}` : ''}
+            </p>
+            {(() => {
+              const gc = getNewYearGiftCardStatus(selectedCustomer);
+              if (gc.isActive) {
+                return (
+                  <div className="mt-3 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-50 border border-amber-300 text-amber-900 text-xs font-bold shadow-sm">
+                    <Gift className="w-4 h-4 text-amber-600" />
+                    <span>Gift Card 20% OFF Arreglos Activa ({gc.code})</span>
+                  </div>
+                );
+              }
+              if (gc.isRedeemed) {
+                return (
+                  <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-100 border border-zinc-200 text-zinc-600 text-[11px] font-medium">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Gift Card 20% OFF ya canjeada ({gc.code}{gc.redeemedAt ? ` · ${gc.redeemedAt}` : ''})</span>
+                  </div>
+                );
+              }
+              return null;
+            })()}
             
             <div className="flex flex-col gap-3 mt-6 w-full max-w-sm mx-auto">
               
@@ -197,6 +221,24 @@ export default function Step1Customer() {
                             </div>
                           </div>
                           <div className="flex items-center gap-2">
+                            {(() => {
+                              const gc = getNewYearGiftCardStatus(c);
+                              if (gc.isActive) {
+                                return (
+                                  <span className="text-[10px] bg-amber-100 text-amber-900 border border-amber-300 px-2 py-0.5 rounded-full font-bold flex items-center gap-1">
+                                    <Gift className="w-3 h-3 text-amber-600" /> 20% OFF
+                                  </span>
+                                );
+                              }
+                              if (gc.isRedeemed) {
+                                return (
+                                  <span className="text-[10px] bg-zinc-100 text-zinc-500 px-2 py-0.5 rounded-full font-medium">
+                                    20% Canjeada
+                                  </span>
+                                );
+                              }
+                              return null;
+                            })()}
                             {pendingBalances[c.id] && (
                               <span className="text-[10px] bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full font-bold">
                                 Deuda

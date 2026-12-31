@@ -2,10 +2,11 @@
 
 import React, { useState } from 'react';
 import { usePOS } from './POSContext';
-import { createPOSOrdersAction, saveBudgetAction, sendBudgetEmailAction, wakeUpMercadoPagoTerminalAction, checkDesignExclusivityAction, sendOrderConfirmationEmailAction, sendWhatsAppPaymentConfirmationAction, updateBudgetStatusAction, deleteDraftPOSOrderAction } from '@/app/admin/pos/actions';
+import { createPOSOrdersAction, saveBudgetAction, sendBudgetEmailAction, wakeUpMercadoPagoTerminalAction, checkDesignExclusivityAction, sendOrderConfirmationEmailAction, sendWhatsAppPaymentConfirmationAction, updateBudgetStatusAction, deleteDraftPOSOrderAction, redeemNewYearGiftCardAction } from '@/app/admin/pos/actions';
 import { payOrderBalanceAction } from '@/app/admin/caja/actions';
 import { registerBridalInstallment, acceptContract } from '@/app/admin/novias/actions';
-import { CreditCard, Wallet, AlertCircle, Globe, Loader2, Copy, Mail, MessageSquare, X } from 'lucide-react';
+import { CreditCard, Wallet, AlertCircle, Globe, Loader2, Copy, Mail, MessageSquare, X, Gift, CheckCircle2 } from 'lucide-react';
+import { getNewYearGiftCardStatus, isEligibleForNewYearRepairDiscount } from '@/lib/promos';
 
 export default function Step4Payment() {
   const { 
@@ -57,6 +58,13 @@ export default function Step4Payment() {
   const [customAbono, setCustomAbono] = useState<number>(0);
   const [discountAmount, setDiscountAmount] = useState<number>(0);
   const [showDiscount, setShowDiscount] = useState<boolean>(false);
+  const [appliedGiftCardCode, setAppliedGiftCardCode] = useState<string | null>(null);
+
+  const giftCard = getNewYearGiftCardStatus(selectedCustomer);
+  const eligibleRepairSubtotal = cart
+    .filter((item) => isEligibleForNewYearRepairDiscount(item))
+    .reduce((sum, item) => sum + item.price, 0);
+  const suggestedGiftCardDiscount = Math.round(eligibleRepairSubtotal * 0.2);
 
   const baseTotal = posMode === 'pay_balance' && pendingOrderToPay 
     ? pendingOrderToPay.balance 
@@ -387,6 +395,7 @@ export default function Step4Payment() {
           paymentMethod: finalPaymentMethodStr,
           paymentStatus: 'pending',
           paidAmount: 0,
+          discountAmount: discountAmount > 0 ? discountAmount : undefined,
           items: cart.map(item => ({
             name: item.name, price: item.price, category: item.category,
             hours: Number(item.details?.hours || 2), notes: item.details?.notes || '',
@@ -401,6 +410,9 @@ export default function Step4Payment() {
         };
         const result = await createPOSOrdersAction(orderData);
         if (result.success) {
+          if (appliedGiftCardCode && selectedCustomer?.id) {
+            redeemNewYearGiftCardAction(selectedCustomer.id, appliedGiftCardCode).catch(console.error);
+          }
           if (budgetId) {
             updateBudgetStatusAction(budgetId, 'accepted').catch(err => console.error("Error updating budget status:", err));
           }
@@ -462,11 +474,22 @@ export default function Step4Payment() {
       const result = await createPOSOrdersAction(orderData);
       
       if (result.success) {
+        if (appliedGiftCardCode && selectedCustomer?.id) {
+          redeemNewYearGiftCardAction(selectedCustomer.id, appliedGiftCardCode).catch(console.error);
+        }
         if (budgetId) {
           updateBudgetStatusAction(budgetId, 'accepted').catch(err => console.error("Error updating budget status:", err));
         }
+        // Para ventas solo de cursos:
+        // - Pago completo en efectivo/transferencia: createPOSOrdersAction ya envió el correo de bienvenida del curso (evitar duplicado de prendas).
+        // - Pago mixto esperando terminal: el webhook de Mercado Pago enviará el correo de bienvenida al aprobarse la tarjeta.
+        // - Link Webpay o abono parcial: sí se envía el correo con link/comprobante de abono.
+        const isCoursesOnlyCart = cart.length > 0 && cart.every(item => item.category === 'Cursos');
+        const isCoursePaidNow = isCoursesOnlyCart && !isMixedTerminal && paymentMethod === 'cash' && amountToPay >= total;
+        const skipNormalEmailForCourses = isCoursesOnlyCart && (isCoursePaidNow || isMixedTerminal);
+
         // Email WITHOUT payment link for normal paid methods (except mercadopago_point, which waits for confirmation in Step 5)
-        if (selectedCustomer?.email && paymentMethod !== 'mercadopago_point') {
+        if (selectedCustomer?.email && paymentMethod !== 'mercadopago_point' && !skipNormalEmailForCourses) {
           sendOrderConfirmationEmailAction({
             customerEmail: selectedCustomer?.email,
             customerName: selectedCustomer?.full_name,
@@ -589,6 +612,63 @@ export default function Step4Payment() {
               )}
             </div>
           </div>
+
+          {/* Banner Automático: Gift Card Año Nuevo 2027 (20% OFF en Arreglos) */}
+          {posMode === 'new_sale' && giftCard.hasGiftCard && (
+            <div className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+              giftCard.isActive
+                ? 'bg-amber-50 border-amber-300 text-amber-950'
+                : 'bg-zinc-50 border-zinc-200 text-zinc-600'
+            }`}>
+              <div className="flex items-start gap-2.5">
+                {giftCard.isActive ? (
+                  <Gift className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+                ) : (
+                  <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0 mt-0.5" />
+                )}
+                <div className="text-xs">
+                  <p className="font-bold">
+                    {giftCard.isActive
+                      ? `Gift Card Año Nuevo 2027 Activa · 20% OFF (${giftCard.code})`
+                      : `Gift Card Año Nuevo 2027 ya canjeada (${giftCard.code}${giftCard.redeemedAt ? ` · ${giftCard.redeemedAt}` : ''})`}
+                  </p>
+                  {giftCard.isActive && (
+                    <p className="text-[11px] text-amber-800/90 mt-0.5">
+                      {suggestedGiftCardDiscount > 0
+                        ? `Válida en enero y febrero 2027 solo en arreglos. Descuento calculado sobre arreglos: -$${suggestedGiftCardDiscount.toLocaleString('es-CL')}.`
+                        : 'Válida solo en arreglos (no aplica a Cursos ni Alta Costura).'}
+                    </p>
+                  )}
+                </div>
+              </div>
+              {giftCard.isActive && suggestedGiftCardDiscount > 0 && (
+                appliedGiftCardCode ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAppliedGiftCardCode(null);
+                      setDiscountAmount(0);
+                    }}
+                    className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 text-white hover:bg-emerald-700 transition-colors whitespace-nowrap"
+                  >
+                    ✓ 20% Aplicado (Quitar)
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowDiscount(true);
+                      setDiscountAmount(suggestedGiftCardDiscount);
+                      setAppliedGiftCardCode(giftCard.code);
+                    }}
+                    className="px-3.5 py-1.5 rounded-lg text-[11px] font-bold bg-amber-600 text-white hover:bg-amber-700 transition-colors shadow-sm whitespace-nowrap"
+                  >
+                    Aplicar 20% OFF (-${suggestedGiftCardDiscount.toLocaleString('es-CL')})
+                  </button>
+                )
+              )}
+            </div>
+          )}
 
           {/* Descuento Especial */}
           <div className="p-3 bg-zinc-50 border border-zinc-200/80 rounded-lg">

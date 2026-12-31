@@ -2,12 +2,19 @@ import React from 'react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
 import Navbar from '@/components/Navbar';
-import { Users, Plus, ChevronRight, MessageCircle } from 'lucide-react';
+import { Users, Plus, ChevronRight, MessageCircle, Gift, Cake, CheckCircle2 } from 'lucide-react';
 import CrmSearchBar from './CrmSearchBar';
+import { getNewYearGiftCardStatus, formatBirthdayShort } from '@/lib/promos';
 
 export const revalidate = 0; // Disable caching for CRM
 
-export default async function CRMPage() {
+export default async function CRMPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ filtro?: string }>;
+}) {
+  const params = searchParams ? await searchParams : {};
+  const activeFilter = params?.filtro || 'todos';
   const supabase = await createClient();
   
   // Fetch customers and their sales from Supabase
@@ -29,6 +36,17 @@ export default async function CRMPage() {
 
   // Rank customers by total spent descending
   customers.sort((a, b) => b.totalSpent - a.totalSpent);
+
+  const countGiftActive = customers.filter((c) => getNewYearGiftCardStatus(c).isActive).length;
+  const countGiftRedeemed = customers.filter((c) => getNewYearGiftCardStatus(c).isRedeemed).length;
+  const countBirthday = customers.filter((c) => Boolean(c.birthday)).length;
+
+  const displayedCustomers = customers.filter((c) => {
+    if (activeFilter === 'regalo2027') return getNewYearGiftCardStatus(c).isActive;
+    if (activeFilter === 'canjeado2027') return getNewYearGiftCardStatus(c).isRedeemed;
+    if (activeFilter === 'cumpleanos') return Boolean(c.birthday);
+    return true;
+  });
 
   const formatCurrency = (val: number) => {
       return new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' }).format(val);
@@ -73,6 +91,50 @@ export default async function CRMPage() {
           </div>
         </header>
 
+        {/* Filtros rápidos: Gift Card Año Nuevo 2027 & Cumpleaños */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            href="/admin/crm"
+            className={`px-3.5 py-2 rounded-full text-xs font-bold border transition-all flex items-center gap-1.5 ${
+              activeFilter === 'todos'
+                ? 'bg-brand-charcoal text-white border-brand-charcoal'
+                : 'bg-white text-gray-700 border-gray-200 hover:border-gray-400'
+            }`}
+          >
+            Todos ({customers.length})
+          </Link>
+          <Link
+            href="/admin/crm?filtro=regalo2027"
+            className={`px-3.5 py-2 rounded-full text-xs font-bold border transition-all flex items-center gap-1.5 ${
+              activeFilter === 'regalo2027'
+                ? 'bg-amber-600 text-white border-amber-600'
+                : 'bg-amber-50 text-amber-900 border-amber-200 hover:border-amber-400'
+            }`}
+          >
+            <Gift className="w-3.5 h-3.5" /> Gift Card 20% Activa ({countGiftActive})
+          </Link>
+          <Link
+            href="/admin/crm?filtro=canjeado2027"
+            className={`px-3.5 py-2 rounded-full text-xs font-bold border transition-all flex items-center gap-1.5 ${
+              activeFilter === 'canjeado2027'
+                ? 'bg-emerald-700 text-white border-emerald-700'
+                : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:border-emerald-400'
+            }`}
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" /> Canjeadas ({countGiftRedeemed})
+          </Link>
+          <Link
+            href="/admin/crm?filtro=cumpleanos"
+            className={`px-3.5 py-2 rounded-full text-xs font-bold border transition-all flex items-center gap-1.5 ${
+              activeFilter === 'cumpleanos'
+                ? 'bg-rose-600 text-white border-rose-600'
+                : 'bg-rose-50 text-rose-800 border-rose-200 hover:border-rose-400'
+            }`}
+          >
+            <Cake className="w-3.5 h-3.5" /> Con Cumpleaños ({countBirthday})
+          </Link>
+        </div>
+
         {error ? (
           <div className="bg-red-50 text-red-600 p-6 rounded-sm border border-red-100 text-sm">
             Error al conectar con la base de datos de Supabase. Por favor, verifica las variables de entorno.
@@ -93,17 +155,19 @@ export default async function CRMPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {!customers || customers.length === 0 ? (
+                  {!displayedCustomers || displayedCustomers.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="py-16 text-center text-gray-500 text-sm">
-                        No hay clientas registradas aún en Supabase.
+                      <td colSpan={5} className="py-16 text-center text-gray-500 text-sm">
+                        No hay clientas en este filtro aún.
                       </td>
                     </tr>
                   ) : (
-                    customers.map((customer, index) => (
-                      <tr key={customer.id} className={`hover:bg-gray-50/50 transition-colors group ${index < 3 ? 'bg-brand-sand/10' : ''}`}>
+                    displayedCustomers.map((customer, index) => {
+                      const gc = getNewYearGiftCardStatus(customer);
+                      return (
+                      <tr key={customer.id} className={`hover:bg-gray-50/50 transition-colors group ${index < 3 && activeFilter === 'todos' ? 'bg-brand-sand/10' : ''}`}>
                         <td className="py-4 px-6 relative">
-                          {index < 3 && (
+                          {index < 3 && activeFilter === 'todos' && (
                               <div className="absolute top-4 -left-2 w-1 h-12 bg-brand-terracotta rounded-r-md"></div>
                           )}
                           <div className="flex items-center gap-3">
@@ -111,9 +175,19 @@ export default async function CRMPage() {
                                   #{index + 1}
                               </div>
                               <div>
-                                  <div className="font-serif text-lg text-brand-charcoal flex items-center gap-2">
+                                  <div className="font-serif text-lg text-brand-charcoal flex flex-wrap items-center gap-2">
                                       {customer.full_name}
-                                      {index < 5 && <span className="px-1.5 py-0.5 bg-brand-charcoal text-white text-[8px] uppercase tracking-widest rounded-sm font-bold">VIP</span>}
+                                      {index < 5 && activeFilter === 'todos' && <span className="px-1.5 py-0.5 bg-brand-charcoal text-white text-[8px] uppercase tracking-widest rounded-sm font-bold">VIP</span>}
+                                      {gc.isActive && (
+                                        <span className="px-2 py-0.5 bg-amber-100 text-amber-900 border border-amber-300 text-[10px] uppercase tracking-wider rounded-full font-bold inline-flex items-center gap-1">
+                                          <Gift className="w-3 h-3 text-amber-600" /> 20% OFF · {gc.code}
+                                        </span>
+                                      )}
+                                      {gc.isRedeemed && (
+                                        <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] uppercase tracking-wider rounded-full font-semibold inline-flex items-center gap-1">
+                                          <CheckCircle2 className="w-3 h-3" /> Canjeada{gc.redeemedAt ? ` (${gc.redeemedAt})` : ''}
+                                        </span>
+                                      )}
                                   </div>
                                   <div className="text-xs text-gray-400 font-mono mt-1">ID: {customer.id.split('-')[0]}</div>
                               </div>
@@ -122,6 +196,11 @@ export default async function CRMPage() {
                         <td className="py-4 px-6">
                           <div className="text-sm text-brand-charcoal">{customer.email}</div>
                           <div className="text-sm text-gray-500 font-mono tracking-wider">{formatPhoneForDisplay(customer.phone)}</div>
+                          {customer.birthday && (
+                            <div className="text-xs text-rose-600 font-medium mt-1 inline-flex items-center gap-1">
+                              <Cake className="w-3 h-3" /> Cumpleaños: {formatBirthdayShort(customer.birthday)}
+                            </div>
+                          )}
                         </td>
                         <td className="py-4 px-6">
                           <span className="inline-block px-2 py-1 bg-gray-100 text-gray-600 text-[10px] uppercase tracking-widest rounded-sm mb-1 mr-2 whitespace-nowrap">
@@ -151,7 +230,7 @@ export default async function CRMPage() {
                           </Link>
                         </td>
                       </tr>
-                    ))
+                    );})
                   )}
                 </tbody>
               </table>

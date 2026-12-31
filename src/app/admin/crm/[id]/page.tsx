@@ -3,7 +3,8 @@ import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
 import Navbar from '@/components/Navbar';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, User, Phone, Mail, FileText, Calendar, CheckCircle, Clock, Edit } from 'lucide-react';
+import { ArrowLeft, User, Phone, Mail, FileText, Calendar, CheckCircle, Clock, Edit, Gift, Cake } from 'lucide-react';
+import { getNewYearGiftCardStatus, formatBirthdayShort } from '@/lib/promos';
 
 export const revalidate = 0;
 
@@ -61,6 +62,8 @@ export default async function CustomerProfilePage({ params }: { params: Promise<
         return acc;
     }, 0);
 
+    const giftCard = getNewYearGiftCardStatus(customer);
+
     return (
         <div className="min-h-screen bg-gray-50 font-sans pb-24">
             <Navbar />
@@ -91,7 +94,19 @@ export default async function CustomerProfilePage({ params }: { params: Promise<
                     </div>
                     <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6">
                         <div>
-                            <h1 className="font-serif text-4xl text-brand-charcoal">{customer.full_name}</h1>
+                            <div className="flex flex-wrap items-center gap-3">
+                                <h1 className="font-serif text-4xl text-brand-charcoal">{customer.full_name}</h1>
+                                {giftCard.isActive && (
+                                    <span className="px-3 py-1 bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold rounded-full inline-flex items-center gap-1.5">
+                                        <Gift className="w-3.5 h-3.5 text-amber-600" /> Gift Card 20% OFF Activa ({giftCard.code})
+                                    </span>
+                                )}
+                                {giftCard.isRedeemed && (
+                                    <span className="px-3 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold rounded-full inline-flex items-center gap-1.5">
+                                        <CheckCircle className="w-3.5 h-3.5" /> Gift Card Canjeada ({giftCard.code}{giftCard.redeemedAt ? ` · ${giftCard.redeemedAt}` : ''})
+                                    </span>
+                                )}
+                            </div>
                             <p className="text-gray-500 mt-2 font-mono text-sm">ID: {customer.id}</p>
                         </div>
                         <div className="text-right">
@@ -126,6 +141,13 @@ export default async function CustomerProfilePage({ params }: { params: Promise<
                                     <p className="font-medium text-brand-charcoal flex items-center gap-2">
                                         <Mail className="w-3 h-3 text-gray-400" />
                                         {customer.email || 'No registrado'}
+                                    </p>
+                                </div>
+                                <div>
+                                    <p className="text-xs text-gray-400 mb-1">Cumpleaños</p>
+                                    <p className="font-medium text-brand-charcoal flex items-center gap-2">
+                                        <Cake className="w-3 h-3 text-rose-400" />
+                                        {customer.birthday ? `${formatBirthdayShort(customer.birthday)} (${customer.birthday})` : 'No registrado'}
                                     </p>
                                 </div>
                                 <div className="pt-4 border-t border-gray-100">
