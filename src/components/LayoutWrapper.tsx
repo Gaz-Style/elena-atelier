@@ -12,7 +12,8 @@ export default function LayoutWrapper({ children }: { children: React.ReactNode 
     const isAdmin = pathname?.startsWith('/admin');
     const isOpiniones = pathname?.startsWith('/opiniones');
     const isTaller = pathname?.startsWith('/taller');
-    const hideNavFooter = isPagar || isPortal || isAdmin || isOpiniones || isTaller;
+    const isBitacora = pathname?.startsWith('/bitacora-julieta');
+    const hideNavFooter = isPagar || isPortal || isAdmin || isOpiniones || isTaller || isBitacora;
 
     return (
         <>
